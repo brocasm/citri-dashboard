@@ -135,7 +135,7 @@ export function draftsView(totals) {
   const offered = totals && isNum(totals.drafts_offered) ? totals.drafts_offered : null;
   const base = `${accepted === null ? EM_DASH : accepted} / ${offered === null ? EM_DASH : offered}`;
   if (offered !== null && offered > 0 && accepted !== null) {
-    return `${base} (${((100 * accepted) / offered).toFixed(1)}%)`;
+    return `${base} (${Math.round((100 * accepted) / offered)}%)`;
   }
   return base;
 }

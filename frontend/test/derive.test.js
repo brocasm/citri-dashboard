@@ -158,7 +158,7 @@ test('totalsView: total, prefilled = prompt − cached, cache usage 1-decimal %'
 });
 
 test('draftsView: accepted/offered + acceptance % only when offered > 0', () => {
-  assert.equal(draftsView({ drafts_accepted: 4, drafts_offered: 7 }), '4 / 7 (57.1%)');
+  assert.equal(draftsView({ drafts_accepted: 4, drafts_offered: 7 }), '4 / 7 (57%)');
   assert.equal(draftsView({ drafts_accepted: 0, drafts_offered: 0 }), '0 / 0');
   assert.equal(draftsView(null), `${EM_DASH} / ${EM_DASH}`);
 });
