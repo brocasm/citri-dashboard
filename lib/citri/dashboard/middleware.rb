@@ -27,6 +27,7 @@ module Citri
       def initialize(app, engine, build_root: DEFAULT_BUILD_ROOT, **recorder_options)
         @app = app
         @recorder = Recorder.new(engine, **recorder_options)
+        @build_root = build_root
         @files = Rack::Files.new(build_root)
       end
 
@@ -74,7 +75,7 @@ module Citri
         query = parse_query(env['QUERY_STRING'].to_s)
         all_requests = query['all_requests'] == 'true'
         limit = query['limit']
-        limit = limit.to_i if limit =~ /\A[+-]?\d+\z/
+        limit = limit.to_i if limit.is_a?(String) && limit.match?(/\A[+-]?\d+\z/)
         payload = @recorder.snapshot(all_requests: all_requests, limit: limit)
         headers = { 'content-type' => 'application/json; charset=utf-8',
                     'cache-control' => 'no-store',
@@ -144,6 +145,7 @@ module Citri
         # Defense in depth over Rack::Files' own validation: never resolve
         # dot segments or dotfiles below the build root.
         return not_found if segments.any? { |segment| segment == '.' || segment == '..' || segment.start_with?('.') }
+        return not_found unless contained_in_build_root?(decoded)
 
         status, headers, body = @files.call(env.merge('PATH_INFO' => target))
         return [status, headers, body] unless [200, 304].include?(status)
@@ -155,9 +157,20 @@ module Citri
         else
           headers['cache-control'] = 'no-cache'
         end
-        mime = MIME_OVERRIDES[File.extname(target)] || headers['content-type']
+        # Rack::Files answers OPTIONS with no content-type; never crash on nil.
+        mime = MIME_OVERRIDES[File.extname(target)] || headers['content-type'] || 'application/octet-stream'
         headers['content-type'] = mime.start_with?('text/html') ? "#{mime}; charset=utf-8" : mime
         [status, headers, body]
+      end
+
+      # Symlink containment: resolve the decoded target and require it to stay
+      # inside the realpath of the build root (audit F3).
+      def contained_in_build_root?(decoded_path)
+        root = File.realpath(@build_root)
+        resolved = File.realpath(File.join(@build_root, decoded_path))
+        resolved == root || resolved.start_with?("#{root}/")
+      rescue Errno::ENOENT, Errno::ENOTDIR
+        false
       end
 
       def not_found
