@@ -1,0 +1,70 @@
+== A. query params limit[] / nested ==
+/metrics?limit[]=1  =>  [200, "{\"engine\":{\"model\":null,\"max_context\":null,\"images\":false},\"", nil]
+/metrics?limit[a]=1  =>  [200, "{\"engine\":{\"model\":null,\"max_context\":null,\"images\":false},\"", nil]
+/metrics?limit=1  =>  [200, "{\"engine\":{\"model\":null,\"max_context\":null,\"images\":false},\"", nil]
+/metrics?all_requests[]=true  =>  [200, "{\"engine\":{\"model\":null,\"max_context\":null,\"images\":false},\"", nil]
+== B. Host validation variants (target: /metrics) ==
+"127.0.0.1:8080"         -> 200
+"localhost"              -> 200
+"LOCALHOST"              -> 200
+"localhost."             -> 200
+"[::1]:8080"             -> 200
+nil                      -> 400
+""                       -> 400
+"example.org"            -> 400
+"127.1"                  -> 400
+"0177.0.0.1"             -> 400
+"2130706433"             -> 400
+"999.999.1.1"            -> 400
+"127.0.0.1:99999"        -> 400
+"127.0.0.1:0"            -> 400
+"127.0.0.1:0080"         -> 200
+"[::ffff:127.0.0.1]:80"  -> 200
+"[::1%eth0]:80"          -> 400
+"[::2]:80"               -> 400
+"0.0.0.0:80"             -> 400
+"::1"                    -> 400
+"[::1]:"                 -> 400
+"127.0.0.1:65536"        -> 400
+"127.0.0.1:80\n"         -> 400
+"localhost:8080:90"      -> 400
+== C. /monitor traversal & encoding probes ==
+/monitor                                   -> 200 ct=text/html; charset=u cc=no-cache
+/monitor/                                  -> 200 ct=text/html; charset=u cc=no-cache
+/monitor/sub.txt                           -> 200 ct=text/plain cc=no-cache
+/monitor/../outside-secret.txt             -> 404 ct=text/plain cc=
+/monitor/%2e%2e/outside-secret.txt         -> 404 ct=text/plain cc=
+/monitor/%252e%252e/outside-secret.txt     -> 404 ct=text/plain cc=
+/monitor/%25252e%25252e/outside-secret.txt -> 404 ct=text/plain cc=
+/monitor/..%2foutside-secret.txt           -> 404 ct=text/plain cc=
+/monitor/%00                               -> 404 ct=text/plain cc=
+/monitor/sub%00.txt                        -> 404 ct=text/plain cc=
+/monitor/x%00y                             -> 404 ct=text/plain cc=
+/monitor/%2e/hidden                        -> 404 ct=text/plain cc=
+/monitor/symlink.txt                       -> 404 ct=text/plain cc=
+/monitor/./sub.txt                         -> 404 ct=text/plain cc=
+/monitor//sub.txt                          -> 200 ct=text/plain cc=no-cache
+/monitor/_app/%2f%2e%2e/outside-secret.txt -> 404 ct=text/plain cc=
+-- methods on /monitor --
+POST     -> 405 allow=GET, HEAD, OPTIONS ct=text/plain
+PUT      -> 405 allow=GET, HEAD, OPTIONS ct=text/plain
+DELETE   -> 405 allow=GET, HEAD, OPTIONS ct=text/plain
+OPTIONS  -> 200 allow=GET, HEAD, OPTIONS ct=application/octet-st
+HEAD     -> 200 allow= ct=text/html; charset=u
+symlink content: "File not found\n"
+-- immutable cc with encoded i (%69) --
+encoded-immutable -> 200 cc=no-cache
+== D. Rack internals ==
+unescape_path('%00') = "\u0000"
+clean_path_info '/../x' = "/x"
+clean_path_info('/%2e%2e/x') = "/%2e%2e/x"
+Rack version = 3.2.9
+== E. Rack::Files direct (defense layer check) ==
+Rack::Files /../outside-secret.txt -> 404 leak=false
+Rack::Files /%2e%2e/outside-secret.txt -> 404 leak=false
+== F. recorder poison / sanitization sanity ==
+finish="errinj" error_class="EvilHeader"
+id="acntrlé" pt=10 pms=0.0 dts=0.0
+cache_key=nil cs=nil
+json-generate ok: true
+== done ==
