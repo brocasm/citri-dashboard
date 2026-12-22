@@ -1,0 +1,92 @@
+# citri-dashboard
+
+Rack middleware for [Citri](https://github.com/kazuho/citri) (>= 0.1.4) that
+observes a running engine and serves live metrics and a monitoring dashboard:
+
+- `GET /metrics` — JSON snapshot (polling fallback), with optional
+  `?all_requests=true` and `?limit=N` query parameters.
+- `GET /metrics/stream` — SSE stream of the same snapshot shape (Rack 3
+  streaming body, coalesced updates <= 10 Hz, 15 s keepalive comments).
+- `GET /monitor` and `/monitor/*` — static dashboard build (SvelteKit, Phase 2;
+  an absent build directory simply yields 404).
+
+Everything else passes through to `Citri::Server.app` untouched. No `cache_session`,
+park or cold-cache values are fabricated: those schema keys are always present
+and `null` until the optional upstream hook fields appear on observe events
+(see `docs/upstream-cache-session.md`).
+
+## Installation
+
+```ruby
+gem 'citri-dashboard'
+```
+
+## Usage
+
+The maintainer's illustrative snippet for the abandoned core-side metrics used
+`require 'citri/metrics'` / `Citri::Metrics::Middleware`. That name belongs to
+the abandoned work and is **not** aliased here. This gem follows the RubyGems
+convention `citri-dashboard` -> `citri/dashboard`:
+
+```ruby
+require 'citri'
+require 'citri/dashboard'
+
+engine = Citri::Engine.new # your engine (citri >= 0.1.4)
+
+use Citri::Dashboard::Middleware, engine
+run Citri::Server.app(engine, host: '127.0.0.1')
+```
+
+See `examples/config.ru` for a runnable snippet. The middleware registers
+exactly one observer on the engine (`engine.observe`) and never blocks it:
+observer updates only take a mutex, bump a version and broadcast.
+
+### Routes and query parameters
+
+| Route | Method | Notes |
+|-------|--------|-------|
+| `/metrics` | GET, HEAD | JSON snapshot; `?all_requests=true` returns full history, `?limit=N` caps the request list (invalid values fall back to the default cap of 12). |
+| `/metrics/stream` | GET | SSE; first frame `retry: 2000`, then `event: snapshot` frames. Ignores query parameters. 503 when the subscriber cap (default 8) is reached. |
+| `/monitor`, `/monitor/*` | GET, HEAD, OPTIONS | Static files from `build_root:` (default `lib/citri/dashboard/build`); immutable assets under `/monitor/_app/immutable/` get `cache-control: public, max-age=31536000, immutable`, everything else `no-cache`. |
+
+Only loopback `Host` values (`localhost`, `127.0.0.1`, `::1`, optional port)
+are served on these routes; anything else gets 400. Requests to other paths
+pass through to the inner app.
+
+### Wire schema (summary)
+
+`GET /metrics` returns one JSON object with top-level keys `engine`, `live`,
+`requests`, `requests_kept`, `totals`, `stats`, `finish_counts`, `time`:
+
+- `engine`: `{model, max_context, images}` envelope read from the engine.
+- `live`: current request state (`state`, `busy`, `id`, `elapsed_s`,
+  `prompt_tokens`, `prompt_processed`, `prompt_total`, `max_output_tokens`,
+  `output_pieces`, `tok_s`, `phase`, `park`).
+- `requests`: recent finished entries (default newest 12), each with exactly
+  `id, time, duration_s, finish, prompt_tokens, cached_tokens, output_tokens,
+  prompt_ms, decode_ms, prefill_tok_s, decode_tok_s, error_class,
+  drafts_offered, drafts_accepted, cache_key, conversation_id, cache_session,
+  cache_cause` — the cache-identity keys are `null` until the upstream hook
+  lands.
+- `totals`: cumulative counters; `stats`: mean/median/p95/min/max/n for
+  `prompt_tok_s`, `decode_tok_s`, `wall_s`; `finish_counts`: counts per finish
+  reason.
+
+The SSE stream emits the identical snapshot shape as `event: snapshot` frames,
+so polling and streaming never drift.
+
+## Development
+
+No Ruby on the host is required; run the suite via Docker:
+
+```sh
+docker run --rm -v "$PWD":/src -w /src ruby:3.3 bash -lc \
+  "gem install 'minitest:5.25.5' rake rack rackup webrick --no-document -q && rake test"
+```
+
+## Upstream proposal
+
+`docs/upstream-cache-session.md` holds the drafted GitHub issue and minimal
+patch proposing `cache_session` / cache-identity fields on observe events.
+**NOT PUBLISHED** — publication is a PO gate.
