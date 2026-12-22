@@ -14,7 +14,7 @@ module Citri
     # (`#recorder`); the middleware never blocks the observer: SSE writers only
     # wait on a ConditionVariable and serialize outside any shared lock.
     class Middleware
-      DEFAULT_BUILD_ROOT = File.expand_path('dashboard/build', __dir__)
+      DEFAULT_BUILD_ROOT = File.expand_path('build', __dir__)
       MIME_OVERRIDES = {
         '.webmanifest' => 'application/manifest+json',
         '.mjs' => 'application/javascript',
