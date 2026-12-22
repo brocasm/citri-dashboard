@@ -152,9 +152,10 @@ html[data-theme="light"] {
     position: relative; width: 36px; height: 20px; flex-shrink: 0;
     border-radius: 999px; border: 1px solid var(--border);
     background: var(--border); cursor: pointer; padding: 0;
-    /* extend hit area to ≥24×24 without changing layout */
-    box-shadow: 0 0 0 4px transparent;
   }
+  /* ::after captures pointer events, giving the 36×20 pill a ≥24×24 hit
+     area without changing layout (box-shadow would not). */
+  .drops-pill::after { content: ''; position: absolute; inset: -4px; }
   .drops-pill[aria-checked="true"] { background: var(--info); border-color: var(--info); }
   .drops-knob {
     position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
