@@ -169,7 +169,7 @@ module Citri
         root = File.realpath(@build_root)
         resolved = File.realpath(File.join(@build_root, decoded_path))
         resolved == root || resolved.start_with?("#{root}/")
-      rescue Errno::ENOENT, Errno::ENOTDIR
+      rescue Errno::ENOENT, Errno::ENOTDIR, ArgumentError # ArgumentError: decoded null bytes (audit F8)
         false
       end
 
