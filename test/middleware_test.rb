@@ -251,6 +251,15 @@ class MiddlewareTest < Minitest::Test
     assert_equal 200, @middleware.call(env_for('/monitor/index.html'))[0]
   end
 
+  def test_monitor_null_byte_paths_never_raise
+    # Audit F8: decoded null bytes must not reach File.realpath unguarded.
+    ['/monitor/%00', '/monitor/sub%00.txt', '/monitor/x%00y'].each do |path|
+      status, _headers, body = @middleware.call(env_for(path))
+      assert_includes [400, 404], status, "null-byte path #{path} raised (status #{status})"
+      refute_includes read_body(body), 'TOP-SECRET-OUTSIDE-ROOT'
+    end
+  end
+
   def test_middleware_observer_failure_does_not_break_requests
     poison = Hash.new { |_hash, _key| raise 'boom' }
     quiet do
