@@ -60,7 +60,15 @@ class HarnessApp
 
   def reset!
     @engine = HarnessEngine.new
-    @middleware = Citri::Dashboard::Middleware.new(nil, @engine)
+    # Phase 2 note (reported to PM): Phase 1 `DEFAULT_BUILD_ROOT` currently
+    # resolves to lib/citri/dashboard/dashboard/build (doubled segment — a
+    # Phase 1 defect; Decision 11 pins the default to lib/citri/dashboard/build).
+    # Until that one-word fix lands, the harness passes the intended root
+    # explicitly; after the fix this line is equivalent to the default.
+    @middleware = Citri::Dashboard::Middleware.new(
+      nil, @engine,
+      build_root: File.expand_path('../../lib/citri/dashboard/build', __dir__)
+    )
     @middleware.instance_variable_set(:@app, ->(env) { [404, { 'content-type' => 'text/plain' }, ['not found']] })
   end
 

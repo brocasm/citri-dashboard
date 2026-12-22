@@ -1,0 +1,175 @@
+@import "tailwindcss";
+
+/* Blueprint Signal — cobalt instrument palette, verbatim from UI-SPEC §1
+   (sketch themes/orch-free-2). Dark is the default (PO directive). */
+html[data-theme="dark"] {
+  --bg: #071426; --card: #0D213D; --fg: #EAF3FF; --muted: #A6BED8;
+  --border: #2C4C73; --grid: rgba(98, 200, 255, 0.09);
+  --info: #62C8FF; --success: #4CE0B3; --danger: #FF7A9C;
+  --warning: #FFC857; --juice: #FFD447;
+  --badge-success-text: #04101F; --badge-danger-text: #04101F;
+  --badge-warning-text: #04101F; --badge-info-text: #04101F;
+  --badge-secondary-text: var(--fg);
+  color-scheme: dark;
+}
+html[data-theme="light"] {
+  --bg: #E8F0F8; --card: #F5F9FD; --fg: #0C2340; --muted: #455F7E;
+  --border: #A9C2DC; --grid: rgba(11, 95, 165, 0.11);
+  --info: #0B5FA5; --success: #0B7556; --danger: #B31F4B;
+  --warning: #8A5400; --juice: #C78A00;
+  --badge-success-text: #FFFFFF; --badge-danger-text: #FFFFFF;
+  --badge-warning-text: #FFFFFF; --badge-info-text: #FFFFFF;
+  --badge-secondary-text: var(--fg);
+  color-scheme: light;
+}
+
+/* Token → Tailwind utility mapping (UI-SPEC §1 / PLAN §3). */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-card: var(--card);
+  --color-border: var(--border);
+  --color-info: var(--info);
+  --color-success: var(--success);
+  --color-danger: var(--danger);
+  --color-warning: var(--warning);
+  --color-juice: var(--juice);
+}
+
+@layer base {
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background-color: var(--bg);
+    color: var(--fg);
+    /* Blueprint grid: decorative double 1px grid, 24px (UI-SPEC §1). */
+    background-image:
+      linear-gradient(to right, var(--grid) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+    background-size: 24px 24px;
+    font: 13px/1.5 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  }
+  main {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 24px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .num { font-variant-numeric: tabular-nums; }
+  .dimmed { opacity: 0.7; }
+  :focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+}
+
+@layer components {
+  /* Instrument panels: cards radius 2px, 1px border, 2px --info top rail. */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-top: 2px solid var(--info);
+    border-radius: 2px;
+    padding: 14px;
+  }
+  .card h2 {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.16em;
+    color: var(--info); margin: 0 0 10px;
+  }
+  .card .label {
+    color: var(--muted); font-size: 10px; text-transform: uppercase;
+    letter-spacing: 0.12em;
+  }
+  .card .value { font-size: 15px; font-weight: 600; margin-top: 2px; }
+
+  /* Header panel: 4px --info left rail. */
+  .head {
+    display: flex; align-items: flex-start; gap: 12px;
+    border: 1px solid var(--border); border-left: 4px solid var(--info);
+    background: var(--card); padding: 14px 16px;
+  }
+  .head h1 { font-size: 18px; letter-spacing: 0.2em; text-transform: uppercase; margin: 0; }
+  .head p {
+    margin: 2px 0 0; color: var(--muted); font-size: 11px;
+    letter-spacing: 0.08em; text-transform: uppercase;
+  }
+
+  /* Badges: fixed --badge-*-text pairs (UI-SPEC §1 contrast rules). */
+  .badge {
+    display: inline-block; border-radius: 2px; border: 1px solid var(--border);
+    font-size: 10px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.12em; padding: 2px 8px;
+  }
+  .badge.success { background: var(--success); color: var(--badge-success-text); border-color: var(--success); }
+  .badge.danger { background: var(--danger); color: var(--badge-danger-text); border-color: var(--danger); }
+  .badge.warning { background: var(--warning); color: var(--badge-warning-text); border-color: var(--warning); }
+  .badge.info { background: var(--info); color: var(--badge-info-text); border-color: var(--info); }
+  .badge.secondary { background: var(--border); color: var(--badge-secondary-text); }
+
+  /* bits-ui Tabs stencil from sketches 002–004. */
+  .tabs { border-bottom: 1px solid var(--border); display: flex; gap: 0; }
+  .tabs [role="tab"] {
+    appearance: none; background: none; color: var(--muted);
+    border: 1px solid var(--border); border-bottom: none; border-radius: 0;
+    font: inherit; font-size: 11px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.16em; padding: 9px 18px; margin-right: -1px; cursor: pointer;
+  }
+  .tabs [role="tab"]:hover { color: var(--fg); }
+  .tabs [role="tab"][aria-selected="true"] {
+    background: var(--info); color: var(--badge-info-text);
+    border-color: var(--info); margin-bottom: -1px;
+  }
+  .tabs [role="tab"][aria-selected="true"]:hover { color: var(--badge-info-text); }
+
+  /* Buttons (theme toggle). */
+  button.ui-btn {
+    appearance: none; background: var(--card); color: var(--fg);
+    border: 1px solid var(--border); border-radius: 2px;
+    font: inherit; font-size: 11px; text-transform: uppercase;
+    letter-spacing: 0.1em; padding: 4px 12px; min-height: 24px; min-width: 24px;
+    cursor: pointer;
+  }
+  button.ui-btn:hover { border-color: var(--info); }
+
+  /* Footer. */
+  .foot {
+    border-top: 1px solid var(--border); padding-top: 10px;
+    font-size: 11px; color: var(--muted);
+    display: flex; gap: 16px; flex-wrap: wrap;
+  }
+
+  /* Phase crossfade (UI-SPEC §4). */
+  .phase-fade { transition: opacity 0.2s ease; }
+  .phase-fade.fading { opacity: 0; }
+
+  /* Drops switch: 36×20 pill, ≥24×24 hit area, focus-visible ring (PLAN §4;
+     W2 swaps in bits-ui Switch.Root). */
+  .drops-pill {
+    position: relative; width: 36px; height: 20px; flex-shrink: 0;
+    border-radius: 999px; border: 1px solid var(--border);
+    background: var(--border); cursor: pointer; padding: 0;
+    /* extend hit area to ≥24×24 without changing layout */
+    box-shadow: 0 0 0 4px transparent;
+  }
+  .drops-pill[aria-checked="true"] { background: var(--info); border-color: var(--info); }
+  .drops-knob {
+    position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+    border-radius: 999px; background: var(--card);
+    transition: transform 0.15s ease;
+  }
+  .drops-pill[aria-checked="true"] .drops-knob { transform: translateX(16px); }
+}
+
+/* Reduced motion: no transitions/animations anywhere (UI-SPEC §7). */
+@media (prefers-reduced-motion: reduce) {
+  .phase-fade { transition: none; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

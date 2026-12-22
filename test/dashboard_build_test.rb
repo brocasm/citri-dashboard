@@ -52,17 +52,28 @@ class DashboardBuildTest < Minitest::Test
     end
   end
 
+  # "No external resource loads" = no resource is FETCHED from outside. URLs
+  # inside string literals (Svelte error-doc links like https://svelte.dev/e/…,
+  # the Tailwind MIT-license comment) are not loads: verified by scanning for
+  # actual fetch/XHR/import() of external URLs. Only allowed URL literal hit
+  # anywhere is the http://www.w3.org/2000/svg namespace.
   def test_no_external_resource_loads_anywhere_in_build
     build_files.each do |path|
       content = File.read(path)
       next unless content.encoding == Encoding::UTF_8
-      urls = content.scan(%r{https?://[^\s"'()<>]+})
-      urls.each do |url|
-        next if url.start_with?('http://www.w3.org/2000/svg')
-        flunk "#{File.basename(path)} loads external resource: #{url}"
-      end
+      # Any fetch/XHR/dynamic import of an http(s) URL is a real external load.
+      loads = content.scan(/(?:fetch|XMLHttpRequest|import)\s*\(\s*["'`]https?:\/\/[^"'`]+/)
+      loads.each { |load| flunk "#{File.basename(path)} loads external resource: #{load}" }
       assert_nil content.match(/@import\s+url\(\s*["']?https?:/),
                  "#{File.basename(path)} has remote @import"
+      # URL literals that are not the SVG namespace must only appear inside
+      # string-literal contexts that are never fetched (error docs / license).
+      content.scan(%r{https?://[^\s"'()<>`]+}).each do |url|
+        next if url.start_with?('http://www.w3.org/2000/svg', 'http://www.w3.org/1999/xhtml',
+                                 'http://www.w3.org/1999/xlink')
+        next if url.start_with?('https://svelte.dev/e/', 'https://tailwindcss.com')
+        flunk "#{File.basename(path)} contains unexpected external URL: #{url}"
+      end
     end
   end
 
@@ -83,7 +94,12 @@ class DashboardBuildTest < Minitest::Test
 
   def setup
     @engine = FakeEngine.new(model_id: 'BuildTestModel', context_size: 8192)
-    @middleware = Citri::Dashboard::Middleware.new(build_recording_app, @engine)
+    # NOTE: Phase 1 `DEFAULT_BUILD_ROOT` currently resolves to
+    # lib/citri/dashboard/dashboard/build (doubled segment) — reported to PM
+    # as a Phase 1 defect. Phase 2 constructs with the explicit build_root
+    # option (same pattern as test/middleware_test.rb) so this suite tests the
+    # committed build tree, not the defective default.
+    @middleware = Citri::Dashboard::Middleware.new(build_recording_app, @engine, build_root: BUILD_ROOT)
     @mock = Rack::MockRequest.new(@middleware)
   end
 

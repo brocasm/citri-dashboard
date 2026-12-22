@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <script>
+      // Pre-paint theme (no flash), UI-SPEC §5: persisted in
+      // localStorage["citri-dashboard-theme"], default dark — anything not
+      // stored as 'light' renders dark; never prefers-color-scheme.
+      try {
+        document.documentElement.dataset.theme =
+          localStorage.getItem('citri-dashboard-theme') === 'light' ? 'light' : 'dark';
+      } catch (e) {}
+    </script>
+    %sveltekit.head%
+  </head>
+  <body data-sveltekit-preload-data="hover">
+    <div style="display: contents">%sveltekit.body%</div>
+  </body>
+</html>

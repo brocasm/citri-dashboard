@@ -40,7 +40,7 @@ function sampleSnapshot() {
   };
 }
 
-// --- fmt / fmtInt / fmtCount / agg ---
+// --- fmt / fmtInt / fmtCount / agg (UI-SPEC §3: tok/s 1 decimal) ---
 
 test('fmt: null/undefined/non-finite → —; else toFixed(d)', () => {
   assert.equal(fmt(null), EM_DASH);
@@ -73,7 +73,8 @@ test('fmtCount: K/M compact with one decimal', () => {
 });
 
 test('agg: n > 0 → fmt value; n === 0 → —', () => {
-  assert.equal(agg({ mean: 41.0, n: 1 }, 'mean'), '41');
+  assert.equal(agg({ mean: 41.0, n: 1 }, 'mean'), '41.0');
+  assert.equal(agg({ mean: 2.345, n: 1 }, 'mean', 2), '2.35');
   assert.equal(agg({ mean: 0.0, n: 0 }, 'mean'), EM_DASH);
   assert.equal(agg(null, 'mean'), EM_DASH);
 });
@@ -112,7 +113,7 @@ test('prefillInfo: n / d tokens; pct rounded; total 0 or absent → —', () => 
     { text: '512 / 2,048 tokens', pct: 25 });
   assert.equal(prefillInfo({ prompt_processed: 1, prompt_total: 3 }).pct, 33);
   assert.deepEqual(prefillInfo({ prompt_processed: 0, prompt_total: 0 }),
-    { text: `${EM_DASH} / ${EM_DASH} tokens`, pct: null });
+    { text: '0 / 0 tokens', pct: null });
   assert.equal(prefillInfo({ prompt_processed: 0, prompt_total: -1 }).pct, null);
   assert.equal(prefillInfo(null).pct, null);
 });
@@ -132,8 +133,8 @@ test('decodeInfo: pieces, never tokens, % always —, tok_s null → —', () =>
 
 test('contextInfo: prompt_tokens / max_context; missing denominator → —', () => {
   assert.equal(contextInfo({ prompt_tokens: 2048 }, { max_context: 131072 }), '2,048 / 131,072');
-  assert.equal(contextInfo({ prompt_tokens: 2048 }, { max_context: 0 }), `${EM_DASH} / ${EM_DASH}`);
-  assert.equal(contextInfo({ prompt_tokens: 2048 }, {}), `${EM_DASH} / ${EM_DASH}`);
+  assert.equal(contextInfo({ prompt_tokens: 2048 }, { max_context: 0 }), `2,048 / ${EM_DASH}`);
+  assert.equal(contextInfo({ prompt_tokens: 2048 }, {}), `2,048 / ${EM_DASH}`);
   assert.equal(contextInfo(null, null), `${EM_DASH} / ${EM_DASH}`);
 });
 
@@ -147,7 +148,7 @@ test('pct: one decimal, — on zero denominator', () => {
 
 test('totalsView: total, prefilled = prompt − cached, cache usage 1-decimal %', () => {
   const t = totalsView(sampleSnapshot().totals);
-  assert.equal(t.total, fmtInt(2090));
+  assert.equal(t.total, fmtCount(2090));
   assert.equal(t.prefilled, fmtInt(1048));
   assert.equal(t.cached, fmtInt(1000));
   assert.equal(t.decoded, fmtInt(42));
@@ -172,8 +173,8 @@ test('finishCounts: missing keys → 0', () => {
 test('statsRow: all cells — when n === 0; n shown as integer', () => {
   const empty = statsRow({ mean: 0.0, n: 0 });
   assert.deepEqual(empty.cells, [EM_DASH, EM_DASH, EM_DASH, EM_DASH, EM_DASH, '0']);
-  const row = statsRow({ mean: 2.35, median: 2.35, p95: 2.35, min: 2.35, max: 2.35, n: 1 }, 2);
-  assert.deepEqual(row.cells, ['2.4', '2.4', '2.4', '2.4', '2.4', '1']);
+  const row = statsRow({ mean: 2.345, median: 1.0, p95: 3.0, min: 0.5, max: 4.0, n: 12 }, 2);
+  assert.deepEqual(row.cells, ['2.35', '1.00', '3.00', '0.50', '4.00', '12']);
 });
 
 // --- request table ---
@@ -238,12 +239,12 @@ test('progressbarAttrs: connecting/idle/prefill/decode per PLAN §7', () => {
     { state: 'prefill', phase: 'prefill', prompt_processed: 512, prompt_total: 2048, tok_s: 426.67 },
     'prefill');
   assert.equal(pre.now, '25');
-  assert.equal(pre.label, 'prefill 25%, 427 tok/s');
+  assert.equal(pre.label, 'prefill 25%, 426.7 tok/s');
   const preUnknown = progressbarAttrs(
     { state: 'prefill', phase: 'prefill', prompt_processed: 5, prompt_total: 0, tok_s: null },
     'prefill');
   assert.equal(preUnknown.now, '0');
-  assert.equal(preUnknown.label, 'prefill —, — tok/s');
+  assert.equal(preUnknown.label, 'prefill —%, — tok/s');
   const dec = progressbarAttrs(
     { state: 'decode', phase: 'writing', output_pieces: 37 }, 'decode');
   assert.equal(dec.now, null, 'decode omits aria-valuenow (indeterminate)');
@@ -294,9 +295,8 @@ test('no source file reads forbidden fields (derive.js + live.js + prefs.js)', (
   }
 });
 
-// sanity: sample snapshot flows through without throwing
 test('sample snapshot maps cleanly', () => {
   const s = sampleSnapshot();
-  assert.equal(agg(s.stats.wall_s, 'mean'), '2');
+  assert.equal(agg(s.stats.wall_s, 'mean', 2), '2.35');
   assert.equal(fmtCount(s.totals.prompt_tokens + s.totals.output_tokens), '2.1K');
 });

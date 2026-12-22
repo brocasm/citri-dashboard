@@ -52,6 +52,7 @@ class FakeTimer {
     this.fn = fn;
     this.ms = ms;
     this.cleared = false;
+    this.cancelled = false; // set by clearTimer: must never fire again
     env.timers.push(this);
   }
 }
@@ -62,7 +63,7 @@ function makeEnv(options = {}) {
     timers: [],
     nowMs: 1_000_000,
     online: options.online !== false,
-    visibility: 'visible',
+  vis: 'visible',
     fetchCalls: [],
     fetchQueue: [], // per-call: {status, body, throw}
     docListeners: {},
@@ -73,6 +74,7 @@ function makeEnv(options = {}) {
     updatedLog: []
   };
   env.windowImpl = {
+    navigator: { onLine: env.online },
     addEventListener(name, fn) {
       (env.winListeners[name] ||= []).push(fn);
     },
@@ -81,6 +83,9 @@ function makeEnv(options = {}) {
     }
   };
   env.documentImpl = {
+    get visibilityState() {
+      return env.vis;
+    },
     addEventListener(name, fn) {
       (env.docListeners[name] ||= []).push(fn);
     },
@@ -92,7 +97,7 @@ function makeEnv(options = {}) {
     ? undefined
     : (url) => new FakeEventSource(url);
   env.fetchImpl = (url, opts = {}) => {
-    env.fetchCalls.push({ url, opts });
+    env.fetchCalls.push({ url, opts, startedAtMs: env.nowMs });
     const next = env.fetchQueue.length > 1 ? env.fetchQueue.shift() : env.fetchQueue[0] || { status: 200, body: {} };
     return new Promise((resolve, reject) => {
       const settle = () => {
@@ -105,7 +110,8 @@ function makeEnv(options = {}) {
       };
       if (opts.signal) {
         if (opts.signal.aborted) return reject(new Error('aborted'));
-        opts.signal.addEventListener?.('abort', () => reject(new Error('aborted')));
+        const onAbort = () => reject(new Error('aborted'));
+        opts.signal.addEventListener('abort', onAbort);
       }
       // microtask completion unless test says otherwise
       queueMicrotask(settle);
@@ -113,16 +119,44 @@ function makeEnv(options = {}) {
   };
   env.setTimer = (fn, ms) => new FakeTimer(env, fn, ms);
   env.clearTimer = (t) => {
-    if (t) t.cleared = true;
+    if (t) {
+      t.cleared = true;
+      t.cancelled = true;
+    }
   };
   env.now = () => env.nowMs;
   env.runTimers = (count = 1) => {
     for (let i = 0; i < count; i++) {
-      const t = env.timers.find((x) => !x.cleared && !x.fired);
+      const t = env.timers.find((x) => !x.cleared && !x.fired && x.ms !== 5000);
       if (!t) break;
       t.fired = true;
       t.fn();
     }
+  };
+  // Fire a fake timer only if it belongs to a poll window (not the 5 s
+  // fetch-timeout abort), advancing the fake clock by its delay first.
+  // Drain microtasks + one real macrotask so the poll promise chain
+  // (then/catch/finally + rescheduled timer) settles.
+  env.drain = async () => {
+    for (let i = 0; i < 8; i++) {
+      await flush();
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  };
+  env.tick = async (count = 1) => {
+    for (let i = 0; i < count; i++) {
+      const t = env.timers.find((x) => !x.cleared && !x.fired && x.ms !== 5000);
+      if (!t) break;
+      env.nowMs += t.ms;
+      t.fired = true;
+      t.fn();
+      await env.drain();
+    }
+  };
+  // flip online state on the fake window
+  env.setOnline = (online) => {
+    env.online = online;
+    env.windowImpl.navigator.onLine = online;
   };
   env.fireWindow = (name) => (env.winListeners[name] || []).forEach((f) => f());
   env.fireDoc = (name) => (env.docListeners[name] || []).forEach((f) => f());
@@ -269,14 +303,14 @@ test('poll failure → stale, last good snapshot kept; recovery back to polling'
   await nextTick();
   // first poll fails
   env.fetchQueue = [{ status: 500, body: '' }];
-  env.runTimers(1);
-  await flush();
+  await env.tick(1);
   assert.equal(env.statusLog.at(-1), 'stale');
+  assert.equal(env.snapshots.length, 0, 'no snapshot was ever accepted');
   // recovery
   env.fetchQueue = [{ status: 200, body: validSnapshot() }];
-  env.runTimers(1);
-  await flush();
+  await env.tick(1);
   assert.equal(env.statusLog.at(-1), 'polling');
+  assert.equal(env.snapshots.length, 1);
   core.stop();
 });
 
@@ -299,6 +333,7 @@ test('SSE snapshot during polling → live and polling stops', async () => {
 
 test('no EventSource available → polling path directly', async () => {
   const env = makeEnv({ noEventSource: true });
+  env.fetchQueue = [{ status: 200, body: validSnapshot() }];
   const core = makeCore(env);
   core.start();
   await nextTick();
@@ -315,13 +350,13 @@ test('offline: closes SSE, aborts fetch; online: resumes', async () => {
   es.emitOpen();
   es.emitSnapshot(validSnapshot());
   await flush();
-  env.online = false;
+  env.setOnline(false);
   env.fireWindow('offline');
   assert.equal(env.statusLog.at(-1), 'offline');
   assert.equal(es.closed, true);
-  env.online = true;
+  env.setOnline(true);
   env.fireWindow('online');
-  await nextTick();
+  await env.tick(1);
   assert.ok(['polling', 'live', 'connecting'].includes(env.statusLog.at(-1)));
   // SSE reopened
   assert.equal(FakeEventSource.instances.length, 2);
@@ -339,22 +374,36 @@ test('navigator.onLine false at start → offline until online', () => {
 
 test('visibilitychange: hidden stops polling, visible resumes immediately', async () => {
   const env = makeEnv();
+  // Deferred fetch: the test resolves each poll on demand, so the fake
+  // environment behaves like a slow but progressing network.
+  const pending = [];
+  env.fetchImpl = (url, opts = {}) => {
+    env.fetchCalls.push({ url, opts, startedAtMs: env.nowMs });
+    return new Promise((resolve) => {
+      pending.push(() => resolve({ ok: true, status: 200, json: () => Promise.resolve(validSnapshot()) }));
+    });
+  };
+  const resolveNext = async () => {
+    const settle = pending.shift();
+    if (settle) settle();
+    await env.drain();
+  };
   const core = makeCore(env);
   core.start();
   const es = FakeEventSource.instances[0];
   es.emitError();
   await nextTick();
   assert.equal(env.statusLog.at(-1), 'polling');
-  env.visibility = 'hidden';
+  assert.equal(env.fetchCalls.length, 1, 'initial poll in flight');
+  await resolveNext(); // first poll completes → 2 s timer scheduled
+  env.vis = 'hidden';
   env.fireDoc('visibilitychange');
-  const pollBefore = env.fetchCalls.length;
-  env.runTimers(5);
-  await flush();
-  assert.equal(env.fetchCalls.length, pollBefore, 'no fetch while hidden');
-  env.visibility = 'visible';
+  await env.tick(5);
+  assert.equal(env.fetchCalls.length, 1, 'no fetch while hidden');
+  env.vis = 'visible';
   env.fireDoc('visibilitychange');
-  await nextTick();
-  assert.ok(env.fetchCalls.length > pollBefore, 'immediate poll on visible');
+  await env.drain();
+  assert.equal(env.fetchCalls.length, 2, 'immediate poll on visible');
   core.stop();
 });
 

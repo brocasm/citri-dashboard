@@ -1,0 +1,220 @@
+// Pure display mapping for the Citri dashboard (02-PLAN §6, UI-SPEC §3).
+// Contract honesty: null/absent/non-finite renders as EM_DASH, never 0.
+// Hook-only identity fields are never read here — see tests.
+
+export const EM_DASH = '—';
+
+export const PLACEHOLDER_ROW_MESSAGES = {
+  connecting: 'Waiting for the first snapshot…',
+  noRows: 'No requests yet — rows appear as completions finish.',
+  filteredEmpty: 'No matching requests.'
+};
+
+// Whitelist maps only — never dynamic class names from server strings.
+export const STATE_VARIANT = Object.freeze({
+  idle: 'success', prefill: 'warning', decode: 'warning'
+});
+
+export const FINISH_VARIANT = Object.freeze({
+  stop: 'success', error: 'danger', rejected: 'danger', disconnect: 'warning'
+});
+
+export const TRANSPORT_LABELS = Object.freeze({
+  connecting: 'Connecting…',
+  polling: 'Polling (2 s)',
+  stale: 'Stale — retrying',
+  offline: 'Offline',
+  live: 'Live (SSE)'
+});
+
+const PHASE_LABELS = Object.freeze({
+  prefill: 'prefill', thinking: 'thinking', writing: 'writing', tool_call: 'tool call'
+});
+
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+
+export function fmt(n, d = 0) {
+  if (!isNum(n)) return EM_DASH;
+  return d === 0 ? String(Math.trunc(n)) : n.toFixed(d);
+}
+
+export function fmtInt(n) {
+  if (!isNum(n) || !Number.isInteger(n) || n < 0 || n > Number.MAX_SAFE_INTEGER) return EM_DASH;
+  return n.toLocaleString('en-US');
+}
+
+export function fmtCount(n) {
+  if (!isNum(n) || n < 0) return EM_DASH;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
+  if (n >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
+  return String(Math.trunc(n));
+}
+
+// UI-SPEC §3: tok/s 1 decimal, seconds 2 decimals.
+export function agg(stats, key, decimals = 1) {
+  if (!stats || !(stats.n > 0)) return EM_DASH;
+  return fmt(stats[key], decimals);
+}
+
+export function timeLabel(epochSeconds) {
+  if (!isNum(epochSeconds)) return EM_DASH;
+  const d = new Date(epochSeconds * 1000);
+  const p = (x) => String(x).padStart(2, '0');
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+export function finishVariant(finish) {
+  return FINISH_VARIANT[finish] || 'secondary';
+}
+
+export function finishLabel(finish) {
+  return typeof finish === 'string' && finish.length > 0 ? finish : EM_DASH;
+}
+
+export function phaseLabel(phase) {
+  return PHASE_LABELS[phase] || EM_DASH;
+}
+
+// --- live rows -------------------------------------------------------------
+
+// Prefill: "n / d tokens", pct rounded, — when total ≤ 0/absent.
+const num = (v) => (v === null || !isNum(v) ? EM_DASH : v.toLocaleString('en-US'));
+
+export function prefillInfo(live) {
+  const processed = live && isNum(live.prompt_processed) ? live.prompt_processed : null;
+  const total = live && isNum(live.prompt_total) ? live.prompt_total : null;
+  const known = processed !== null && total !== null && total > 0;
+  return {
+    text: `${num(processed)} / ${num(total)} tokens`,
+    pct: known ? Math.round((100 * processed) / total) : null
+  };
+}
+
+// Decode: pieces, never tokens; % always —; tok_s null during decode → —.
+export function decodeInfo(live) {
+  const pieces = live && isNum(live.output_pieces) ? live.output_pieces : null;
+  const tokS = live && isNum(live.tok_s) ? live.tok_s.toFixed(1) : EM_DASH;
+  const label = live ? phaseLabel(live.phase) : EM_DASH;
+  return {
+    text: `${pieces === null ? EM_DASH : pieces} pieces / ${EM_DASH}`,
+    pct: null,
+    tok_s: tokS,
+    aria: `${label}, ${pieces === null ? EM_DASH : pieces} pieces, percentage unavailable`
+  };
+}
+
+export function contextInfo(live, engine) {
+  const tokens = live && isNum(live.prompt_tokens) ? live.prompt_tokens : null;
+  const max = engine && isNum(engine.max_context) && engine.max_context > 0 ? engine.max_context : null;
+  return `${tokens === null ? EM_DASH : fmtInt(tokens)} / ${max === null ? EM_DASH : fmtInt(max)}`;
+}
+
+export function pct(numerator, denominator) {
+  if (!isNum(numerator) || !isNum(denominator) || denominator <= 0) return EM_DASH;
+  return `${((100 * numerator) / denominator).toFixed(1)}%`;
+}
+
+// --- totals / drafts / finish counts --------------------------------------
+
+export function totalsView(totals) {
+  const prompt = totals && isNum(totals.prompt_tokens) ? totals.prompt_tokens : null;
+  const cached = totals && isNum(totals.cached_tokens) ? totals.cached_tokens : null;
+  const output = totals && isNum(totals.output_tokens) ? totals.output_tokens : null;
+  const total = prompt === null && output === null ? null : (prompt || 0) + (output || 0);
+  return {
+    total: fmtCount(total),
+    prefilled: prompt === null ? EM_DASH : fmtInt(Math.max(0, prompt - (cached || 0))),
+    cached: cached === null ? EM_DASH : fmtInt(cached),
+    decoded: output === null ? EM_DASH : fmtInt(output),
+    cacheUsage: pct(cached, prompt)
+  };
+}
+
+export function draftsView(totals) {
+  const accepted = totals && isNum(totals.drafts_accepted) ? totals.drafts_accepted : null;
+  const offered = totals && isNum(totals.drafts_offered) ? totals.drafts_offered : null;
+  const base = `${accepted === null ? EM_DASH : accepted} / ${offered === null ? EM_DASH : offered}`;
+  if (offered !== null && offered > 0 && accepted !== null) {
+    return `${base} (${((100 * accepted) / offered).toFixed(1)}%)`;
+  }
+  return base;
+}
+
+// finish_counts missing keys → 0 (the one sanctioned zero default).
+export function finishCounts(counts) {
+  const get = (k) => (counts && isNum(counts[k]) ? counts[k] : 0);
+  return { stop: get('stop'), error: get('error'), disconnect: get('disconnect'), rejected: get('rejected') };
+}
+
+// --- stats distribution rows ----------------------------------------------
+
+const STAT_KEYS = ['mean', 'median', 'p95', 'min', 'max'];
+
+export function statsRow(stat, decimals = 1) {
+  const n = stat && isNum(stat.n) ? stat.n : 0;
+  const cells = STAT_KEYS.map((k) => (n > 0 ? fmt(stat[k], decimals) : EM_DASH));
+  return { cells: [...cells, String(n)] };
+}
+
+// --- request table ----------------------------------------------------------
+
+export function mapRequestRow(request) {
+  const id = typeof request.id === 'string' ? request.id : '';
+  const short = id.startsWith('chatcmpl-') ? id.slice('chatcmpl-'.length, 'chatcmpl-'.length + 12) : id.slice(0, 12);
+  const errorClass = typeof request.error_class === 'string' && request.error_class.length > 0
+    ? request.error_class : null;
+  return {
+    idShort: short || EM_DASH,
+    idFull: id || EM_DASH,
+    time: timeLabel(request.time),
+    finish: finishLabel(request.finish),
+    finishVariant: finishVariant(request.finish),
+    prompt: fmtInt(request.prompt_tokens),
+    cached: fmtInt(request.cached_tokens),
+    output: fmtInt(request.output_tokens),
+    prefillTokS: fmt(request.prefill_tok_s, 1),
+    decodeTokS: fmt(request.decode_tok_s, 1),
+    wall: fmt(request.duration_s, 2),
+    errorClass: errorClass || EM_DASH,
+    errorText: errorClass ? `(request failed with ${errorClass})` : null
+  };
+}
+
+export function filterRequests(requests, finish) {
+  if (!finish || finish === 'all') return requests;
+  return requests.filter((r) => r.finish === finish);
+}
+
+export function searchRequests(requests, query) {
+  const q = (query || '').trim().toLowerCase();
+  if (!q) return requests;
+  return requests.filter((r) => typeof r.id === 'string' && r.id.toLowerCase().includes(q));
+}
+
+// --- progressbar a11y (PLAN §7; decode omits aria-valuenow: indeterminate) -
+
+export function progressbarAttrs(live, transportStatus) {
+  const base = { min: '0', max: '100', now: null, label: EM_DASH, valuetext: null };
+  if (!live) return { ...base, now: '0', label: 'connecting' };
+  if (live.state === 'decode') {
+    const dec = decodeInfo(live);
+    return { ...base, now: null, label: dec.aria, valuetext: dec.aria };
+  }
+  if (live.state === 'prefill') {
+    const pre = prefillInfo(live);
+    const tokS = isNum(live.tok_s) ? live.tok_s.toFixed(1) : EM_DASH;
+    const pctText = pre.pct === null ? EM_DASH : String(pre.pct);
+    return { ...base, now: pre.pct === null ? '0' : String(pre.pct), label: `prefill ${pctText}%, ${tokS} tok/s` };
+  }
+  return { ...base, now: '0', label: 'idle 0%' };
+}
+
+// --- tween ------------------------------------------------------------------
+
+// rAF ease-out cubic target: min(1600, 0.8 × observed interval), interval
+// clamped 100–2000 ms; default 2000 before a second snapshot.
+export function tweenDuration(intervalMs) {
+  if (!isNum(intervalMs)) return 1600;
+  const clamped = Math.min(2000, Math.max(100, intervalMs));
+  return Math.min(1600, 0.8 * clamped);
+}
