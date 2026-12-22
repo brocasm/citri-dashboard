@@ -121,6 +121,17 @@ class MiddlewareTest < Minitest::Test
     assert_empty @calls
   end
 
+  def test_metrics_nested_limit_params_fall_back_to_default_cap
+    populate(13)
+    ['limit[]=1', 'limit[a]=1'].each do |query|
+      status, _headers, body = @middleware.call(env_for('/metrics', query: query))
+      assert_equal 200, status
+      parsed = JSON.parse(read_body(body))
+      assert_equal 12, parsed['requests'].size
+      assert_equal 13, parsed['requests_kept']
+    end
+  end
+
   def test_metrics_query_params_all_requests_and_limit
     populate(13)
 
@@ -211,6 +222,11 @@ class MiddlewareTest < Minitest::Test
     assert_equal 'GET, HEAD, OPTIONS', headers['allow']
   end
 
+  def test_monitor_options_request_does_not_crash
+    status, _headers, _body = @middleware.call(env_for('/monitor/index.html', method: 'OPTIONS'))
+    refute_equal 500, status
+  end
+
   def test_monitor_rejects_traversal_and_dot_segments
     [
       '/monitor/../secret.txt',
@@ -224,6 +240,15 @@ class MiddlewareTest < Minitest::Test
     end
 
     assert_equal 200, @middleware.call(env_for('/monitor/_app/immutable/app.abc123.js'))[0]
+  end
+
+  def test_monitor_symlink_escaping_build_root_returns_404
+    File.symlink(@outside, File.join(@build_root, 'escape'))
+    status, _headers, body = @middleware.call(env_for('/monitor/escape/secret.txt'))
+    assert_equal 404, status
+    refute_includes read_body(body), 'TOP-SECRET-OUTSIDE-ROOT'
+    # Normal serving inside the build root still works after the guard.
+    assert_equal 200, @middleware.call(env_for('/monitor/index.html'))[0]
   end
 
   def test_middleware_observer_failure_does_not_break_requests
