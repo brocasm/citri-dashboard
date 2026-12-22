@@ -1,0 +1,155 @@
+<script>
+  import { Switch } from 'bits-ui';
+  import Citron from './Citron.svelte';
+  import Counter from './Counter.svelte';
+  import {
+    EM_DASH, STATE_VARIANT, agg, contextInfo, decodeInfo, draftsView,
+    finishCounts, fmt, fmtInt, phaseLabel, prefillInfo, progressbarAttrs,
+    totalsView, tweenDuration
+  } from '#lib/derive.js';
+
+  let { snapshot = null, status = 'connecting', intervalMs = 2000, dropsEnabled = true, onDropsChange = () => {} } = $props();
+
+  const finite = (v) => typeof v === 'number' && Number.isFinite(v);
+
+  const live = $derived(snapshot ? snapshot.live : null);
+  const engine = $derived(snapshot ? snapshot.engine : null);
+  const totals = $derived(snapshot ? snapshot.totals : null);
+  const stats = $derived(snapshot ? snapshot.stats : null);
+  const newest = $derived(snapshot && snapshot.requests && snapshot.requests[0] ? snapshot.requests[0] : null);
+  const fc = $derived(finishCounts(snapshot ? snapshot.finish_counts : null));
+  const tv = $derived(totalsView(totals));
+  const pre = $derived(prefillInfo(live));
+  const dec = $derived(decodeInfo(live));
+  const bar = $derived(progressbarAttrs(live, status));
+  const duration = $derived(tweenDuration(intervalMs));
+  const stateBadge = $derived(live ? (STATE_VARIANT[live.state] || 'secondary') : 'secondary');
+  const phaseBadge = $derived(
+    live
+      ? (live.busy ? (phaseLabel(live.phase) === EM_DASH ? phaseLabel(live.state) : phaseLabel(live.phase)) : 'idle')
+      : EM_DASH
+  );
+  const phaseColor = $derived(
+    !live || !live.busy ? 'var(--muted)' :
+    live.phase === 'thinking' ? 'var(--warning)' :
+    live.phase === 'writing' ? 'var(--success)' :
+    live.phase === 'tool_call' ? 'var(--danger)' : 'var(--juice)'
+  );
+  const levelPct = $derived(
+    live && live.state === 'decode' ? 100 :
+    live && live.state === 'prefill' && pre.pct !== null ? pre.pct : 0
+  );
+  const dropsActive = $derived(dropsEnabled && !!(live && live.busy));
+  const liveTokS = $derived(live ? fmt(live.tok_s, 1) : EM_DASH);
+  const prefillDenom = $derived(
+    live && finite(live.prompt_total) && live.prompt_total > 0 ? fmtInt(live.prompt_total) : EM_DASH
+  );
+  const stateKey = $derived(live ? live.state : 'connecting');
+</script>
+
+<section class="grid cards" aria-label="Key indicators">
+  <div class="card">
+    <div class="label">Model</div>
+    <div class="value wrap" title={engine?.model || EM_DASH}>{engine?.model || EM_DASH}</div>
+  </div>
+  <div class="card">
+    <div class="label">State</div>
+    <div class="value"><span class={`badge ${stateBadge}`}>{live ? live.state : EM_DASH}</span></div>
+  </div>
+  <div class="card">
+    <div class="label">tok/s (live)</div>
+    <div class="value num">{liveTokS}</div>
+  </div>
+  <div class="card">
+    <div class="label">Requests kept</div>
+    <div class="value num">{fmtInt(snapshot ? snapshot.requests_kept : null)}</div>
+  </div>
+  <div class="card">
+    <div class="label">Wall time</div>
+    <div class="value wrap num">mean {agg(stats?.wall_s, 'mean', 2)} s · last {newest ? fmt(newest.duration_s, 2) : EM_DASH} s</div>
+  </div>
+  <div class="card">
+    <div class="label">Decode tok/s</div>
+    <div class="value wrap num">mean {agg(stats?.decode_tok_s, 'mean', 1)} · p95 {agg(stats?.decode_tok_s, 'p95', 1)} tok/s</div>
+  </div>
+  <div class="card">
+    <div class="label">Prompt tok/s</div>
+    <div class="value wrap num">mean {agg(stats?.prompt_tok_s, 'mean', 1)} · last {newest ? fmt(newest.prefill_tok_s, 1) : EM_DASH}</div>
+  </div>
+  <div class="card">
+    <div class="label">Drafts (acc/offered)</div>
+    <div class="value wrap num">{draftsView(totals)}</div>
+  </div>
+</section>
+
+<section class="grid pair">
+  <div class="card">
+    <div class="wip-head">
+      <h2>Work in progress</h2>
+      <div class="drops-control">
+        <Switch.Root
+          id="drops-switch"
+          class="drops-pill"
+          checked={dropsEnabled}
+          onCheckedChange={onDropsChange}
+          aria-labelledby="drops-label"
+        ><span class="drops-knob"></span></Switch.Root>
+        <span id="drops-label" class="text-muted">Juice drops</span>
+      </div>
+    </div>
+    <div class="wip-body">
+      <div class="citri-col">
+        <Citron
+          pct={levelPct}
+          ariaNow={bar.now}
+          ariaLabel={bar.label}
+          ariaValuetext={bar.valuetext}
+          {phaseColor}
+          {dropsActive}
+        />
+        <div class="tok num">{liveTokS} <small>tok/s</small></div>
+      </div>
+      <div class="wip-stats">
+        <div class="wip-row">
+          <div class="tok num">{liveTokS} <small>tok/s</small></div>
+          <span class={`badge ${live ? (live.busy ? 'warning' : 'success') : 'secondary'}`}>{phaseBadge}</span>
+        </div>
+        <div class={live?.state === 'prefill' ? 'wip-row active' : 'wip-row'}>
+          <Counter
+            value={live && finite(live.prompt_processed) ? live.prompt_processed : null}
+            suffix={` / ${prefillDenom} tokens`}
+            durationMs={duration}
+            {stateKey}
+          />
+          <span class="muted num">{live?.state === 'prefill' && pre.pct !== null ? `${pre.pct}%` : EM_DASH}</span>
+          <span class="fg-info">prefill</span>
+        </div>
+        <div class={live?.state === 'decode' ? 'wip-row active' : 'wip-row'}>
+          <Counter
+            value={live && finite(live.output_pieces) ? live.output_pieces : null}
+            suffix={` pieces / ${EM_DASH}`}
+            durationMs={duration}
+            {stateKey}
+          />
+          <span class="muted num">{EM_DASH}</span>
+          <span class="fg-success">decode</span>
+        </div>
+        <div class="wip-row muted">
+          <span class="num">{contextInfo(live, engine)} context</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Cumulative tokens</h2>
+    <div class="cum-total num">{tv.total}</div>
+    <div class="cum-grid">
+      <div><span class="label">Prefilled</span><span class="value num">{tv.prefilled}</span></div>
+      <div><span class="label">Cached</span><span class="value num">{tv.cached}</span></div>
+      <div><span class="label">Decoded</span><span class="value num">{tv.decoded}</span></div>
+      <div><span class="label">Cache usage</span><span class="value num">{tv.cacheUsage}</span></div>
+    </div>
+    <p class="side-line num">Drafts: {draftsView(totals)}</p>
+    <p class="side-line num">Recent activity: stop {fc.stop} · error {fc.error} · disconnect {fc.disconnect} · rejected {fc.rejected}</p>
+  </div>
+</section>

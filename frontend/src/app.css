@@ -162,6 +162,69 @@ html[data-theme="light"] {
     transition: transform 0.15s ease;
   }
   .drops-pill[aria-checked="true"] .drops-knob { transform: translateX(16px); }
+
+  /* Layout grids (sketches 002–004 × Blueprint Signal). */
+  .grid { display: grid; gap: 12px; }
+  .cards { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .pair { grid-template-columns: 1fr; }
+  @media (min-width: 900px) { .pair { grid-template-columns: 1fr 1fr; } }
+  .value.wrap, .cum-total { overflow-wrap: anywhere; }
+  .muted { color: var(--muted); }
+  .fg-info { color: var(--info); }
+  .fg-success { color: var(--success); }
+  .fg-danger { color: var(--danger); }
+  .fg-warning { color: var(--warning); }
+
+  /* Work-in-progress card + calibration well. */
+  .wip-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .wip-head h2 { margin: 0; }
+  .drops-control { display: flex; align-items: center; gap: 8px; font-size: 10px; }
+  .wip-body { display: flex; gap: 16px; align-items: stretch; }
+  .citri-col {
+    flex: 0 0 190px; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 4px; padding: 10px;
+    background: var(--bg); border: 1px solid var(--border);
+    background-image: linear-gradient(to right, var(--grid) 1px, transparent 1px),
+                      linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+    background-size: 10px 10px;
+  }
+  .citri-col .tok { font-size: 22px; font-weight: 700; }
+  .wip-stats { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+  .wip-row {
+    display: flex; align-items: center; gap: 10px; min-height: 30px;
+    padding: 4px 8px; border: 1px solid var(--border); background: var(--bg);
+    font-size: 13px;
+  }
+  .wip-row.active { border-color: var(--info); }
+  .wip-row .muted { margin-left: auto; font-size: 11px; }
+  .tok small { font-size: 11px; font-weight: 400; color: var(--muted); }
+
+  /* Cumulative stats. */
+  .cum-total { font-size: 22px; font-weight: 700; margin-bottom: 10px; }
+  .cum-total small { font-size: 10px; font-weight: 400; color: var(--muted); }
+  .cum-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; }
+  .cum-grid > div { display: flex; flex-direction: column; }
+  .cum-grid .value { font-size: 15px; }
+  .side-line { color: var(--muted); font-size: 11px; margin: 10px 0 0; }
+  .finish-line { margin-top: 12px; }
+  .finish-line .log-counts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+  .log-counts { color: var(--muted); font-size: 10px; }
+
+  /* Controls, tables, empty states. */
+  .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+  .controls label { color: var(--muted); font-size: 11px; display: flex; gap: 6px; align-items: center; }
+  .controls select, .controls input {
+    font: inherit; font-size: 11px; background: var(--bg); color: var(--fg);
+    border: 1px solid var(--border); border-radius: 2px; padding: 3px 6px; min-height: 24px;
+  }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+  thead th { color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; font-size: 10px; }
+  .right { text-align: right; }
+  .row-error { color: var(--danger); }
+  .err-class { color: var(--danger); font-weight: 600; }
+  .empty { color: var(--muted); font-size: 11px; padding: 12px 0; margin: 0; }
 }
 
 /* Reduced motion: no transitions/animations anywhere (UI-SPEC §7). */

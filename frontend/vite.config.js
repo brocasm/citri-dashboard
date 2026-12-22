@@ -17,7 +17,9 @@ export default defineConfig({
         strict: true,
         precompress: false
       }),
-      paths: { base: '/monitor', relative: false }
+      paths: { base: '/monitor', relative: false },
+      // deterministic version.json + index.html for a reproducible committed build
+      version: { name: 'citri-dashboard' }
     })
   ]
 });

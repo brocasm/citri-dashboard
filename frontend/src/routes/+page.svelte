@@ -1,14 +1,25 @@
 <script>
-  // Minimal W1 shell: header + bits-ui Tabs (Live/Requests/Stats) with
-  // connecting placeholders, theme toggle, drops switch, footer. Views
-  // (Citron/Counter/LiveView/RequestsView/StatsView) land in Wave 2.
   import { onMount } from 'svelte';
-  import * as Tabs from 'bits-ui';
+  import { Tabs } from 'bits-ui';
   import { createLive } from '#lib/live.svelte.js';
   import { currentTheme, setTheme, dropsEnabled, setDrops } from '#lib/prefs.js';
-  import { TRANSPORT_LABELS, EM_DASH, PLACEHOLDER_ROW_MESSAGES, timeLabel } from '#lib/derive.js';
+  import { EM_DASH, TRANSPORT_LABELS, phaseLabel, timeLabel } from '#lib/derive.js';
+  import LiveView from '#lib/LiveView.svelte';
+  import RequestsView from '#lib/RequestsView.svelte';
+  import StatsView from '#lib/StatsView.svelte';
 
   const live = createLive();
+  const BADGE_VARIANT = Object.freeze({
+    connecting: 'secondary', live: 'success', polling: 'warning',
+    stale: 'warning', offline: 'danger'
+  });
+  const FOOTER_TEXT = Object.freeze({
+    connecting: 'Connecting — first snapshot pending',
+    live: 'Live (SSE) · snapshot on change',
+    polling: 'Polling (2 s) · waiting for SSE',
+    stale: 'Stale — retrying every 2 s',
+    offline: 'Browser offline · resumes on online'
+  });
 
   let tab = $state('live');
   let theme = $state('dark');
@@ -30,8 +41,16 @@
   }
 
   const transportLabel = $derived(TRANSPORT_LABELS[live.status] || TRANSPORT_LABELS.connecting);
+  const badgeVariant = $derived(BADGE_VARIANT[live.status] || 'secondary');
+  const footerText = $derived(FOOTER_TEXT[live.status] || FOOTER_TEXT.connecting);
   const updatedLabel = $derived(live.updatedAt === null ? EM_DASH : timeLabel(live.updatedAt / 1000));
-  const isConnecting = $derived(live.status === 'connecting' && live.snapshot === null);
+  const phaseAnnouncement = $derived.by(() => {
+    const active = live.snapshot && live.snapshot.live;
+    if (!active || !active.busy) return '';
+    const p = phaseLabel(active.phase);
+    return p === EM_DASH ? '' : `, ${p}`;
+  });
+  const dimmed = $derived(live.status === 'stale' || live.status === 'offline');
 </script>
 
 <main>
@@ -43,47 +62,43 @@
     <button type="button" class="ui-btn" aria-label="Toggle light/dark theme" onclick={toggleTheme}>
       Theme
     </button>
-    <span class="badge secondary">{transportLabel}</span>
+    <span class={`badge ${badgeVariant}`}>{transportLabel}</span>
   </header>
 
   <!-- The single sr-only live region (connection + phase); visual badges carry
        no role=status/aria-live (PLAN §4). -->
-  <p class="sr-only" role="status" aria-live="polite">{transportLabel}</p>
+  <p class="sr-only" role="status" aria-live="polite">{transportLabel}{phaseAnnouncement}</p>
 
-  <Tabs.Root bind:value={tab} class="w-full">
-    <Tabs.List aria-label="Dashboard views" class="tabs">
-      <Tabs.Trigger value="live">Live</Tabs.Trigger>
-      <Tabs.Trigger value="requests">Requests</Tabs.Trigger>
-      <Tabs.Trigger value="stats">Stats</Tabs.Trigger>
-    </Tabs.List>
+  <div class={dimmed ? 'dimmed' : ''}>
+    <Tabs.Root bind:value={tab} class="w-full">
+      <Tabs.List aria-label="Dashboard views" class="tabs">
+        <Tabs.Trigger value="live">Live</Tabs.Trigger>
+        <Tabs.Trigger value="requests">Requests</Tabs.Trigger>
+        <Tabs.Trigger value="stats">Stats</Tabs.Trigger>
+      </Tabs.List>
 
-    <Tabs.Content value="live" class="pt-4">
-      <p class="text-muted">{isConnecting ? PLACEHOLDER_ROW_MESSAGES.connecting : 'Live view lands in Wave 2.'}</p>
-      <div class="flex items-center gap-2 mt-3">
-        <button
-          type="button"
-          id="drops-switch"
-          role="switch"
-          aria-checked={drops}
-          aria-labelledby="drops-label"
-          class="drops-pill"
-          onclick={() => onDropsChange(!drops)}
-        ><span class="drops-knob"></span></button>
-        <span id="drops-label" class="text-muted">Juice drops</span>
-      </div>
-    </Tabs.Content>
+      <Tabs.Content value="live" class="pt-4">
+        <LiveView
+          snapshot={live.snapshot}
+          status={live.status}
+          intervalMs={live.intervalMs}
+          {dropsEnabled}
+          onDropsChange={onDropsChange}
+        />
+      </Tabs.Content>
 
-    <Tabs.Content value="requests" class="pt-4">
-      <p class="text-muted">{isConnecting ? PLACEHOLDER_ROW_MESSAGES.connecting : 'Requests view lands in Wave 2.'}</p>
-    </Tabs.Content>
+      <Tabs.Content value="requests" class="pt-4">
+        <RequestsView snapshot={live.snapshot} status={live.status} />
+      </Tabs.Content>
 
-    <Tabs.Content value="stats" class="pt-4">
-      <p class="text-muted">{isConnecting ? PLACEHOLDER_ROW_MESSAGES.connecting : 'Stats view lands in Wave 2.'}</p>
-    </Tabs.Content>
-  </Tabs.Root>
+      <Tabs.Content value="stats" class="pt-4">
+        <StatsView snapshot={live.snapshot} />
+      </Tabs.Content>
+    </Tabs.Root>
+  </div>
 
   <footer class="foot">
     <span>Updated {updatedLabel}</span>
-    <span>{transportLabel}</span>
+    <span>{footerText}</span>
   </footer>
 </main>

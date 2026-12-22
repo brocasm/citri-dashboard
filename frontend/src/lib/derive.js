@@ -164,6 +164,7 @@ export function mapRequestRow(request) {
   const errorClass = typeof request.error_class === 'string' && request.error_class.length > 0
     ? request.error_class : null;
   return {
+    id,
     idShort: short || EM_DASH,
     idFull: id || EM_DASH,
     time: timeLabel(request.time),
