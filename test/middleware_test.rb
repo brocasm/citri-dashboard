@@ -289,4 +289,22 @@ class MiddlewareTest < Minitest::Test
     assert_equal 500, entry['prompt_tokens']
     assert_nil entry['error_class']
   end
+  def test_default_build_root_is_lib_citri_dashboard_build
+    expected = File.expand_path('../lib/citri/dashboard/build', __dir__) # lib/citri/dashboard/build
+    assert_equal expected, Citri::Dashboard::Middleware::DEFAULT_BUILD_ROOT
+    begin
+      dir = Citri::Dashboard::Middleware::DEFAULT_BUILD_ROOT
+      FileUtils.mkdir_p(dir)
+      File.write(File.join(dir, 'index.html'), '<!doctype html><title>Citri</title>')
+      mw = Middleware.new(@inner, @engine)
+      status, headers, body = mw.call(env_for('/monitor'))
+      assert_equal 200, status
+      assert_match %r{text/html}, headers['content-type'].to_s
+      assert_includes read_body(body), '<title>Citri</title>'
+    ensure
+      stub = File.join(Citri::Dashboard::Middleware::DEFAULT_BUILD_ROOT, 'index.html')
+      FileUtils.rm_f(stub)
+      Dir.rmdir(Citri::Dashboard::Middleware::DEFAULT_BUILD_ROOT) if File.directory?(Citri::Dashboard::Middleware::DEFAULT_BUILD_ROOT) && Dir.empty?(Citri::Dashboard::Middleware::DEFAULT_BUILD_ROOT)
+    end
+  end
 end
