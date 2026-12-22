@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sketch 006 · Variant C (editorial notebook) — Stats · Citri Monitor</title>
+<script>
+// Pre-paint theme (no flash): persisted in localStorage["citri-dashboard-theme"], dark default.
+try {
+  document.documentElement.dataset.theme =
+    localStorage.getItem('citri-dashboard-theme') === 'light' ? 'light' : 'dark';
+} catch (e) {}
+</script>
+<style>
+  /* Tokens verbatim from 02-UI-SPEC.md §1 (AA-checked badge pairs included) */
+  html[data-theme="dark"] {
+    --bg: #0f1115; --fg: #e6e6e6; --muted: #9aa0a6; --card: #181b21;
+    --border: #2a2e36; --info: #4f8cff; --success: #4caf7d; --danger: #e5534b;
+    --warning: #ffb347; --juice: oklch(0.82 0.17 95);
+    --badge-success-text: #0b1a12; --badge-danger-text: #1a0605;
+    --badge-warning-text: #000000; --badge-secondary-text: var(--fg);
+    --badge-info-text: #061224;
+    color-scheme: dark;
+  }
+  html[data-theme="light"] {
+    --bg: #f7f8fa; --fg: #1a1d23; --muted: #5f6670; --card: #ffffff;
+    --border: #d8dce3; --info: #2461d9; --success: #1e7e4d; --danger: #c0392b;
+    --warning: #b06e00; --juice: oklch(0.72 0.16 95);
+    --badge-success-text: #ffffff; --badge-danger-text: #ffffff;
+    --badge-warning-text: #000000; --badge-secondary-text: var(--fg);
+    --badge-info-text: #ffffff;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  .badge { padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .badge.success { background: var(--success); color: var(--badge-success-text); }
+  .badge.warning { background: var(--warning); color: var(--badge-warning-text); }
+  .badge.danger  { background: var(--danger);  color: var(--badge-danger-text); }
+  .badge.info    { background: var(--info);    color: var(--badge-info-text); }
+  .badge.secondary { background: var(--border); color: var(--badge-secondary-text); }
+  .num { font-variant-numeric: tabular-nums; }
+  .dimmed { opacity: 0.7; }
+  .muted { color: var(--muted); }
+  .fg-info { color: var(--info); font-weight: 600; }
+  .fg-success { color: var(--success); font-weight: 600; }
+  .fg-danger { color: var(--danger); }
+  .fg-warning { color: var(--warning); font-weight: 700; }
+  .phase-fade { transition: opacity 0.2s ease; }
+  .phase-fade.fading { opacity: 0; }
+  .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px;
+             overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  :focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
+  .wip-row { display: flex; align-items: center; gap: 8px; }
+  .wip-row.muted { color: var(--muted); }
+  .wip-row.active { font-weight: 700; }
+  .tok { font-weight: 600; font-variant-numeric: tabular-nums; min-width: 7ch; text-align: center; }
+  .tok small { color: var(--muted); font-weight: 400; }
+  @media (prefers-reduced-motion: reduce) { .phase-fade { transition: none; } }
+  /* Variant C — editorial light-toned lab notebook (dark default kept; the
+     notebook character shows in both themes, most in light). */
+
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 15px/1.6 system-ui, -apple-system, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 34px 28px 20px; }
+  .serif { font-family: Georgia, 'Times New Roman', serif; }
+
+  /* masthead */
+  .masthead { border-bottom: 2px solid var(--fg); }
+  .mast-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .dateline { margin: 0 0 6px; font-size: 11px; letter-spacing: 0.16em;
+              text-transform: uppercase; color: var(--muted);
+              display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .dateline .badge { letter-spacing: 0; text-transform: none; }
+  main h1 { font-family: Georgia, 'Times New Roman', serif; font-size: 32px; line-height: 1.15;
+            margin: 0; font-weight: 700; letter-spacing: -0.01em; }
+  .deck { margin: 6px 0 0; font-family: Georgia, 'Times New Roman', serif; font-style: italic;
+          color: var(--muted); font-size: 14px; }
+  button#theme { background: none; color: var(--fg); border: 1px solid var(--border);
+                 border-radius: 3px; padding: 5px 12px; font: inherit; font-size: 12px;
+                 cursor: pointer; flex-shrink: 0; }
+
+  /* numbered text tabs */
+  .tabs { display: flex; gap: 26px; padding: 12px 0 10px; border-bottom: 1px solid var(--border); }
+  .tabs [role="tab"] { font-family: Georgia, 'Times New Roman', serif; font-size: 15px;
+    color: var(--muted); text-decoration: none; padding: 2px 0;
+    border-bottom: 2px solid transparent; }
+  .tabs [role="tab"] .no { font-size: 11px; letter-spacing: 0.08em; margin-right: 6px;
+    font-family: system-ui, sans-serif; }
+  .tabs [role="tab"]:hover { color: var(--fg); }
+  .tabs [role="tab"][aria-selected="true"] { color: var(--fg); border-bottom-color: var(--fg); font-weight: 700; }
+
+  .lede-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+               gap: 40px; padding: 22px 0 4px; }
+  @media (max-width: 860px) { .lede-grid { grid-template-columns: 1fr; gap: 24px; } }
+
+  figure.fig { margin: 0; min-width: 0; }
+  .citron-wrap { display: flex; justify-content: center; }
+  .lemon { max-width: 290px; }
+  figcaption { font-family: Georgia, 'Times New Roman', serif; font-style: italic;
+               color: var(--muted); font-size: 13px; margin-top: 12px; text-align: center; }
+  figcaption label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+                     font-style: normal; font-family: system-ui, sans-serif; font-size: 12px; }
+
+  .section-h { display: flex; align-items: baseline; gap: 10px; margin: 6px 0 10px;
+               font-size: 11px; font-weight: 700; letter-spacing: 0.16em;
+               text-transform: uppercase; color: var(--muted); }
+  .section-h .no { color: var(--fg); }
+  .section-h .log-counts { font-weight: 400; letter-spacing: 0.04em; text-transform: none; color: var(--muted); }
+  .sec { padding: 18px 0 6px; }
+
+  /* ledger rows with dotted leaders */
+  .k { font-family: Georgia, 'Times New Roman', serif; font-style: italic;
+       color: var(--muted); font-size: 14px; flex-shrink: 0; }
+  .lrow { display: flex; align-items: baseline; gap: 10px; padding: 7px 0;
+          border-bottom: 1px solid var(--border); font-size: 15px; }
+  .lrow:last-child { border-bottom: none; }
+  .leader { flex: 1; border-bottom: 1px dotted var(--muted); opacity: 0.7;
+            transform: translateY(-4px); min-width: 14px; }
+  .lrow .v { font-weight: 600; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+  .lrow.big .v { font-size: 32px; font-weight: 700; line-height: 1.1; }
+  .footnote { color: var(--muted); font-size: 13px; font-family: Georgia, 'Times New Roman', serif;
+              font-style: italic; margin: 12px 0 0; }
+  .lemon-note { margin-top: 14px; }
+  .wip-row { justify-content: flex-start; gap: 10px; padding: 6px 0;
+             border-bottom: 1px solid var(--border); font-size: 15px; }
+  .wip-stats { display: flex; flex-direction: column; }
+  .tok { min-width: 5ch; text-align: right; }
+
+  .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .controls button, .ctl-btn { background: none; color: var(--fg); border: 1px solid var(--border);
+    border-radius: 3px; padding: 5px 12px; font: inherit; font-size: 12px; cursor: pointer; }
+  .controls button[aria-pressed="true"], .ctl-btn[aria-pressed="true"] {
+    background: var(--fg); color: var(--bg); border-color: var(--fg); }
+  .controls label { color: var(--muted); font-size: 13px; display: flex; gap: 8px; align-items: center; }
+  .controls select, .controls input { font: inherit; font-size: 13px; background: var(--bg);
+    color: var(--fg); border: none; border-bottom: 1px solid var(--fg); border-radius: 0;
+    padding: 3px 2px; }
+
+  .colophon { margin-top: 28px; border-top: 1px solid var(--border); padding: 12px 0 8px;
+              display: flex; justify-content: space-between; gap: 12px; color: var(--muted);
+              font-size: 12px; font-family: Georgia, 'Times New Roman', serif; font-style: italic;
+              flex-wrap: wrap; }
+
+  /* booktabs tables */
+  .tablewrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  caption.sr-only { color: var(--muted); }
+  thead th { border-top: 2px solid var(--fg); border-bottom: 1px solid var(--fg);
+             padding: 8px 10px; text-align: left; font-size: 11px; font-weight: 600;
+             text-transform: uppercase; letter-spacing: 0.08em; white-space: nowrap; }
+  tbody td, tbody th { border-bottom: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+  tbody tr:last-child td, tbody tr:last-child th { border-bottom: 2px solid var(--fg); }
+  th.right, td.right { text-align: right; font-variant-numeric: tabular-nums; }
+  td code { background: none; border: 1px solid var(--border); border-radius: 3px;
+            padding: 1px 5px; font-size: 12px; }
+  .err-class { color: var(--danger); font-size: 12px; font-family: ui-monospace, monospace; }
+  .empty { color: var(--muted); font-size: 14px; font-family: Georgia, 'Times New Roman', serif;
+           font-style: italic; padding: 20px 0; text-align: center; }
+  /* Lemon component — verbatim from reference monitor_page.rb (PR #2 archive);
+     palette mapped to tokens (02-UI-SPEC §1). --citron-juice is phase-driven. */
+  .lemon { width: 100%; max-width: 165px; height: auto; display: block;
+           --citron-pulp: var(--card, #fbf3c4); --citron-peel: var(--juice, #b89b00);
+           --citron-juice: var(--juice, #f5cf1e);
+           --citron-juice-dark: var(--warning, #e6b800); --citron-leaf: var(--success, #5e9e3a); }
+  .lemon .pulp { fill: var(--citron-pulp); }
+  .lemon .peel { fill: none; stroke: var(--citron-peel); stroke-width: 3; stroke-linejoin: round; }
+  .lemon .juice { fill: var(--citron-juice); }
+  .lemon .juice-dark { fill: var(--citron-juice-dark); }
+  .lemon .shine { fill: none; stroke: #fff; stroke-width: 5; stroke-linecap: round; opacity: 0.7; }
+  .lemon .leaf { fill: var(--citron-leaf); stroke: #3f7a25; stroke-width: 1.5; stroke-linejoin: round; }
+  .lemon .vein { fill: none; stroke: #3f7a25; stroke-width: 1.5; stroke-linecap: round; }
+  .lemon .level { transition: transform 0.6s ease; }
+  .lemon .wv1 { animation: wv 2.2s linear infinite; }
+  .lemon .wv2 { animation: wv 3.4s linear infinite reverse; }
+  @keyframes wv { to { transform: translateX(-80px); } }
+  .lemon .drop { fill: var(--citron-juice); stroke: var(--citron-peel); stroke-width: 1;
+                 transform-origin: 0 0; transform: scale(0);
+                 animation: dr 1.5s infinite;
+                 animation-play-state: var(--drop-state, paused); }
+  @keyframes dr {
+    0% { transform: scale(0); opacity: 1; animation-timing-function: ease-out; }
+    25% { transform: scale(1); opacity: 1; animation-timing-function: ease-in; }
+    85% { transform: translateY(78px) scale(1); opacity: 1; }
+    100% { transform: translateY(84px) scale(0.6); opacity: 0; }
+  }
+  .lemon .rip { fill: none; stroke: var(--citron-peel); stroke-width: 1.5;
+                transform-box: fill-box; transform-origin: center; opacity: 0;
+                animation: rp 1.5s infinite;
+                animation-play-state: var(--drop-state, paused); }
+  @keyframes rp {
+    0%, 80% { opacity: 0; transform: scale(0.2); }
+    84% { opacity: 0.8; }
+    100% { opacity: 0; transform: scale(1.5); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lemon .wv1, .lemon .wv2, .lemon .drop, .lemon .rip { animation: none; }
+    .lemon .level { transition: none; }
+  }
+
+</style>
+</head>
+<body>
+<main lang="en">
+  <header class="masthead">
+    <div class="mast-top">
+      <div>
+        <p class="dateline">Citri engine monitor <span class="badge secondary" id="transport" role="status">Live (SSE)</span></p>
+        <h1>Citri Monitor</h1>
+        <p class="deck">Cumulative totals and distributions.</p>
+      </div>
+      <button id="theme" type="button" aria-label="Toggle light/dark theme">Theme</button>
+    </div>
+    
+  <nav class="tabs" role="tablist" aria-label="Dashboard views">
+    <a role="tab" aria-selected="false" href="./index.html" id="tab-live"><span class="no">01</span>Live</a>
+    <a role="tab" aria-selected="false" href="./requests.html" id="tab-requests"><span class="no">02</span>Requests</a>
+    <a role="tab" aria-selected="true" aria-current="page" href="./stats.html" id="tab-stats"><span class="no">03</span>Stats</a>
+  </nav>
+  </header>
+  <section class="sec" id="panels" aria-label="Cumulative totals">
+    <div class="section-h"><span class="no">§01</span> Cumulative</div>
+    <div class="lrow big"><span class="k">Total (prompt + output)</span><span class="leader"></span><span class="v num" id="s-total">—</span></div>
+    <div class="lrow"><span class="k">Prefilled</span><span class="leader"></span><span class="v num" id="s-prefilled">—</span></div>
+    <div class="lrow"><span class="k">Cached</span><span class="leader"></span><span class="v num" id="s-cached">—</span></div>
+    <div class="lrow"><span class="k">Decoded</span><span class="leader"></span><span class="v num" id="s-decoded">—</span></div>
+    <div class="lrow"><span class="k">Cache usage</span><span class="leader"></span><span class="v num" id="s-usage">—</span></div>
+    <div class="lrow"><span class="k">Requests (totals)</span><span class="leader"></span><span class="v num" id="s-requests">—</span></div>
+  </section>
+  <section class="sec" aria-label="Drafts">
+    <div class="section-h"><span class="no">§02</span> Drafts</div>
+    <div class="lrow"><span class="k">Accepted</span><span class="leader"></span><span class="v num" id="s-drafts-acc">—</span></div>
+    <div class="lrow"><span class="k">Offered</span><span class="leader"></span><span class="v num" id="s-drafts-off">—</span></div>
+    <div class="lrow"><span class="k">Acceptance</span><span class="leader"></span><span class="v num" id="s-drafts-pct">—</span></div>
+  </section>
+  <section class="sec" aria-label="Finish counts">
+    <div class="section-h"><span class="no">§03</span> Finish counts</div>
+    <div class="lrow"><span class="k">stop</span><span class="leader"></span><span class="v num fg-success" id="fc-stop">—</span></div>
+    <div class="lrow"><span class="k">error</span><span class="leader"></span><span class="v num fg-danger" id="fc-error">—</span></div>
+    <div class="lrow"><span class="k">disconnect</span><span class="leader"></span><span class="v num fg-warning" id="fc-disconnect">—</span></div>
+    <div class="lrow"><span class="k">rejected</span><span class="leader"></span><span class="v num" id="fc-rejected">—</span></div>
+  </section>
+  <section class="sec" aria-label="Distributions">
+    <div class="section-h"><span class="no">§04</span> Distributions — bounded history, positive samples only</div>
+    <div class="tablewrap">
+      <table>
+        <caption class="sr-only">Tab. 2 — Distribution statistics over stored requests</caption>
+        <thead><tr>
+          <th scope="col"></th>
+          <th scope="col" class="right">decode tok/s</th>
+          <th scope="col" class="right">prompt tok/s</th>
+          <th scope="col" class="right">wall s</th>
+        </tr></thead>
+        <tbody id="dist-body"></tbody>
+      </table>
+    </div>
+  </section>
+  <section class="sec" aria-label="View controls">
+    <div class="controls">
+      <button type="button" class="ctl-btn" id="zero-toggle" aria-pressed="false">Zero-data state</button>
+    </div>
+  </section>
+  <footer class="colophon">
+    <span>Updated <span id="updated">—</span></span>
+    <span id="foot-transport">Live (SSE) · n = count of positive samples in the bounded history</span>
+  </footer>
+</main>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+
+// ---------- theme (persisted, dark default) ----------
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  try { localStorage.setItem('citri-dashboard-theme', theme); } catch (e) {}
+}
+$('theme').addEventListener('click', () => {
+  applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+});
+
+// ---------- bits-ui-style Tabs: WAI-ARIA tablist arrows over the link tabs ----------
+const tabs = [...document.querySelectorAll('.tabs [role="tab"]')];
+document.querySelector('.tabs').addEventListener('keydown', (e) => {
+  const i = tabs.indexOf(document.activeElement);
+  if (i < 0) return;
+  let j = null;
+  if (e.key === 'ArrowRight') j = (i + 1) % tabs.length;
+  else if (e.key === 'ArrowLeft') j = (i - 1 + tabs.length) % tabs.length;
+  else if (e.key === 'Home') j = 0;
+  else if (e.key === 'End') j = tabs.length - 1;
+  if (j !== null) { e.preventDefault(); tabs[j].focus(); }
+});
+
+// ---------- formatters: null/absent/non-finite → '—' (never 0, never fabricated) ----------
+const DASH = '\u2014';
+const fmt = (n, d) => (n === null || n === undefined || !isFinite(n)) ? DASH : Number(n).toFixed(d);
+const fmtInt = (n) => (n === null || n === undefined || !isFinite(n)) ? DASH : Number(n).toLocaleString();
+const fmtCount = (n) => {
+  if (n === null || n === undefined || !isFinite(n)) return DASH;
+  if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
+  if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
+  return String(n);
+};
+const agg = (a, key) => (a && a.n > 0) ? fmt(a[key], 1) : DASH;
+const finishVariant = (f) =>
+  f === 'error' || f === 'rejected' ? 'danger' :
+  f === 'disconnect' ? 'warning' :
+  f === 'stop' ? 'success' : 'secondary';
+const juiceColor = (live) => {
+  if (!live || !live.busy) return 'var(--muted)';
+  if (live.phase === 'thinking') return 'var(--warning)';
+  if (live.phase === 'writing') return 'var(--success)';
+  if (live.phase === 'tool_call') return 'var(--danger)';
+  return 'var(--juice)'; // prefill
+};
+
+// Canned snapshot (contract §6.1 shape, filled session)
+const SNAPSHOT = {
+  engine: { model: 'MuseGlimmer15/RX7900XTX', max_context: 131072, images: false },
+  totals: {
+    requests: 12, prompt_tokens: 48651, cached_tokens: 31204, output_tokens: 2847,
+    prompt_ms: 12480.0, decode_ms: 89540.0, drafts_offered: 43, drafts_accepted: 31,
+  },
+  stats: {
+    decode_tok_s: { mean: 34.9, median: 35.4, p95: 41.2, min: 22.8, max: 43.7, n: 12 },
+    prompt_tok_s: { mean: 3846.5, median: 4012.0, p95: 4395.1, min: 1023.4, max: 4401.9, n: 12 },
+    wall_s: { mean: 4.02, median: 3.11, p95: 9.87, min: 0.8, max: 11.4, n: 12 },
+  },
+  finish_counts: { stop: 10, error: 2, disconnect: 1 },
+  time: 1766419200.123,
+};
+const EMPTY = {
+  totals: { requests: 0, prompt_tokens: 0, cached_tokens: 0, output_tokens: 0,
+    prompt_ms: 0.0, decode_ms: 0.0, drafts_offered: 0, drafts_accepted: 0 },
+  stats: {
+    decode_tok_s: { mean: 0.0, median: 0.0, p95: 0.0, min: 0.0, max: 0.0, n: 0 },
+    prompt_tok_s: { mean: 0.0, median: 0.0, p95: 0.0, min: 0.0, max: 0.0, n: 0 },
+    wall_s: { mean: 0.0, median: 0.0, p95: 0.0, min: 0.0, max: 0.0, n: 0 },
+  },
+  finish_counts: {},
+  time: 0,
+};
+
+let zero = false;
+$('zero-toggle').addEventListener('click', () => {
+  zero = !zero;
+  $('zero-toggle').setAttribute('aria-pressed', String(zero));
+  render();
+});
+
+function render() {
+  const data = zero ? EMPTY : SNAPSHOT;
+  const t = data.totals;
+  $('s-total').textContent = fmtCount((t.prompt_tokens || 0) + (t.output_tokens || 0));
+  $('s-prefilled').textContent = fmtCount((t.prompt_tokens || 0) - (t.cached_tokens || 0));
+  $('s-cached').textContent = fmtCount(t.cached_tokens || 0);
+  $('s-decoded').textContent = fmtCount(t.output_tokens || 0);
+  $('s-usage').textContent = (t.prompt_tokens || 0) > 0
+    ? (100 * (t.cached_tokens || 0) / t.prompt_tokens).toFixed(1) + '%' : DASH;
+  $('s-requests').textContent = fmtInt(t.requests);
+  $('s-drafts-acc').textContent = fmtInt(t.drafts_accepted);
+  $('s-drafts-off').textContent = fmtInt(t.drafts_offered);
+  $('s-drafts-pct').textContent = (t.drafts_offered || 0) > 0
+    ? Math.round(100 * t.drafts_accepted / t.drafts_offered) + '%' : DASH;
+  const fc = data.finish_counts;
+  ['stop', 'error', 'disconnect', 'rejected'].forEach((k) => {
+    $('fc-' + k).textContent = fc[k] != null ? fmtInt(fc[k]) : '0'; // missing key → 0 (§6.1)
+  });
+
+  const s = data.stats;
+  const rows = [
+    ['mean', (a) => agg(a, 'mean')],
+    ['median', (a) => agg(a, 'median')],
+    ['p95', (a) => agg(a, 'p95')],
+    ['min', (a) => agg(a, 'min')],
+    ['max', (a) => agg(a, 'max')],
+    ['n', (a) => fmtInt(a ? a.n : null)],
+  ];
+  const body = $('dist-body');
+  body.textContent = '';
+  rows.forEach(([name, get]) => {
+    const tr = document.createElement('tr');
+    const th = document.createElement('th');
+    th.scope = 'row';
+    th.textContent = name;
+    tr.append(th);
+    [s.decode_tok_s, s.prompt_tok_s, s.wall_s].forEach((a) => {
+      const td = document.createElement('td');
+      td.className = 'right';
+      td.textContent = a && a.n > 0 ? get(a) : DASH;
+      tr.append(td);
+    });
+    body.append(tr);
+  });
+  $('updated').textContent = data.time ? new Date(data.time * 1000).toLocaleTimeString() : DASH;
+}
+render();
+
+</script>
+</body>
+</html>

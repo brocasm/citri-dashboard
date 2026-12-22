@@ -8,6 +8,8 @@
 | D-04 | Frontend = SvelteKit static build (`adapter-static`), served by the Ruby gem | 2026-12-22 | PO architecture. |
 | D-05 | Ruby gem = backend + Citri liaison via `engine.observe` events | 2026-12-22 | PO architecture; respects maintainer directive. |
 | D-06 | Visual verification via browser captures (light/dark + busy/generating) | 2026-12-22 | PO standing preference. |
+| D-07 | Dashboard organized as bits-ui Tabs views: **Live / Requests / Stats**, with one `gsd-sketch` per view before implementation | 2026-12-22 | PO directive. |
+| D-08 | Frontend stack: bits-ui (headless) + Tailwind v4 + SvelteKit 3 static + reuse the citron/Lemon SVG component from the rejected PR #2 forks | 2026-12-22 | PO directive; lemon geometry/a11y preserved in `.planning/archive/pr2-metrics-monitor/lib/citri/monitor_page.rb` and `.planning/sketches/001-token-counter/index.html`. |
 
 ## Scope boundaries
 
