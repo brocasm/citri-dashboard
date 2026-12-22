@@ -52,19 +52,31 @@ end
 class HarnessApp
   STATES = %w[idle populate prefill thinking writing tool_call error].freeze
 
+  # `stream=delayed` body: sends the SSE retry hint, no frames, stays open —
+  # captures the dashboard "connecting" state (02-PLAN §11 capture 15).
+  # Rackup's WEBrick handler treats a body responding to neither `each` nor
+  # `to_path` as a streaming proc and calls it with the WEBrick socket; the
+  # retry hint is written immediately, then the connection is held open
+  # (the test client times out first).
+  class DelayedStreamBody
+    def call(socket)
+      socket.write("retry: 2000\n\n")
+      sleep 3600
+    end
+  end
+
   def initialize
     reset!
     @closed_stream = false
+    @delayed_stream = false
     @metrics_fail = false
   end
 
   def reset!
     @engine = HarnessEngine.new
-    # Phase 2 note (reported to PM): Phase 1 `DEFAULT_BUILD_ROOT` currently
-    # resolves to lib/citri/dashboard/dashboard/build (doubled segment — a
-    # Phase 1 defect; Decision 11 pins the default to lib/citri/dashboard/build).
-    # Until that one-word fix lands, the harness passes the intended root
-    # explicitly; after the fix this line is equivalent to the default.
+    # The Phase 1 doubled-segment DEFAULT_BUILD_ROOT defect was fixed at
+    # a19e227: the default now resolves to lib/citri/dashboard/build, so the
+    # explicit build_root below is equivalent to the default.
     @middleware = Citri::Dashboard::Middleware.new(
       nil, @engine,
       build_root: File.expand_path('../../lib/citri/dashboard/build', __dir__)
@@ -95,6 +107,10 @@ class HarnessApp
     if env['PATH_INFO'] == '/metrics/stream' && @closed_stream
       return [503, { 'content-type' => 'text/plain' }, ['stream closed by harness']]
     end
+    if env['PATH_INFO'] == '/metrics/stream' && @delayed_stream
+      return [200, { 'content-type' => 'text/event-stream', 'cache-control' => 'no-store' },
+              DelayedStreamBody.new]
+    end
     if env['PATH_INFO'] == '/metrics' && @metrics_fail
       return [500, { 'content-type' => 'text/plain' }, ['metrics failing by harness mode']]
     end
@@ -121,8 +137,9 @@ class HarnessApp
     stream = query['stream'].to_s
     metrics = query['metrics'].to_s
     @closed_stream = stream == 'closed'
+    @delayed_stream = stream == 'delayed'
     @metrics_fail = metrics == 'fail'
-    json(200, { ok: true, stream: @closed_stream ? 'closed' : 'live',
+    json(200, { ok: true, stream: @closed_stream ? 'closed' : (@delayed_stream ? 'delayed' : 'live'),
                 metrics: @metrics_fail ? 'fail' : 'ok' })
   end
 

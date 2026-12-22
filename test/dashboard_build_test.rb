@@ -94,11 +94,10 @@ class DashboardBuildTest < Minitest::Test
 
   def setup
     @engine = FakeEngine.new(model_id: 'BuildTestModel', context_size: 8192)
-    # NOTE: Phase 1 `DEFAULT_BUILD_ROOT` currently resolves to
-    # lib/citri/dashboard/dashboard/build (doubled segment) — reported to PM
-    # as a Phase 1 defect. Phase 2 constructs with the explicit build_root
-    # option (same pattern as test/middleware_test.rb) so this suite tests the
-    # committed build tree, not the defective default.
+    # DEFAULT_BUILD_ROOT was fixed at a19e227 and now resolves to
+    # lib/citri/dashboard/build; the explicit build_root below matches the
+    # default (same pattern as test/middleware_test.rb) so this suite is
+    # pinned to the committed build tree.
     @middleware = Citri::Dashboard::Middleware.new(build_recording_app, @engine, build_root: BUILD_ROOT)
     @mock = Rack::MockRequest.new(@middleware)
   end

@@ -9,6 +9,9 @@ export function createLive() {
   let intervalMs = $state(2000);
 
   const core = createLiveCore({
+    // SSE is the primary transport (02-PLAN §9); undefined in environments
+    // without EventSource (prerender/Node SSR) → core falls back to polling.
+    sseFactory: typeof EventSource !== 'undefined' ? (url) => new EventSource(url) : undefined,
     onSnapshot: (s) => {
       snapshot = s;
     },
