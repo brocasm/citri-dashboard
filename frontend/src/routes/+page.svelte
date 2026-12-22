@@ -82,7 +82,7 @@
           snapshot={live.snapshot}
           status={live.status}
           intervalMs={live.intervalMs}
-          {dropsEnabled}
+          dropsEnabled={drops}
           onDropsChange={onDropsChange}
         />
       </Tabs.Content>
