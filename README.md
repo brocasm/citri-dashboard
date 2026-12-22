@@ -7,8 +7,9 @@ observes a running engine and serves live metrics and a monitoring dashboard:
   `?all_requests=true` and `?limit=N` query parameters.
 - `GET /metrics/stream` — SSE stream of the same snapshot shape (Rack 3
   streaming body, coalesced updates <= 10 Hz, 15 s keepalive comments).
-- `GET /monitor` and `/monitor/*` — static dashboard build (SvelteKit, Phase 2;
-  an absent build directory simply yields 404).
+- `GET /monitor` and `/monitor/*` — committed SvelteKit static dashboard build
+  (served from `build_root:`, default `lib/citri/dashboard/build`; an absent
+  build directory simply yields 404).
 
 Everything else passes through to `Citri::Server.app` untouched. No `cache_session`,
 park or cold-cache values are fabricated: those schema keys are always present
@@ -75,6 +76,45 @@ pass through to the inner app.
 
 The SSE stream emits the identical snapshot shape as `event: snapshot` frames,
 so polling and streaming never drift.
+
+## Dashboard frontend
+
+The SvelteKit app lives in `frontend/` (private; not published to npm). Its
+static build is committed under `lib/citri/dashboard/build/` and served by
+`Citri::Dashboard::Middleware` at `/monitor` with the default
+`build_root = lib/citri/dashboard/build` (override with `build_root:`).
+Rebuilding must reproduce the committed tree.
+
+Install dependencies, test, build and copy the output into the gem:
+
+```sh
+cd frontend
+NPM_CONFIG_CACHE=/tmp/citri-dashboard-npm-cache npm ci
+NPM_CONFIG_CACHE=/tmp/citri-dashboard-npm-cache npm test
+NPM_CONFIG_CACHE=/tmp/citri-dashboard-npm-cache npm run build
+rm -rf ../lib/citri/dashboard/build && mkdir -p ../lib/citri/dashboard/build
+cp -R build/. ../lib/citri/dashboard/build/
+```
+
+`NPM_CONFIG_CACHE` points at a writable cache (required where `/root/.npm` is
+read-only). The committed build is packaged in the gem (`lib/**/*`).
+
+For browser captures, run the test-only visual harness (never packaged) from
+the repository root; it serves the real Middleware with a synthetic engine on
+port 18080:
+
+```sh
+docker run --rm -p 100.144.94.151:18080:18080 -v "$PWD":/repo -w /repo \
+  ruby:3.3 sh -c "gem install --no-document rack rackup webrick >/dev/null && \
+                  ruby -Ilib test/support/visual_harness.rb"
+```
+
+Use `-p 127.0.0.1:18080:18080` when the tailscale address is unavailable, then
+open `http://127.0.0.1:18080/monitor` (or the bound address). The harness
+rewrites `Host` to loopback for delegated requests only; production Host
+validation is unchanged. Control routes: `GET /__harness/reset`,
+`GET /__harness/state?name=idle|populate|prefill|thinking|writing|tool_call|error`,
+`GET /__harness/mode?stream=live|delayed|closed&metrics=ok|fail`.
 
 ## Development
 
