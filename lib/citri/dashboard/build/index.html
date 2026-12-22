@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <script>
+      // Pre-paint theme (no flash), UI-SPEC §5: persisted in
+      // localStorage["citri-dashboard-theme"], default dark — anything not
+      // stored as 'light' renders dark; never prefers-color-scheme.
+      try {
+        document.documentElement.dataset.theme =
+          localStorage.getItem('citri-dashboard-theme') === 'light' ? 'light' : 'dark';
+      } catch (e) {}
+    </script>
+    <link href="/monitor/_app/immutable/entry/start.BkWnihAg.js" rel="modulepreload">
+		<link href="/monitor/_app/immutable/entry/payload.DSmR2FwN.js" rel="modulepreload">
+		<link href="/monitor/_app/immutable/chunks/R788qrqa.js" rel="modulepreload">
+		<link href="/monitor/_app/immutable/chunks/Bp9AQrx4.js" rel="modulepreload">
+		<link href="/monitor/_app/immutable/chunks/DarukQDr.js" rel="modulepreload">
+		<link href="/monitor/_app/immutable/chunks/m7mIwdp_.js" rel="modulepreload">
+		<link href="/monitor/_app/immutable/entry/app.DFPmBcFA.js" rel="modulepreload">
+		<link href="/monitor/_app/immutable/nodes/0.BjAQo38O.js" rel="modulepreload">
+		<link href="/monitor/_app/immutable/nodes/2.DPR0HORG.js" rel="modulepreload">
+		
+		<link href="/monitor/_app/immutable/assets/0.CQlk8fXh.css" rel="stylesheet">
+  </head>
+  <body data-sveltekit-preload-data="hover">
+    <div style="display: contents"><!--[--><!--[--><!--[0--><!--[--><!--[--><!--[-1--><!--[--><main><header class="head"><div><h1>Citri Monitor</h1> <p>Live engine state, streamed over SSE</p></div> <button type="button" class="ui-btn" aria-label="Toggle light/dark theme">Theme</button> <span class="badge secondary">Connecting…</span></header> <p class="sr-only" role="status" aria-live="polite">Connecting…</p> <!--[!--><!--]--> <footer class="foot"><span>Updated —</span> <span>Connecting…</span></footer></main><!--]--><!--]--><!--]--><!----><!--]--><!--]--><!--]--><!----> <!--[-1--><!--]--><!--]-->
+			
+			<script>
+				{
+					__sveltekit_jcaqji = {
+						base: "/monitor",
+						version: "1797966391526",
+						assets: "/monitor"
+					};
+
+					const element = document.currentScript.parentElement;
+
+					import("/monitor/_app/immutable/entry/start.BkWnihAg.js").then(async (kit) => {
+						kit.init(__sveltekit_jcaqji);
+						const app = await import("/monitor/_app/immutable/entry/app.DFPmBcFA.js");
+						kit.start(app, element, {
+							node_ids: [0, 2],
+							data: [null,null],
+							form: null,
+							error: null
+						});
+					});
+				}
+			</script>
+		</div>
+  </body>
+</html>
