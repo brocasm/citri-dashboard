@@ -1,0 +1,17 @@
+# AGENTS.md — citri-dashboard
+
+- Autonomous Ruby gem + SvelteKit static dashboard for Citri (kazuho/citri >= 0.1.4).
+- Full GSD pipeline per phase: discuss → research → ui-phase → sketch → plan →
+  execute → verify → review. Shortcuts ONLY on explicit PO request.
+- PM doctrine: delegate implementation to child agents, never write production
+  code directly. PO holds irreversible gates: deploy, live verification,
+  merge / PR / push / tag / release / upstream issue publication. No `git push` by PM.
+- Execution serial on `omniroute/combo-coding-local`; one worktree per wave,
+  PM merges serially and cleans up worktrees.
+- No Ruby on host: run Ruby tests via Docker `ruby:3.3` with
+  `gem install 'minitest:5.25.5' rake rack rackup webrick --no-document -q`.
+  Never claim a test passes without running it.
+- TDD RED → GREEN. Artifact order: security → review → verification.
+- Visual browser verification: light/dark themes + busy/generating state.
+- Never fabricate `cache_session` / cold-cache keyless values; upstream hook
+  requested separately.

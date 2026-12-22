@@ -1,0 +1,15 @@
+{
+  "project": "citri-dashboard",
+  "mode": "autonomous",
+  "use_worktrees": true,
+  "worktree_base_dir": ".worktrees",
+  "model_overrides": {
+    "planning": "omnisleev/combo-reasoning",
+    "research": "omnisleev/combo-reasoning",
+    "review": "omnisleev/combo-review",
+    "execution": "omniroute/combo-coding-local",
+    "ui_execution": "omnisleev/combo-ui"
+  },
+  "tdd": true,
+  "artifact_order": ["security", "review", "verification"]
+}

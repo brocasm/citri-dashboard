@@ -1,0 +1,15 @@
+# CONTEXT — PO decisions
+
+| ID | Decision | Date | Rationale |
+|----|----------|------|-----------|
+| D-01 | Repo + gem named `citri-dashboard` at `/root/workspace/citri-project/citri-dashboard` (own git repo) | 2026-12-22 | PO choice over `citri-metrics`. |
+| D-02 | Transport: SSE `/metrics/stream` with `/metrics` JSON polling fallback | 2026-12-22 | PO choice for real-time live monitor. |
+| D-03 | `cache_session` ("park #N") / cold-cache keyless: seek workaround in recent Citri update; if none, prepare an issue on kazuho/citri and a simple PR proposal adding missing observe fields. Do NOT fabricate values or invent heuristics. | 2026-12-22 | PO follow-up. Upstream 0.1.4 (60fe56bf) has no such fields. |
+| D-04 | Frontend = SvelteKit static build (`adapter-static`), served by the Ruby gem | 2026-12-22 | PO architecture. |
+| D-05 | Ruby gem = backend + Citri liaison via `engine.observe` events | 2026-12-22 | PO architecture; respects maintainer directive. |
+| D-06 | Visual verification via browser captures (light/dark + busy/generating) | 2026-12-22 | PO standing preference. |
+
+## Scope boundaries
+
+- PM never pushes, merges, tags, releases, opens PR or issues without PO authorization.
+- Reference implementation: `.planning/archive/pr2-metrics-monitor/` in parent workspace (read-only).
