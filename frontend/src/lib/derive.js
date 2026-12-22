@@ -194,7 +194,7 @@ export function searchRequests(requests, query) {
 
 // --- progressbar a11y (PLAN §7; decode omits aria-valuenow: indeterminate) -
 
-export function progressbarAttrs(live, transportStatus) {
+export function progressbarAttrs(live) {
   const base = { min: '0', max: '100', now: null, label: EM_DASH, valuetext: null };
   if (!live) return { ...base, now: '0', label: 'connecting' };
   if (live.state === 'decode') {

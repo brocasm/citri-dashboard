@@ -231,22 +231,20 @@ test('empty messages: connecting / no rows / filtered-empty', () => {
 // --- progressbar a11y (PLAN §7, PM decision 2) ---
 
 test('progressbarAttrs: connecting/idle/prefill/decode per PLAN §7', () => {
-  assert.deepEqual(progressbarAttrs(null, 'connecting'),
+  assert.deepEqual(progressbarAttrs(null),
     { min: '0', max: '100', now: '0', label: 'connecting', valuetext: null });
-  assert.deepEqual(progressbarAttrs({ state: 'idle', phase: null }, 'idle'),
+  assert.deepEqual(progressbarAttrs({ state: 'idle', phase: null }),
     { min: '0', max: '100', now: '0', label: 'idle 0%', valuetext: null });
   const pre = progressbarAttrs(
-    { state: 'prefill', phase: 'prefill', prompt_processed: 512, prompt_total: 2048, tok_s: 426.67 },
-    'prefill');
+    { state: 'prefill', phase: 'prefill', prompt_processed: 512, prompt_total: 2048, tok_s: 426.67 });
   assert.equal(pre.now, '25');
   assert.equal(pre.label, 'prefill 25%, 426.7 tok/s');
   const preUnknown = progressbarAttrs(
-    { state: 'prefill', phase: 'prefill', prompt_processed: 5, prompt_total: 0, tok_s: null },
-    'prefill');
+    { state: 'prefill', phase: 'prefill', prompt_processed: 5, prompt_total: 0, tok_s: null });
   assert.equal(preUnknown.now, '0');
   assert.equal(preUnknown.label, 'prefill —%, — tok/s');
   const dec = progressbarAttrs(
-    { state: 'decode', phase: 'writing', output_pieces: 37 }, 'decode');
+    { state: 'decode', phase: 'writing', output_pieces: 37 });
   assert.equal(dec.now, null, 'decode omits aria-valuenow (indeterminate)');
   assert.equal(dec.label, 'writing, 37 pieces, percentage unavailable');
   assert.equal(dec.valuetext, 'writing, 37 pieces, percentage unavailable');

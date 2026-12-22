@@ -21,7 +21,7 @@
   const tv = $derived(totalsView(totals));
   const pre = $derived(prefillInfo(live));
   const dec = $derived(decodeInfo(live));
-  const bar = $derived(progressbarAttrs(live, status));
+  const bar = $derived(progressbarAttrs(live));
   const duration = $derived(tweenDuration(intervalMs));
   const stateBadge = $derived(live ? (STATE_VARIANT[live.state] || 'secondary') : 'secondary');
   const phaseBadge = $derived(
