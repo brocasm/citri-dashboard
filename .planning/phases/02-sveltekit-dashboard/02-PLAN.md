@@ -107,29 +107,37 @@ gem source path other than `lib/citri/dashboard/build/`. `citri-dashboard.gemspe
 
 ### 3. Tailwind v4 + tokens
 
-`src/app.css`: `@import "tailwindcss";` then tokens **verbatim** from UI-SPEC §1 inside
+`src/app.css`: `@import "tailwindcss";` then tokens **verbatim** from UI-SPEC §1 (Blueprint Signal) inside
 `html[data-theme="dark"] { ... color-scheme: dark; }` and
 `html[data-theme="light"] { ... color-scheme: light; }` (background/fg/muted/card/
-border/info/success/danger/warning/juice plus fixed badge text tokens; include
-`--badge-info-text: #061224` dark / `#ffffff` light). Default theme is dark via
-`<html data-theme="dark">`. Map tokens for Tailwind utilities with
+border/grid/info/success/danger/warning/juice plus fixed badge text tokens; include
+`--badge-info-text: #04101F` dark / `#ffffff` light). Default theme is dark via
+`<html data-theme="dark">` (PO directive: the pre-paint script maps anything not
+stored as `light` to dark — no `prefers-color-scheme` fallback that could start
+light). Map tokens for Tailwind utilities with
 `@theme inline { --color-bg: var(--bg); --color-fg: var(--fg); --color-muted: var(--muted);
 --color-card: var(--card); --color-border: var(--border); --color-info: var(--info);
 --color-success: var(--success); --color-danger: var(--danger); --color-warning: var(--warning);
 --color-juice: var(--juice); }` → `bg-bg text-fg text-muted bg-card border-border
 text-info …`. Use utilities for layout/spacing/typography; keep `.badge` variants,
 keyframes and the Lemon SVG in CSS (`@layer components` / scoped `<style>`) because
-they key off fixed `--badge-*-text` and SVG classes from the reference. Warning colour
-is **never** normal-size text on light; warning only as badge background (black text)
-or fill. No `dark:` variant needed (theme is an explicit attribute).
+they key off fixed `--badge-*-text` and SVG classes from the reference. Light
+`--juice` (#C78A00, 2.8:1 on card) is **never** normal-size text in light theme —
+fill/peel accent only (replaces the old light-warning rule: Blueprint Signal light
+`--warning` #8A5400 passes text contrast at 5.5:1). The body blueprint grid
+(24px, `--grid`) and the citron calibration well (10px rule grid, `--bg` panel)
+live in component CSS keyed off `--grid`/`--bg`/`--border`. No `dark:` variant
+needed (theme is an explicit attribute).
 
 ### 4. Shell, tabs, theme, drops
 
 - `app.html`: `lang="en"`, viewport meta, `<link rel="icon" href="data:,">` (no
   favicon request), pre-paint inline `<script>` in `<head>` setting
   `document.documentElement.dataset.theme` from
-  `localStorage['citri-dashboard-theme'] === 'light' ? 'light' : 'dark'` (try/catch),
-  then `%sveltekit.head%` / `%sveltekit.body%`.
+  `localStorage['citri-dashboard-theme'] === 'light' ? 'light' : 'dark'` (try/catch)
+  — anything not stored `'light'` (including no stored value) renders dark; never
+  consult `prefers-color-scheme` (PO directive: dark by default), then
+  `%sveltekit.head%` / `%sveltekit.body%`.
 - `+page.svelte`: header (h1 "Citri Monitor", subtitle "Live engine state, streamed over
   SSE", theme button, transport badge), bits-ui
   `Tabs.Root bind:value={tab}` with `Tabs.List aria-label="Dashboard views"` and
@@ -220,6 +228,10 @@ reference `monitor_page.rb` lines 160–193 / sketch 002 (viewBox `150 70 380 37
 reverse); drop `dr` 1.5 s, ripple `rp` 1.5 s, `animation-play-state:
 var(--drop-state, paused)`; `.level { transition: transform .6s ease }`; phase colors
 idle muted / prefill juice / thinking warning / writing success / tool_call danger;
+palette mapped per UI-SPEC §1 (Blueprint Signal): pulp=`--card`, peel/drop-stroke=
+`--juice`, juice=`--juice`, juice-dark=`--warning`, leaf=`--success`, leaf/vein
+stroke=`--bg` (calibration-well treatment), shine=white; gauge column styled as the
+calibration well (`--bg` panel, 1px `--border`, 10px `--grid` rule background);
 level transform `translate(0, 300 − 195·p)` with `p` = prefill pct/100, 100 during
 decode, 0 idle (`—` pct → idle level 0). Props: `pct`, `ariaLabel`, `phaseColor`,
 `dropsActive`; drops animated **only** when `live.busy && dropsEnabled`, otherwise

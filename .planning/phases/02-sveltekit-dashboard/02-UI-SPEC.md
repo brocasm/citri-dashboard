@@ -14,41 +14,68 @@ libraries, no external fonts/CDNs — system font stack only).
 
 ## 1. Design tokens (light + dark, AA-checked)
 
+> Provenance: PO theme decision 2026-12-22: **Blueprint Signal**
+> (`sketches/themes/orch-free-2/`, combo-orchestrator `orch-free-2`), layout A.
+> The exact dark and light CSS custom properties below are copied verbatim from
+> that sketch; the original dark/light palette this section previously carried
+> is superseded.
+
 CSS custom properties on `html[data-theme]`; `color-scheme` set per theme so native
 controls match. Dark is the default (reference behavior).
 
 ```css
 html[data-theme="dark"] {
-  --bg: #0f1115; --fg: #e6e6e6; --muted: #9aa0a6; --card: #181b21;
-  --border: #2a2e36; --info: #4f8cff; --success: #4caf7d; --danger: #e5534b;
-  --warning: #ffb347; --juice: oklch(0.82 0.17 95);
-  /* badge text (fixes reference 2.71:1 / 3.70:1 failures): */
-  --badge-success-text: #0b1a12;  /* on --success  = 6.61:1 (was #fff 2.71 FAIL) */
-  --badge-danger-text:  #1a0605;  /* on --danger   = 5.29:1 (was #fff 3.70 FAIL) */
-  --badge-warning-text: #000000;  /* on --warning  = 10.9:1 */
+  --bg: #071426; --card: #0D213D; --fg: #EAF3FF; --muted: #A6BED8;
+  --border: #2C4C73; --grid: rgba(98, 200, 255, 0.09);
+  --info: #62C8FF; --success: #4CE0B3; --danger: #FF7A9C;
+  --warning: #FFC857; --juice: #FFD447;
+  --badge-success-text: #04101F; --badge-danger-text: #04101F;
+  --badge-warning-text: #04101F; --badge-info-text: #04101F;
   --badge-secondary-text: var(--fg);
+  color-scheme: dark;
 }
 html[data-theme="light"] {
-  --bg: #f7f8fa; --fg: #1a1d23; --muted: #5f6670; --card: #ffffff;
-  --border: #d8dce3; --info: #2461d9; --success: #1e7e4d; --danger: #c0392b;
-  --warning: #b06e00; --juice: oklch(0.72 0.16 95);
-  /* light badges keep white/black text — already pass (success 5.06, danger 5.44, warning 5.08): */
-  --badge-success-text: #ffffff; --badge-danger-text: #ffffff; --badge-warning-text: #000000;
+  --bg: #E8F0F8; --card: #F5F9FD; --fg: #0C2340; --muted: #455F7E;
+  --border: #A9C2DC; --grid: rgba(11, 95, 165, 0.11);
+  --info: #0B5FA5; --success: #0B7556; --danger: #B31F4B;
+  --warning: #8A5400; --juice: #C78A00;
+  --badge-success-text: #FFFFFF; --badge-danger-text: #FFFFFF;
+  --badge-warning-text: #FFFFFF; --badge-info-text: #FFFFFF;
   --badge-secondary-text: var(--fg);
+  color-scheme: light;
 }
 ```
 
-Contrast rules (WCAG 2.x, normal text ≥ 4.5:1):
-- Verified passes on cards/bg, both themes: dark fg 15.1, muted 6.5–7.2, info 5.4,
-  success 6.4, danger 4.7, warning 9.7; light fg 15.9, muted 5.5–5.8, info 5.6,
-  success 5.1, danger 5.4.
-- **Light `--warning` is 4.1:1 → NEVER use as normal text/labels on light bg or
-  card.** It is only a badge background with black text, or a fill.
-- Badges always use the fixed `--badge-*-text` pairs above; no white text on
-  `--success`/`--danger` in dark theme.
-- Lemon widget palette maps to tokens: pulp=`--card`, peel/drop-stroke=`--juice`,
+Contrast rules (WCAG 2.x, normal text ≥ 4.5:1; computed for this palette):
+- Verified passes on bg/card, both themes: dark fg 16.5/14.4, muted 9.7/8.4,
+  info 9.9/8.6, success 11.1/9.7, danger 7.5/6.5, warning 12.0/10.5; light
+  fg 13.7/14.9, muted 5.7/6.2, info 5.7/6.2, success 4.9/5.4, danger 5.7/6.2,
+  warning 5.5/5.9. All pass as normal text.
+- **Light `--juice` (#C78A00) is 2.8:1 on card → NEVER use as normal
+  text/labels in light theme.** It is the citron fill/peel accent only (phase
+  text/level always carried by labels or other tokens).
+- Badges always use the fixed `--badge-*-text` pairs above (dark: #04101F on
+  colored fills — success 11.5, danger 7.7, warning 12.4, info 10.2; light:
+  white text — success 5.7, danger 6.5, warning 6.3, info 6.6). No white text on
+  colored fills in dark theme. Secondary badge = `--fg` on `--border`
+  (dark 7.9, light 9.6).
+
+Blueprint Signal visual language (over the tokens above):
+- **Blueprint grid**: body background double 1px grid of `--grid` lines,
+  24px × 24px (two `linear-gradient` layers); decorative only.
+- **Instrument panels**: cards radius 2px, 1px `--border`, with a 2px cyan
+  `--info` top signal rail (`border-top: 2px solid var(--info)`); the header
+  panel carries a 4px `--info` left rail.
+- **Monospace telemetry type**: body 13px/1.5 `ui-monospace, 'SFMono-Regular',
+  Menlo, Consolas, monospace` (see §2); numbers keep `tabular-nums`;
+  uppercase/letter-spacing on headings/labels/badges per §2.
+- **Citron gauge calibration well**: the Lemon column sits on a `--bg` panel
+  with 1px `--border` and a repeating 10px `--grid` horizontal rule background.
+  Lemon widget palette maps to tokens: pulp=`--card`, peel/drop-stroke=`--juice`,
   juice=`--juice` (phase-driven: prefill `--juice`, thinking `--warning`,
-  writing `--success`, tool_call `--danger`, idle `--muted`), leaf=`--success`.
+  writing `--success`, tool_call `--danger`, idle `--muted`), juice-dark=
+  `--warning`, leaf=`--success`, leaf/vein stroke=`--bg`, shine=white stroke
+  (0.7 opacity, from reference).
 
 ## 2. Layout, responsive, typography, spacing
 
@@ -77,10 +104,14 @@ Breakpoints: pair splits at **≥900px**; KPI cards wrap naturally (auto-fit);
 table scrolls horizontally below ~700px (wrapper `overflow-x: auto`, no clipped
 cells). Hit targets ≥ 24×24 px.
 
-Typography/spacing (from reference): body `14px/1.5 system-ui, -apple-system,
-sans-serif`; card labels 12px muted; card h2 13px; numbers `font-variant-numeric:
-tabular-nums`; cards `--card` bg, 1px `--border`, radius 12px, padding 14px;
-badges 12px/600 pill radius 999px, padding 2px 10px.
+Typography/spacing (Blueprint Signal, from the theme sketch): body
+`13px/1.5 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace`
+(telemetry monospace overrides the system stack); card labels 10px uppercase,
+letter-spacing 0.12em, muted; card h2 11px uppercase, letter-spacing 0.16em,
+`--info` color; numbers `font-variant-numeric: tabular-nums`; cards `--card` bg,
+1px `--border`, radius 2px, 2px `--info` top rail, padding 14px; badges 10px/600
+uppercase, letter-spacing 0.12em, radius 2px, 1px `--border`, padding 2px 8px;
+KPI values 15px; cumulative total 22px/700.
 
 ## 3. Number → real `/metrics` field mapping (§6.1 authoritative)
 
@@ -169,6 +200,8 @@ percentages integers except cache usage 1 decimal.
 
 Theme: toggle button cycles dark/light; persisted in
 `localStorage["citri-dashboard-theme"]`; default dark when no stored preference;
+the pre-paint script maps anything not stored as `light` to dark — no
+`prefers-color-scheme` fallback (PO directive: dark is always the default);
 inline pre-paint script in `app.html` applies the stored theme before first paint
 (no flash; prerender-safe).
 

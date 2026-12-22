@@ -10,6 +10,7 @@
 | D-06 | Visual verification via browser captures (light/dark + busy/generating) | 2026-12-22 | PO standing preference. |
 | D-07 | Dashboard organized as bits-ui Tabs views: **Live / Requests / Stats**, with one `gsd-sketch` per view before implementation | 2026-12-22 | PO directive. |
 | D-08 | Frontend stack: bits-ui (headless) + Tailwind v4 + SvelteKit 3 static + reuse the citron/Lemon SVG component from the rejected PR #2 forks | 2026-12-22 | PO directive; lemon geometry/a11y preserved in `.planning/archive/pr2-metrics-monitor/lib/citri/monitor_page.rb` and `.planning/sketches/001-token-counter/index.html`. |
+| D-09 | Phase 2 visual theme: layout A + **Blueprint Signal** (`sketches/themes/orch-free-2/`, combo-orchestrator `orch-free-2`), chosen 2026-12-22 after A/B/C layout and 7 theme proposals; the original dark/light palette in 02-UI-SPEC §1 is superseded. **Dark theme is the default**: pre-paint maps anything not stored as `light` to dark — no `prefers-color-scheme` override that could start light. | 2026-12-22 | PO directive (theme + "dark par défaut"). |
 
 ## Scope boundaries
 
