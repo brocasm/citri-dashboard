@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blueprint Signal — Live tab · Citri Monitor</title>
+<script>
+// Pre-paint theme (no flash), mirrors UI-SPEC §5: persisted in
+// localStorage["citri-dashboard-theme"], default dark.
+try {
+  document.documentElement.dataset.theme =
+    localStorage.getItem('citri-dashboard-theme') === 'light' ? 'light' : 'dark';
+} catch (e) {}
+</script>
+<style>
+  /* Blueprint Signal — cobalt instrument palette (AA checked, light + dark) */
+  html[data-theme="dark"] {
+    --bg: #071426; --card: #0D213D; --fg: #EAF3FF; --muted: #A6BED8;
+    --border: #2C4C73; --grid: rgba(98, 200, 255, 0.09);
+    --info: #62C8FF; --success: #4CE0B3; --danger: #FF7A9C;
+    --warning: #FFC857; --juice: #FFD447;
+    --badge-success-text: #04101F; --badge-danger-text: #04101F;
+    --badge-warning-text: #04101F; --badge-secondary-text: var(--fg);
+    --badge-info-text: #04101F;
+    color-scheme: dark;
+  }
+  html[data-theme="light"] {
+    --bg: #E8F0F8; --card: #F5F9FD; --fg: #0C2340; --muted: #455F7E;
+    --border: #A9C2DC; --grid: rgba(11, 95, 165, 0.11);
+    --info: #0B5FA5; --success: #0B7556; --danger: #B31F4B;
+    --warning: #8A5400; --juice: #C78A00;
+    --badge-success-text: #FFFFFF; --badge-danger-text: #FFFFFF;
+    --badge-warning-text: #FFFFFF; --badge-secondary-text: var(--fg);
+    --badge-info-text: #FFFFFF;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 14px/1.5 system-ui, -apple-system, sans-serif; }
+  main { max-width: 1200px; margin: 0 auto; padding: 24px 20px; display: flex;
+         flex-direction: column; gap: 20px; }
+  .head { display: flex; align-items: flex-start; gap: 12px; }
+  .head h1 { font-size: 20px; margin: 0; }
+  .head p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+  .badge { padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .badge.success { background: var(--success); color: var(--badge-success-text); }
+  .badge.warning { background: var(--warning); color: var(--badge-warning-text); }
+  .badge.danger  { background: var(--danger);  color: var(--badge-danger-text); }
+  .badge.info    { background: var(--info);    color: var(--badge-info-text); }
+  .badge.secondary { background: var(--border); color: var(--badge-secondary-text); }
+
+  /* bits-ui-style Tabs (sketch stand-in for Tabs.Root/List/Trigger/Content).
+     One page per view in the sketch; the real impl is one Tabs.Root on /monitor. */
+  .tabs { border-bottom: 1px solid var(--border); display: flex; gap: 2px; }
+  .tabs [role="tab"] { appearance: none; background: none; color: var(--muted);
+    border: 1px solid transparent; border-bottom: none; border-radius: 8px 8px 0 0;
+    padding: 8px 16px; font: inherit; font-size: 13px; font-weight: 600;
+    text-decoration: none; cursor: pointer; }
+  .tabs [role="tab"][aria-selected="true"] { color: var(--fg); background: var(--card);
+    border-color: var(--border); margin-bottom: -1px; }
+  .tabs [role="tab"]:hover { color: var(--fg); }
+  .tabs [role="tab"]:focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
+
+  .grid { display: grid; gap: 12px; }
+  .cards { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .pair { grid-template-columns: 1fr; }
+  @media (min-width: 900px) { .pair { grid-template-columns: 1fr 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--border);
+          border-radius: 12px; padding: 14px; }
+  .card h2 { font-size: 13px; margin: 0 0 10px; }
+  .card .label { color: var(--muted); font-size: 12px; }
+  .card .value { font-weight: 600; margin-top: 2px; overflow: hidden;
+                 text-overflow: ellipsis; white-space: nowrap; }
+  .card .value.wrap { white-space: normal; }
+  .num { font-variant-numeric: tabular-nums; }
+  .dimmed { opacity: 0.7; }
+
+  .wip-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .wip-head h2 { margin: 0; }
+  .wip-head label { display: flex; align-items: center; gap: 6px;
+                    color: var(--muted); font-size: 12px; cursor: pointer; }
+  .wip-head input:focus-visible, button:focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
+  .wip-body { display: flex; gap: 16px; align-items: center; }
+  .citri-col { display: flex; flex-direction: column; align-items: center; gap: 4px; flex-shrink: 0; }
+  .tok { font-weight: 600; font-variant-numeric: tabular-nums; min-width: 7ch; text-align: center; }
+  .tok small { color: var(--muted); font-weight: 400; }
+  .wip-stats { flex: 1; min-width: 0; display: flex; flex-direction: column;
+               gap: 8px; text-align: right; font-size: 13px; }
+  .wip-row { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+  .wip-row.muted { color: var(--muted); }
+  .wip-row.active { font-weight: 700; }
+  .phase-fade { transition: opacity 0.2s ease; }
+  .phase-fade.fading { opacity: 0; }
+  .fg-info { color: var(--info); font-weight: 600; }
+  .fg-success { color: var(--success); font-weight: 600; }
+  .fg-danger { color: var(--danger); }
+  .cum-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 13px; }
+  .cum-grid div { display: flex; flex-direction: column; }
+  .cum-grid .label { font-size: 12px; }
+  .cum-total { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; margin-bottom: 10px; }
+  .side-line { color: var(--muted); font-size: 12px; margin-top: 10px; }
+
+  /* Lemon component — verbatim from reference monitor_page.rb (PR #2 archive);
+     palette mapped to tokens (02-UI-SPEC §1). --citron-juice is phase-driven. */
+  .lemon { width: 100%; max-width: 165px; height: auto; display: block;
+           --citron-pulp: var(--card, #fbf3c4); --citron-peel: var(--juice, #b89b00);
+           --citron-juice: var(--juice, #f5cf1e);
+           --citron-juice-dark: var(--warning, #e6b800); --citron-leaf: var(--success, #5e9e3a); }
+  .lemon .pulp { fill: var(--citron-pulp); }
+  .lemon .peel { fill: none; stroke: var(--citron-peel); stroke-width: 3; stroke-linejoin: round; }
+  .lemon .juice { fill: var(--citron-juice); }
+  .lemon .juice-dark { fill: var(--citron-juice-dark); }
+  .lemon .shine { fill: none; stroke: #fff; stroke-width: 5; stroke-linecap: round; opacity: 0.7; }
+  .lemon .leaf { fill: var(--citron-leaf); stroke: #3f7a25; stroke-width: 1.5; stroke-linejoin: round; }
+  .lemon .vein { fill: none; stroke: #3f7a25; stroke-width: 1.5; stroke-linecap: round; }
+  .lemon .level { transition: transform 0.6s ease; }
+  .lemon .wv1 { animation: wv 2.2s linear infinite; }
+  .lemon .wv2 { animation: wv 3.4s linear infinite reverse; }
+  @keyframes wv { to { transform: translateX(-80px); } }
+  .lemon .drop { fill: var(--citron-juice); stroke: var(--citron-peel); stroke-width: 1;
+                 transform-origin: 0 0; transform: scale(0);
+                 animation: dr 1.5s infinite;
+                 animation-play-state: var(--drop-state, paused); }
+  @keyframes dr {
+    0% { transform: scale(0); opacity: 1; animation-timing-function: ease-out; }
+    25% { transform: scale(1); opacity: 1; animation-timing-function: ease-in; }
+    85% { transform: translateY(78px) scale(1); opacity: 1; }
+    100% { transform: translateY(84px) scale(0.6); opacity: 0; }
+  }
+  .lemon .rip { fill: none; stroke: var(--citron-peel); stroke-width: 1.5;
+                transform-box: fill-box; transform-origin: center; opacity: 0;
+                animation: rp 1.5s infinite;
+                animation-play-state: var(--drop-state, paused); }
+  @keyframes rp {
+    0%, 80% { opacity: 0; transform: scale(0.2); }
+    84% { opacity: 0.8; }
+    100% { opacity: 0; transform: scale(1.5); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lemon .wv1, .lemon .wv2, .lemon .drop, .lemon .rip { animation: none; }
+    .lemon .level { transition: none; }
+    .phase-fade { transition: none; }
+  }
+
+  .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .controls button { background: var(--card); color: var(--fg); border: 1px solid var(--border);
+                     border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 12px; cursor: pointer; }
+  .controls button[aria-pressed="true"] { background: var(--info); color: var(--badge-info-text);
+                     border-color: var(--info); }
+  .foot { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
+  button#theme { background: var(--card); color: var(--fg);
+                 border: 1px solid var(--border); border-radius: 6px;
+                 padding: 6px 12px; cursor: pointer; }
+  .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px;
+             overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  /* ---- Blueprint Signal: cobalt grid + instrument panels ---- */
+  body { font: 13px/1.5 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+    background-image: linear-gradient(to right, var(--grid) 1px, transparent 1px),
+                      linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+    background-size: 24px 24px; }
+  main { max-width: 1240px; padding: 26px 24px; gap: 16px; }
+  .head { border: 1px solid var(--border); border-left: 4px solid var(--info);
+    background: var(--card); padding: 14px 16px; }
+  .head h1 { font-size: 18px; letter-spacing: 0.2em; text-transform: uppercase; }
+  .head p { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .badge { border-radius: 2px; border: 1px solid var(--border);
+    font-size: 10px; text-transform: uppercase; letter-spacing: 0.12em; padding: 2px 8px; }
+  .tabs { border-bottom: 1px solid var(--border); gap: 0; }
+  .tabs [role="tab"] { border-radius: 0; font-size: 11px; text-transform: uppercase;
+    letter-spacing: 0.16em; padding: 9px 18px; margin-right: -1px;
+    border: 1px solid var(--border); border-bottom: none; }
+  .tabs [role="tab"][aria-selected="true"] { background: var(--info);
+    color: var(--badge-info-text); border-color: var(--info); margin-bottom: -1px; }
+  .tabs [role="tab"]:hover { color: var(--fg); }
+  .tabs [role="tab"][aria-selected="true"]:hover { color: var(--badge-info-text); }
+  .card { border-radius: 2px; border-top: 2px solid var(--info); }
+  .card h2, .wip-head h2 { font-size: 11px; text-transform: uppercase;
+    letter-spacing: 0.16em; color: var(--info); }
+  .card .label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.12em; }
+  .card .value { font-size: 15px; }
+  .citri-col { background-color: var(--bg); border: 1px solid var(--border);
+    padding: 10px 12px;
+    background-image: repeating-linear-gradient(to bottom, var(--grid) 0 1px, transparent 1px 10px); }
+  .lemon { --citron-pulp: var(--card); --citron-peel: var(--juice);
+           --citron-juice-dark: var(--warning); --citron-leaf: var(--success); }
+  .lemon .leaf, .lemon .vein { stroke: var(--bg); }
+  .controls button, .ctl-btn, button#theme { border-radius: 2px; font-family: inherit;
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; }
+  th { font-size: 10px; text-transform: uppercase; letter-spacing: 0.12em; }
+  td code { border-radius: 2px; }
+  .foot { border-top: 1px solid var(--border); padding-top: 10px; font-size: 11px; }
+
+</style>
+</head>
+<body>
+<main lang="en">
+  <header class="head">
+    <div>
+      <h1>Citri Monitor</h1>
+      <p>Live engine state, streamed over SSE · Blueprint Signal (Live tab)</p>
+    </div>
+    <button id="theme" type="button" aria-label="Toggle light/dark theme">Theme</button>
+    <span class="badge secondary" id="transport" role="status">Live (SSE)</span>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Dashboard views">
+    <a role="tab" aria-selected="true" aria-current="page" href="./index.html" id="tab-live">Live</a>
+    <a role="tab" aria-selected="false" href="./requests.html" id="tab-requests">Requests</a>
+    <a role="tab" aria-selected="false" href="./stats.html" id="tab-stats">Stats</a>
+  </nav>
+
+  <section class="grid cards" id="cards" aria-label="Key indicators">
+    <div class="card"><div class="label">Model</div><div class="value" id="kpi-model">&mdash;</div></div>
+    <div class="card"><div class="label">State</div><div class="value" id="kpi-state-wrap"><span class="badge secondary" id="kpi-state">&mdash;</span></div></div>
+    <div class="card"><div class="label">tok/s (live)</div><div class="value num" id="kpi-toks">&mdash;</div></div>
+    <div class="card"><div class="label">Requests kept</div><div class="value num" id="kpi-kept">&mdash;</div></div>
+    <div class="card"><div class="label">Wall time</div><div class="value wrap num" id="kpi-wall">&mdash;</div></div>
+    <div class="card"><div class="label">Decode tok/s</div><div class="value wrap num" id="kpi-decode">&mdash;</div></div>
+    <div class="card"><div class="label">Prompt tok/s</div><div class="value wrap num" id="kpi-prompt">&mdash;</div></div>
+    <div class="card"><div class="label">Drafts (acc/offered)</div><div class="value num" id="kpi-drafts">&mdash;</div></div>
+  </section>
+
+  <section class="grid pair" id="panels">
+    <div class="card">
+      <div class="wip-head">
+        <h2>Work in progress</h2>
+        <label><input type="checkbox" id="drops" checked> Juice drops</label>
+      </div>
+      <div class="wip-body">
+        <div class="citri-col">
+          <svg viewBox="150 70 380 375" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="idle 0%" id="citri-svg" class="lemon">
+            <defs>
+              <clipPath id="citron-clip">
+                <path d="M186 200 C200 190 220 170 245 140 C285 100 395 100 435 140 C460 170 480 190 494 200 C480 210 460 230 435 260 C395 300 285 300 245 260 C220 230 200 210 186 200 Z" />
+              </clipPath>
+            </defs>
+            <path d="M186 200 C200 190 220 170 245 140 C285 100 395 100 435 140 C460 170 480 190 494 200 C480 210 460 230 435 260 C395 300 285 300 245 260 C220 230 200 210 186 200 Z" class="pulp" />
+            <g clip-path="url(#citron-clip)">
+              <g class="level" id="juice" transform="translate(0,300)">
+                <path class="wv2 juice-dark" d="M100 4 q20 -8 40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 V230 H100 Z" />
+                <path class="wv1 juice" d="M100 0 q20 -8 40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 V230 H100 Z" />
+              </g>
+            </g>
+            <path d="M186 200 C200 190 220 170 245 140 C285 100 395 100 435 140 C460 170 480 190 494 200 C480 210 460 230 435 260 C395 300 285 300 245 260 C220 230 200 210 186 200 Z" class="peel" />
+            <path d="M258 160 C272 142 296 130 322 126" class="shine" />
+            <path d="M338 112 C338 92 362 82 388 86 C382 106 362 116 338 112 Z" class="leaf" />
+            <path d="M338 112 C350 104 364 96 380 90" class="vein" />
+            <g id="drops-group" style="--drop-state: paused;">
+              <g transform="translate(305,286)">
+                <path class="drop" d="M0 0 C5 8 8 12 8 17 A8 8 0 0 1 -8 17 C-8 12 -5 8 0 0 Z" style="animation-delay: 0s;" />
+              </g>
+              <ellipse class="rip" cx="305" cy="372" rx="16" ry="3.5" style="animation-delay: 0s;" />
+              <g transform="translate(345,290)">
+                <path class="drop" d="M0 0 C5 8 8 12 8 17 A8 8 0 0 1 -8 17 C-8 12 -5 8 0 0 Z" style="animation-delay: 0.8s;" />
+              </g>
+              <ellipse class="rip" cx="345" cy="376" rx="16" ry="3.5" style="animation-delay: 0.8s;" />
+              <g transform="translate(384,284)">
+                <path class="drop" d="M0 0 C5 8 8 12 8 17 A8 8 0 0 1 -8 17 C-8 12 -5 8 0 0 Z" style="animation-delay: 1.6s;" />
+              </g>
+              <ellipse class="rip" cx="384" cy="370" rx="16" ry="3.5" style="animation-delay: 1.6s;" />
+            </g>
+          </svg>
+        </div>
+        <div class="wip-stats">
+          <div class="wip-row">
+            <div class="tok"><span id="live-tok">—</span> <small>tok/s</small></div>
+            <span aria-live="polite"><span class="badge success" id="state-badge">idle</span></span>
+          </div>
+          <div class="wip-row" id="row-prefill">
+            <span class="num phase-fade" id="prefill-tokens">0 / 0 tokens</span>
+            <span class="muted num" id="prefill-pct">&mdash;</span>
+            <span class="fg-info">prefill</span>
+          </div>
+          <div class="wip-row" id="row-decode">
+            <span class="num phase-fade" id="decode-tokens">0 pieces / &mdash;</span>
+            <span class="muted num" id="decode-pct">&mdash;</span>
+            <span class="fg-success">decode</span>
+          </div>
+          <div class="wip-row muted">
+            <span class="num" id="context-tokens">0 / 0 context</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Cumulative tokens</h2>
+      <div class="cum-total" id="cum-total">&mdash;</div>
+      <div class="cum-grid">
+        <div><span class="label">Prefilled</span><span class="value num" id="cum-prefilled">&mdash;</span></div>
+        <div><span class="label">Cached</span><span class="value num" id="cum-cached">&mdash;</span></div>
+        <div><span class="label">Decoded</span><span class="value num" id="cum-decoded">&mdash;</span></div>
+        <div><span class="label">Cache usage</span><span class="value num" id="cum-usage">&mdash;</span></div>
+      </div>
+      <p class="side-line num" id="drafts-line">Drafts: — accepted / — offered</p>
+      <p class="side-line num" id="finish-line">Recent activity: —</p>
+    </div>
+  </section>
+
+  <section class="card" id="state-lab" aria-label="State selector">
+    <h2>State selector (canned §6.3-shaped snapshots — click to render)</h2>
+    <div class="controls" id="state-buttons" role="group" aria-label="Snapshot states"></div>
+  </section>
+
+  <footer class="foot">
+    <span>Updated <span id="updated">&mdash;</span></span>
+    <span id="foot-transport">Live (SSE) · coalesced on change, up to 10 Hz</span>
+  </footer>
+</main>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+
+// ---------- theme ----------
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  try { localStorage.setItem('citri-dashboard-theme', theme); } catch (e) {}
+}
+$('theme').addEventListener('click', () => {
+  applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+});
+
+// ---------- tabs: WAI-ARIA tablist arrows over the link tabs ----------
+const tabs = [...document.querySelectorAll('.tabs [role="tab"]')];
+document.querySelector('.tabs').addEventListener('keydown', (e) => {
+  const i = tabs.indexOf(document.activeElement);
+  if (i < 0) return;
+  let j = null;
+  if (e.key === 'ArrowRight') j = (i + 1) % tabs.length;
+  else if (e.key === 'ArrowLeft') j = (i - 1 + tabs.length) % tabs.length;
+  else if (e.key === 'Home') j = 0;
+  else if (e.key === 'End') j = tabs.length - 1;
+  if (j !== null) { e.preventDefault(); tabs[j].focus(); }
+});
+
+// ---------- drops toggle (persisted; UI-SPEC §4) ----------
+const DROPS_KEY = 'citri-dashboard.drops.enabled';
+let dropsEnabled = true;
+try { dropsEnabled = localStorage.getItem(DROPS_KEY) !== 'false'; } catch (e) {}
+$('drops').checked = dropsEnabled;
+$('drops').addEventListener('change', (e) => {
+  dropsEnabled = e.target.checked;
+  try { localStorage.setItem(DROPS_KEY, dropsEnabled ? 'true' : 'false'); } catch (err) {}
+  render(lastData);
+});
+
+// ---------- formatters: null/absent/non-finite → '—' (never 0) ----------
+const DASH = '\u2014';
+const fmt = (n, d) => (n === null || n === undefined || !isFinite(n)) ? DASH : Number(n).toFixed(d);
+const fmtInt = (n) => (n === null || n === undefined || !isFinite(n)) ? DASH : Number(n).toLocaleString();
+const fmtCount = (n) => {
+  if (n === null || n === undefined || !isFinite(n)) return DASH;
+  if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
+  if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
+  return String(n);
+};
+const agg = (a, key) => (a && a.n > 0) ? fmt(a[key], 1) : DASH;
+
+// ---------- counters: rAF tween, ease-out cubic, 1600 ms (UI-SPEC §4) ----------
+const TWEEN_MS = 1600;
+const rowTweens = {};
+let lastState = null;
+const easeOutCubic = (x) => 1 - Math.pow(1 - x, 3);
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function tweenNum(key, el, numerator, suffix) {
+  const t = rowTweens[key] || (rowTweens[key] = { raf: 0, shown: numerator });
+  cancelAnimationFrame(t.raf);
+  const set = (n) => { el.textContent = fmtInt(n) + suffix; };
+  if (reducedMotion() || t.shown === numerator) { t.shown = numerator; set(numerator); return; }
+  const from = t.shown, start = performance.now();
+  const step = (now) => {
+    const k = Math.min(1, (now - start) / TWEEN_MS);
+    t.shown = Math.round(from + (numerator - from) * easeOutCubic(k));
+    set(t.shown);
+    if (k < 1) t.raf = requestAnimationFrame(step);
+  };
+  t.raf = requestAnimationFrame(step);
+}
+
+// ---------- phase mapping (UI-SPEC §1: prefill juice / thinking warning /
+// writing success / tool_call danger / idle muted) ----------
+function juiceColor(live) {
+  if (!live || !live.busy) return 'var(--muted)';
+  if (live.phase === 'thinking') return 'var(--warning)';
+  if (live.phase === 'writing') return 'var(--success)';
+  if (live.phase === 'tool_call') return 'var(--danger)';
+  return 'var(--juice)'; // prefill
+}
+const finishVariant = (f) =>
+  f === 'error' || f === 'rejected' ? 'danger' :
+  f === 'disconnect' ? 'warning' :
+  f === 'stop' ? 'success' : 'secondary';
+
+// ---------- canned snapshots (contract §6.1/§6.3 shapes; hook fields stay null) ----------
+const ENGINE = { model: 'MuseGlimmer15/RX7900XTX', max_context: 131072, images: false };
+const STATS_FILLED = {
+  decode_tok_s: { mean: 34.9, median: 35.4, p95: 41.2, min: 22.8, max: 43.7, n: 12 },
+  prompt_tok_s: { mean: 3846.5, median: 4012.0, p95: 4395.1, min: 1023.4, max: 4401.9, n: 12 },
+  wall_s: { mean: 4.02, median: 3.11, p95: 9.87, min: 0.8, max: 11.4, n: 12 },
+};
+const TOTALS_FILLED = {
+  requests: 12, prompt_tokens: 48651, cached_tokens: 31204, output_tokens: 2847,
+  prompt_ms: 12480.0, decode_ms: 89540.0, drafts_offered: 43, drafts_accepted: 31,
+};
+const STATS_EMPTY = {
+  decode_tok_s: { mean: 0.0, median: 0.0, p95: 0.0, min: 0.0, max: 0.0, n: 0 },
+  prompt_tok_s: { mean: 0.0, median: 0.0, p95: 0.0, min: 0.0, max: 0.0, n: 0 },
+  wall_s: { mean: 0.0, median: 0.0, p95: 0.0, min: 0.0, max: 0.0, n: 0 },
+};
+const TOTALS_EMPTY = {
+  requests: 0, prompt_tokens: 0, cached_tokens: 0, output_tokens: 0,
+  prompt_ms: 0.0, decode_ms: 0.0, drafts_offered: 0, drafts_accepted: 0,
+};
+const base = (live, extras) => Object.assign({
+  engine: ENGINE, live, requests: [], requests_kept: 12,
+  totals: TOTALS_FILLED, stats: STATS_FILLED,
+  finish_counts: { stop: 10, error: 1, disconnect: 1 },
+  time: 1766419200.123,
+}, extras || {});
+
+const CANNED = {
+  connecting: { engine: ENGINE, live: null, requests: [], requests_kept: 0,
+    totals: TOTALS_EMPTY, stats: STATS_EMPTY, finish_counts: {}, time: 0 },
+  idle: base({ state: 'idle', busy: false, id: null, elapsed_s: 0.0, prompt_tokens: 2048,
+    prompt_processed: 0, prompt_total: 0, max_output_tokens: null, output_pieces: 0,
+    tok_s: 0.0, phase: null, park: null }),
+  prefill: base({ state: 'prefill', busy: true, id: 'cmpl-aaaaaaaaaaaaaaaaaaaaaaaa',
+    elapsed_s: 1.2, prompt_tokens: 2048, prompt_processed: 512, prompt_total: 2048,
+    max_output_tokens: 256, output_pieces: 0, tok_s: 426.67, phase: 'prefill', park: null }),
+  decode_thinking: base({ state: 'decode', busy: true, id: 'cmpl-aaaaaaaaaaaaaaaaaaaaaaaa',
+    elapsed_s: 3.1, prompt_tokens: 4096, prompt_processed: 4096, prompt_total: 4096,
+    max_output_tokens: 256, output_pieces: 21, tok_s: null, phase: 'thinking', park: null }),
+  decode_writing: base({ state: 'decode', busy: true, id: 'cmpl-aaaaaaaaaaaaaaaaaaaaaaaa',
+    elapsed_s: 2.5, prompt_tokens: 2048, prompt_processed: 2048, prompt_total: 2048,
+    max_output_tokens: 256, output_pieces: 37, tok_s: null, phase: 'writing', park: null }),
+  decode_tool_call: base({ state: 'decode', busy: true, id: 'cmpl-aaaaaaaaaaaaaaaaaaaaaaaa',
+    elapsed_s: 2.9, prompt_tokens: 2048, prompt_processed: 2048, prompt_total: 2048,
+    max_output_tokens: 256, output_pieces: 11, tok_s: null, phase: 'tool_call', park: null }),
+  error: base({ state: 'idle', busy: false, id: null, elapsed_s: 0.0, prompt_tokens: 1234,
+    prompt_processed: 0, prompt_total: 0, max_output_tokens: null, output_pieces: 0,
+    tok_s: 0.0, phase: null, park: null }, {
+    requests: [{ id: 'cmpl-bbbbbbbbbbbbbbbbbbbbbbbb', time: 1766419201.5, duration_s: 0.8,
+      finish: 'error', prompt_tokens: 1234, cached_tokens: 0, output_tokens: 0,
+      prompt_ms: 0.0, decode_ms: 0.0, prefill_tok_s: 0.0, decode_tok_s: 0.0,
+      error_class: 'RuntimeError', drafts_offered: 0, drafts_accepted: 0,
+      cache_key: null, conversation_id: null, cache_session: null, cache_cause: null }],
+    finish_counts: { stop: 10, error: 2, disconnect: 1 },
+  }),
+};
+
+// ---------- transport presentation per state ----------
+const TRANSPORT = {
+  connecting:      { badge: ['secondary', 'Connecting…'],       foot: 'Connecting — first snapshot pending' },
+  idle:            { badge: ['success',  'Live (SSE)'],         foot: 'Live (SSE) · coalesced on change, up to 10 Hz' },
+  prefill:         { badge: ['success',  'Live (SSE)'],         foot: 'Live (SSE) · coalesced on change, up to 10 Hz' },
+  decode_thinking: { badge: ['success',  'Live (SSE)'],         foot: 'Live (SSE) · coalesced on change, up to 10 Hz' },
+  decode_writing:  { badge: ['success',  'Live (SSE)'],         foot: 'Live (SSE) · coalesced on change, up to 10 Hz' },
+  decode_tool_call:{ badge: ['success',  'Live (SSE)'],         foot: 'Live (SSE) · coalesced on change, up to 10 Hz' },
+  error:           { badge: ['success',  'Live (SSE)'],         foot: 'Live (SSE) · last request errored (see finish counts)' },
+  stale:           { badge: ['warning',  'Stale — retrying'],   foot: 'No event/keepalive > 6 s · retrying' },
+  offline:         { badge: ['danger',   'Offline'],            foot: 'Browser offline · resumes on online' },
+};
+
+// ---------- render ----------
+let lastData = null;
+function render(key) {
+  const data = key === 'stale' || key === 'offline' ? CANNED.idle : CANNED[key];
+  const live = data.live;
+  lastData = data;
+
+  const t = TRANSPORT[key] || TRANSPORT.idle;
+  const tb = $('transport');
+  tb.className = 'badge ' + t.badge[0];
+  tb.textContent = t.badge[1];
+  $('foot-transport').textContent = t.foot;
+  $('updated').textContent = key === 'connecting' ? DASH : new Date((data.time || Date.now() / 1000) * 1000).toLocaleTimeString();
+  $('cards').classList.toggle('dimmed', key === 'stale' || key === 'offline');
+  $('panels').classList.toggle('dimmed', key === 'stale' || key === 'offline');
+
+  // KPI cards — every value maps to an exact §6.1 field; null → '—'
+  $('kpi-model').textContent = (data.engine && data.engine.model) || DASH;
+  const stateBadge = $('kpi-state');
+  if (key === 'error') { stateBadge.className = 'badge danger'; stateBadge.textContent = 'error'; }
+  else if (!live) { stateBadge.className = 'badge secondary'; stateBadge.textContent = DASH; }
+  else { stateBadge.className = 'badge ' + (live.busy ? 'warning' : 'success');
+         stateBadge.textContent = live.state; }
+  $('kpi-toks').textContent = live ? fmt(live.tok_s, 1) : DASH; // null during decode → '—'
+  $('kpi-kept').textContent = data.requests_kept != null ? fmtInt(data.requests_kept) : DASH;
+  const newest = (data.requests || [])[0];
+  $('kpi-wall').textContent = 'mean ' + agg(data.stats && data.stats.wall_s, 'mean') + ' s · last ' +
+    (newest ? fmt(newest.duration_s, 2) : DASH) + ' s';
+  $('kpi-decode').textContent = 'mean ' + agg(data.stats && data.stats.decode_tok_s, 'mean') +
+    ' · p95 ' + agg(data.stats && data.stats.decode_tok_s, 'p95') + ' tok/s';
+  $('kpi-prompt').textContent = 'mean ' + agg(data.stats && data.stats.prompt_tok_s, 'mean') +
+    ' · last ' + (newest ? fmt(newest.prefill_tok_s, 1) : DASH);
+  const dr = data.totals || {};
+  $('kpi-drafts').textContent = fmtInt(dr.drafts_accepted) + ' / ' + fmtInt(dr.drafts_offered);
+
+  // Lemon + WIP rows
+  const busy = !!(live && live.busy);
+  const stateIsPrefill = !!(live && live.state === 'prefill');
+  const stateIsDecode = !!(live && live.state === 'decode');
+  const juicePct = stateIsPrefill && live.prompt_total > 0
+    ? Math.round(100 * live.prompt_processed / live.prompt_total)
+    : stateIsDecode ? 100 : 0; // decode shows the completed prefill level
+  $('juice').setAttribute('transform', 'translate(0,' + (300 - 195 * juicePct / 100) + ')');
+  const svg = $('citri-svg');
+  svg.style.setProperty('--citron-juice', juiceColor(live));
+  // decode % is not computable: omit aria-valuenow and state it explicitly.
+  if (stateIsDecode) {
+    svg.removeAttribute('aria-valuenow');
+    svg.setAttribute('aria-valuetext', 'percentage unavailable');
+  } else {
+    svg.setAttribute('aria-valuenow', juicePct);
+    svg.removeAttribute('aria-valuetext');
+  }
+  const phaseLabel = !live ? 'unknown' : live.busy ? (live.phase || live.state) : 'idle';
+  const amountLabel = stateIsPrefill ? fmt(live.tok_s, 1) + ' tok/s'
+    : stateIsDecode ? fmtInt(live.output_pieces) + ' pieces' : null;
+  svg.setAttribute('aria-label', phaseLabel + ' ' + juicePct + '%' + (amountLabel ? ', ' + amountLabel : ''));
+
+  const b = $('state-badge');
+  if (key === 'error') { b.className = 'badge danger'; b.textContent = 'error (see Requests)'; }
+  else if (key === 'stale') { b.className = 'badge warning'; b.textContent = 'stale'; }
+  else if (!live) { b.className = 'badge secondary'; b.textContent = DASH; }
+  else { b.className = 'badge ' + (live.busy ? 'warning' : 'success'); b.textContent = phaseLabel; }
+
+  $('live-tok').textContent = live ? fmt(live.tok_s, 1) : DASH;
+  $('row-prefill').classList.toggle('active', stateIsPrefill);
+  $('row-decode').classList.toggle('active', stateIsDecode);
+  // Decode numerator is output_pieces labeled "pieces" — never tokens, never %.
+  const prefillNum = live ? (live.prompt_processed || 0) : 0;
+  const prefillDenom = live ? (live.prompt_total || 0) : 0;
+  const phaseChanged = (live ? live.state : 'unknown') !== lastState;
+  lastState = live ? live.state : 'unknown';
+  if (phaseChanged) {
+    const snap = (id, k, n, text) => {
+      const el = $(id);
+      cancelAnimationFrame((rowTweens[k] || { raf: 0 }).raf);
+      el.classList.add('fading');
+      setTimeout(() => {
+        el.textContent = text;
+        rowTweens[k] = { raf: 0, shown: n };
+        el.classList.remove('fading');
+      }, 200);
+    };
+    snap('prefill-tokens', 'prefill', prefillNum,
+      fmtInt(prefillNum) + ' / ' + (prefillDenom ? fmtInt(prefillDenom) : DASH) + ' tokens');
+    snap('decode-tokens', 'decode', live ? (live.output_pieces || 0) : 0,
+      fmtInt(live ? (live.output_pieces || 0) : 0) + ' pieces / ' + DASH);
+  } else {
+    tweenNum('prefill', $('prefill-tokens'), prefillNum, ' / ' +
+      (prefillDenom ? fmtInt(prefillDenom) : DASH) + ' tokens');
+    tweenNum('decode', $('decode-tokens'), live ? (live.output_pieces || 0) : 0, ' pieces / ' + DASH);
+  }
+  $('prefill-pct').textContent = stateIsPrefill && live.prompt_total > 0 ? juicePct + '%' : DASH;
+  $('decode-pct').textContent = DASH; // decode % not computable — always '—'
+  $('context-tokens').textContent =
+    fmtInt(live ? live.prompt_tokens : 0) + ' / ' +
+    fmtInt((data.engine && data.engine.max_context) || 0) + ' context';
+
+  const active = dropsEnabled && busy;
+  $('drops-group').style.setProperty('--drop-state', active ? 'running' : 'paused');
+  $('drops-group').style.visibility = active ? 'visible' : 'hidden';
+
+  // Cumulative tokens
+  $('cum-total').textContent = fmtCount((dr.prompt_tokens || 0) + (dr.output_tokens || 0));
+  $('cum-prefilled').textContent = fmtCount((dr.prompt_tokens || 0) - (dr.cached_tokens || 0));
+  $('cum-cached').textContent = fmtCount(dr.cached_tokens || 0);
+  $('cum-decoded').textContent = fmtCount(dr.output_tokens || 0);
+  $('cum-usage').textContent = (dr.prompt_tokens || 0) > 0
+    ? ((100 * (dr.cached_tokens || 0) / dr.prompt_tokens)).toFixed(1) + '%' : DASH;
+  $('drafts-line').textContent = 'Drafts: ' + fmtInt(dr.drafts_accepted) + ' accepted / ' +
+    fmtInt(dr.drafts_offered) + ' offered';
+  const fc = data.finish_counts || {};
+  $('finish-line').textContent = 'Recent activity: stop ' + (fc.stop || 0) +
+    ' · error ' + (fc.error || 0) + ' · disconnect ' + (fc.disconnect || 0) +
+    ' · rejected ' + (fc.rejected || 0);
+}
+
+// ---------- state selector buttons ----------
+const STATES = [
+  ['connecting', 'connecting'], ['idle', 'idle'], ['prefill', 'prefill'],
+  ['decode_thinking', 'decode · thinking'], ['decode_writing', 'decode · writing'],
+  ['decode_tool_call', 'decode · tool_call'], ['error', 'error'],
+  ['stale', 'stale'], ['offline', 'offline'],
+];
+const btns = [];
+STATES.forEach(([key, label]) => {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.textContent = label;
+  btn.addEventListener('click', () => select(key));
+  $('state-buttons').append(btn);
+  btns.push([key, btn]);
+});
+function select(key) {
+  btns.forEach(([k, btn]) => btn.setAttribute('aria-pressed', k === key ? 'true' : 'false'));
+  render(key);
+}
+select('idle');
+</script>
+</body>
+</html>
