@@ -177,7 +177,7 @@ class RecorderTest < Minitest::Test
     wall_one = { mean: 2.25, median: 2.25, p95: 2.25, min: 2.25, max: 2.25, n: 1 }
     assert_equal wall_one, stats[:wall_s]
 
-    assert_equal({ stop: 1 }, snap[:finish_counts])
+    assert_equal({ 'stop' => 1 }, snap[:finish_counts])
 
     live = snap[:live]
     assert_equal 'idle', live[:state]
@@ -286,7 +286,7 @@ class RecorderTest < Minitest::Test
     assert_equal 'disconnect', entry[:finish]
     assert_nil entry[:error_class]
     assert_equal 1, rec.snapshot[:totals][:requests]
-    assert_equal({ disconnect: 1 }, rec.snapshot[:finish_counts])
+    assert_equal({ 'disconnect' => 1 }, rec.snapshot[:finish_counts])
     assert_equal 'idle', rec.snapshot[:live][:state]
   end
 
@@ -375,8 +375,9 @@ class RecorderTest < Minitest::Test
 
     all = rec.snapshot(all_requests: true)
     assert_equal 500, all[:requests].size
-    assert_equal 500, rec.snapshot(all_requests: true, limit: 3)[:requests].size
+    assert_equal 500, rec.snapshot(all_requests: true, limit: 0)[:requests].size
     assert_equal 500, rec.snapshot(all_requests: true, limit: 'x')[:requests].size
+    assert_equal 3, rec.snapshot(all_requests: true, limit: 3)[:requests].size
 
     snap = rec.snapshot
     snap[:requests].first[:finish] = 'tampered'
@@ -384,7 +385,8 @@ class RecorderTest < Minitest::Test
     snap[:live][:state] = 'decode'
     fresh = rec.snapshot
     assert_equal 'stop', fresh[:requests].first[:finish]
-    assert_equal 500, fresh[:totals][:requests]
+    # totals are cumulative since process start, not capped with history.
+    assert_equal 505, fresh[:totals][:requests]
     assert_equal 'idle', fresh[:live][:state]
 
     wall.advance(5.0)
@@ -591,7 +593,7 @@ class RecorderTest < Minitest::Test
       engine.emit(:start, { id: 'inf', prompt_tokens: Float::INFINITY, limit: 8 })
       assert_equal 0, rec.snapshot[:live][:prompt_tokens]
 
-      engine.emit(:start, { id: "abc\xff".force_encoding('UTF-8'), prompt_tokens: 5, limit: 8 })
+      engine.emit(:start, { id: String.new("abc\xff", encoding: Encoding::ASCII_8BIT).force_encoding('UTF-8'), prompt_tokens: 5, limit: 8 })
       live = rec.snapshot[:live]
       assert_equal 'abc', live[:id]
       assert_equal Encoding::UTF_8, live[:id].encoding

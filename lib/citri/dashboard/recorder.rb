@@ -2,10 +2,26 @@
 
 module Citri
   module Dashboard
-    # Stub for the TDD RED phase: exposes the public API shape with empty
-    # values so every test runs and fails on assertions. Replaced by the
-    # real implementation in the GREEN commit.
+    # Bounded observe recorder for a Citri engine (citri >= 0.1.4).
+    # One mutex + one ConditionVariable guard history, totals, live state,
+    # version and subscriber count. The observer path only takes the mutex,
+    # updates a few fields, bumps @version and broadcasts; it never raises
+    # back to the engine and never fabricates cache identity values.
     class Recorder
+      PHASES = {
+        reasoning_content: 'thinking',
+        content: 'writing',
+        tool_calls: 'tool_call'
+      }.freeze
+
+      IDLE_LIVE = {
+        state: 'idle', busy: false, id: nil, elapsed_s: 0.0, prompt_tokens: 0,
+        prompt_processed: 0, prompt_total: 0, max_output_tokens: nil,
+        output_pieces: 0, tok_s: 0.0, phase: nil, park: nil
+      }.freeze
+
+      EMPTY_STATS = { mean: 0.0, median: 0.0, p95: 0.0, min: 0.0, max: 0.0, n: 0 }.freeze
+
       attr_reader :keepalive_interval, :min_interval, :max_subscribers,
                   :history_limit, :snapshot_limit
 
@@ -23,6 +39,17 @@ module Citri
         @monotonic_clock = monotonic_clock
         @wall_clock = wall_clock
 
+        @lock = Mutex.new
+        @cv = ConditionVariable.new
+        @history = []
+        @totals = { requests: 0, prompt_tokens: 0, cached_tokens: 0, output_tokens: 0,
+                    prompt_ms: 0.0, decode_ms: 0.0, drafts_offered: 0, drafts_accepted: 0 }
+        @active = nil
+        @last_prompt_tokens = 0
+        @version = 0
+        @subscribers = 0
+        @engine_info = read_engine_info(engine)
+
         engine.observe { |event, fields| record(event, fields) }
       end
 
@@ -30,31 +57,318 @@ module Citri
         @monotonic_clock.call
       end
 
-      def record(_event, _fields); end
-
-      def snapshot(all_requests: false, limit: nil)
-        { engine: {}, live: {}, requests: [], requests_kept: 0, totals: {},
-          stats: {}, finish_counts: {}, time: 0.0 }
-      end
-
       def version
-        0
+        @lock.synchronize { @version }
       end
 
       def wait(seen_version, timeout = nil)
-        version
+        @lock.synchronize do
+          return @version if @version != seen_version
+
+          @cv.wait(@lock, timeout) if timeout
+          @version
+        end
       end
 
-      def reserve_subscriber; end
+      def reserve_subscriber
+        @lock.synchronize do
+          return false if @subscribers >= @max_subscribers
 
-      def release_subscriber; end
+          @subscribers += 1
+          true
+        end
+      end
+
+      def release_subscriber
+        @lock.synchronize { @subscribers -= 1 if @subscribers > 0 }
+      end
 
       def subscriber_count
-        0
+        @lock.synchronize { @subscribers }
       end
 
       def engine_info
-        {}
+        @engine_info.dup
+      end
+
+      def record(event, fields)
+        return unless fields.is_a?(Hash)
+
+        @lock.synchronize do
+          case event
+          when :start then handle_start(fields)
+          when :progress then handle_progress(fields)
+          when :finish then handle_finish(fields)
+          end
+          @version += 1
+          @cv.broadcast
+        end
+      rescue StandardError => e
+        warn "citri-dashboard: observer failed on #{event}: #{e.class}: #{e.message}"
+      end
+
+      def snapshot(all_requests: false, limit: nil)
+        now = @monotonic_clock.call
+        active = nil
+        kept = 0
+        entries = nil
+        totals = nil
+        last_prompt = 0
+        @lock.synchronize do
+          active = @active && @active.dup
+          kept = @history.size
+          entries = @history.map(&:dup)
+          totals = @totals.dup
+          last_prompt = @last_prompt_tokens
+        end
+
+        requests = entries.reverse
+        cap = if limit.is_a?(Integer) && limit > 0
+                [limit, @history_limit].min
+              elsif all_requests
+                requests.size
+              else
+                @snapshot_limit
+              end
+        requests = requests.first(cap)
+
+        finish_counts = {}
+        entries.each { |e| finish_counts[e[:finish]] = (finish_counts[e[:finish]] || 0) + 1 }
+
+        {
+          engine: @engine_info.dup,
+          live: build_live(active, last_prompt, now),
+          requests: requests,
+          requests_kept: kept,
+          totals: totals,
+          stats: compute_stats(entries),
+          finish_counts: finish_counts,
+          time: @wall_clock.call.round(3)
+        }
+      end
+
+      private
+
+      def handle_start(fields)
+        id = fields[:id]
+        return unless id.is_a?(String)
+
+        warn "citri-dashboard: dropping stale active request #{@active[:id]}" if @active
+        prompt = int_value(fields[:prompt_tokens], 0)
+        @active = {
+          id: string_value(id, 256), state: 'prefill', phase: 'prefill',
+          started_at: @monotonic_clock.call,
+          wall_time: @wall_clock.call.round(3),
+          prompt_tokens: prompt, total: prompt, processed: 0,
+          max_output_tokens: fields[:limit].is_a?(Integer) ? fields[:limit] : nil,
+          prefill_t0: nil, prefill_base: nil, output_pieces: 0,
+          park: opt_int(fields, :cache_session),
+          cache_key: opt_string(fields, :cache_key),
+          conversation_id: opt_string(fields, :conversation_id)
+        }
+      end
+
+      def handle_progress(fields)
+        active = @active
+        return unless active
+
+        id = fields[:id]
+        return unless id.is_a?(String) && string_value(id, 256) == active[:id]
+
+        if fields.key?(:field)
+          active[:state] = 'decode'
+          active[:phase] = PHASES[fields[:field]]
+          active[:output_pieces] += 1
+          active[:processed] = active[:total]
+        elsif fields.key?(:processed)
+          return if active[:state] == 'decode'
+
+          if active[:prefill_t0].nil?
+            active[:prefill_t0] = @monotonic_clock.call
+            active[:prefill_base] = int_value(fields[:processed], 0)
+          end
+          active[:processed] = int_value(fields[:processed], active[:processed])
+          active[:total] = int_value(fields[:total], active[:total])
+          active[:prompt_tokens] = active[:total]
+          active[:park] = opt_int(fields, :cache_session) if fields.key?(:cache_session)
+        end
+      end
+
+      def handle_finish(fields)
+        active = @active
+        return unless active
+
+        id = fields[:id]
+        return unless id.is_a?(String) && string_value(id, 256) == active[:id]
+
+        usage = fields[:usage].is_a?(Hash) ? fields[:usage] : nil
+        timings = fields[:timings].is_a?(Hash) ? fields[:timings] : nil
+
+        finish = fields[:finish].is_a?(String) ? string_value(fields[:finish], 64) : 'unknown'
+        error_class = fields[:error].is_a?(String) ? string_value(fields[:error], 200) : nil
+
+        prompt_tokens = usage && usage[:prompt_tokens].is_a?(Integer) ? usage[:prompt_tokens] : active[:prompt_tokens]
+        cached_tokens = if usage && usage[:prompt_tokens_details].is_a?(Hash) &&
+                           usage[:prompt_tokens_details][:cached_tokens].is_a?(Integer)
+                          usage[:prompt_tokens_details][:cached_tokens]
+                        elsif timings && timings[:cache_n].is_a?(Integer)
+                          timings[:cache_n]
+                        else
+                          0
+                        end
+        output_tokens = timings && timings[:predicted_n].is_a?(Integer) ? timings[:predicted_n] : 0
+        prompt_ms = num_value(timings && timings[:prompt_ms], 0.0)
+        decode_ms = num_value(timings && timings[:predicted_ms], 0.0)
+        prefill_tok_s = prompt_ms > 0 ? ((prompt_tokens - cached_tokens) / (prompt_ms / 1000.0)).round(2) : 0.0
+        rate = timings && timings[:predicted_per_second]
+        decode_tok_s = (rate.is_a?(Numeric) && rate.finite?) ? rate.to_f.round(2) : 0.0
+        drafts_offered = timings && timings[:draft_n].is_a?(Integer) ? timings[:draft_n] : 0
+        drafts_accepted = timings && timings[:draft_n_accepted].is_a?(Integer) ? timings[:draft_n_accepted] : 0
+
+        cache_key = fields.key?(:cache_key) ? opt_string(fields, :cache_key) : active[:cache_key]
+        conversation_id = fields.key?(:conversation_id) ? opt_string(fields, :conversation_id) : active[:conversation_id]
+        cache_session = fields.key?(:cache_session) ? opt_int(fields, :cache_session) : active[:park]
+        cache_cause = compute_cache_cause(cached_tokens, cache_key, cache_session)
+
+        entry = {
+          id: active[:id], time: active[:wall_time],
+          duration_s: (@monotonic_clock.call - active[:started_at]).round(3),
+          finish: finish,
+          prompt_tokens: prompt_tokens, cached_tokens: cached_tokens, output_tokens: output_tokens,
+          prompt_ms: prompt_ms, decode_ms: decode_ms,
+          prefill_tok_s: prefill_tok_s, decode_tok_s: decode_tok_s,
+          error_class: error_class,
+          drafts_offered: drafts_offered, drafts_accepted: drafts_accepted,
+          cache_key: cache_key, conversation_id: conversation_id,
+          cache_session: cache_session, cache_cause: cache_cause
+        }
+
+        @history << entry
+        @history.shift while @history.size > @history_limit
+        @totals[:requests] += 1
+        @totals[:prompt_tokens] += entry[:prompt_tokens]
+        @totals[:cached_tokens] += entry[:cached_tokens]
+        @totals[:output_tokens] += entry[:output_tokens]
+        @totals[:prompt_ms] += entry[:prompt_ms]
+        @totals[:decode_ms] += entry[:decode_ms]
+        @totals[:drafts_offered] += entry[:drafts_offered]
+        @totals[:drafts_accepted] += entry[:drafts_accepted]
+        @last_prompt_tokens = entry[:prompt_tokens]
+        @active = nil
+      end
+
+      def compute_cache_cause(cached_tokens, cache_key, cache_session)
+        return nil if cached_tokens > 0
+
+        if cache_key.nil? && !cache_session.nil?
+          prior = find_prior(:cache_session, cache_session)
+          return (prior && prior[:cached_tokens] > 0) ? 'prefix_diverged' : 'cold_start'
+        end
+        unless cache_key.nil?
+          prior = find_prior(:cache_key, cache_key)
+          return (prior && prior[:cached_tokens] > 0) ? 'prefix_diverged' : 'key_changed'
+        end
+        nil
+      end
+
+      def find_prior(key, value)
+        prior = nil
+        @history.reverse_each { |entry| if entry[key] == value then prior = entry; break end }
+        prior
+      end
+
+      def build_live(active, last_prompt, now)
+        return IDLE_LIVE.merge(prompt_tokens: last_prompt) unless active
+
+        tok_s = if active[:state] == 'decode'
+                  nil
+                elsif active[:prefill_t0] && now > active[:prefill_t0]
+                  ((active[:processed] - active[:prefill_base]) / (now - active[:prefill_t0])).round(2)
+                else
+                  0.0
+                end
+        {
+          state: active[:state], busy: true, id: active[:id],
+          elapsed_s: (now - active[:started_at]).round(3),
+          prompt_tokens: active[:prompt_tokens],
+          prompt_processed: active[:processed], prompt_total: active[:total],
+          max_output_tokens: active[:max_output_tokens],
+          output_pieces: active[:output_pieces], tok_s: tok_s,
+          phase: active[:phase], park: active[:park]
+        }
+      end
+
+      def compute_stats(entries)
+        {
+          decode_tok_s: aggregate(entries.map { |e| e[:decode_tok_s] }),
+          prompt_tok_s: aggregate(entries.map { |e| e[:prefill_tok_s] }),
+          wall_s: aggregate(entries.map { |e| e[:duration_s] })
+        }
+      end
+
+      def aggregate(samples)
+        samples = samples.select { |v| v.is_a?(Numeric) && v > 0 }
+        return EMPTY_STATS.dup if samples.empty?
+
+        sorted = samples.sort
+        n = sorted.size
+        {
+          mean: (sorted.sum / n).round(2),
+          median: percentile(sorted, 0.5).round(2),
+          p95: percentile(sorted, 0.95).round(2),
+          min: sorted.first.round(2),
+          max: sorted.last.round(2),
+          n: n
+        }
+      end
+
+      def percentile(sorted, q)
+        rank = q * (sorted.size - 1)
+        lo = rank.floor
+        hi = rank.ceil
+        return sorted[lo].to_f if lo == hi
+
+        sorted[lo] + (rank - lo) * (sorted[hi] - sorted[lo])
+      end
+
+      def read_engine_info(engine)
+        model = engine.respond_to?(:model_id) ? engine.model_id : nil
+        model = model.is_a?(String) ? string_value(model, 256) : nil
+        context = engine.respond_to?(:context_size) ? engine.context_size : nil
+        context = context.is_a?(Integer) ? context : nil
+        images = false
+        begin
+          properties = engine.respond_to?(:properties) ? engine.properties : nil
+          images = properties.is_a?(Hash) && properties.dig(:modalities, :vision) ? true : false
+        rescue StandardError
+          images = false
+        end
+        { model: model, max_context: context, images: images }
+      end
+
+      def int_value(value, default)
+        value.is_a?(Integer) ? value : default
+      end
+
+      def num_value(value, default)
+        (value.is_a?(Numeric) && value.finite?) ? value.to_f : default
+      end
+
+      def opt_int(fields, key)
+        fields.key?(key) && fields[key].is_a?(Integer) ? fields[key] : nil
+      end
+
+      def opt_string(fields, key)
+        value = fields[key]
+        value.is_a?(String) ? string_value(value, 256) : nil
+      end
+
+      def string_value(value, max)
+        s = value.encode(Encoding::UTF_8, invalid: :replace, undef: :replace, replace: '')
+        s = s.gsub(/[[:cntrl:]]/, '')
+        return s if s.bytesize <= max
+
+        s.byteslice(0, max).encode(Encoding::UTF_8, invalid: :replace, undef: :replace, replace: '')
       end
     end
   end
