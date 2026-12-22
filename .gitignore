@@ -2,3 +2,5 @@
 .planning/config.json.bak-*
 node_modules/
 .env
+frontend/build/
+frontend/.svelte-kit/

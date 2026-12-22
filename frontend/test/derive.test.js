@@ -1,0 +1,302 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+import {
+  fmt, fmtInt, fmtCount, agg, timeLabel, finishVariant, finishLabel,
+  prefillInfo, decodeInfo, contextInfo, pct, totalsView, draftsView,
+  finishCounts, statsRow, mapRequestRow, filterRequests, searchRequests,
+  progressbarAttrs, phaseLabel, tweenDuration, TRANSPORT_LABELS,
+  STATE_VARIANT, FINISH_VARIANT,
+  EM_DASH, PLACEHOLDER_ROW_MESSAGES
+} from '../src/lib/derive.js';
+
+// --- contract §6.1 sample snapshot (idle, one finished request) ---
+function sampleSnapshot() {
+  return {
+    engine: { model: 'MuseGlimmer15/RX7900XTX', max_context: 131072, images: false },
+    live: {
+      state: 'idle', busy: false, id: null, elapsed_s: 0.0, prompt_tokens: 2048,
+      prompt_processed: 0, prompt_total: 0, max_output_tokens: null,
+      output_pieces: 0, tok_s: 0.0, phase: null, park: null
+    },
+    requests: [{
+      id: 'chatcmpl-aaaaaaaaaaaaaaaaaaaaaaaa', time: 1766419200.123, duration_s: 2.345,
+      finish: 'stop', prompt_tokens: 2048, cached_tokens: 1000, output_tokens: 42,
+      prompt_ms: 250.0, decode_ms: 1000.0, prefill_tok_s: 4192.0, decode_tok_s: 41.0,
+      error_class: null, drafts_offered: 7, drafts_accepted: 4,
+      cache_key: null, conversation_id: null, cache_session: null, cache_cause: null
+    }],
+    requests_kept: 1,
+    totals: { requests: 1, prompt_tokens: 2048, cached_tokens: 1000, output_tokens: 42,
+              prompt_ms: 250.0, decode_ms: 1000.0, drafts_offered: 7, drafts_accepted: 4 },
+    stats: {
+      decode_tok_s: { mean: 41.0, median: 41.0, p95: 41.0, min: 41.0, max: 41.0, n: 1 },
+      prompt_tok_s: { mean: 4192.0, median: 4192.0, p95: 4192.0, min: 4192.0, max: 4192.0, n: 1 },
+      wall_s: { mean: 2.35, median: 2.35, p95: 2.35, min: 2.35, max: 2.35, n: 1 }
+    },
+    finish_counts: { stop: 1 },
+    time: 1766419200.123
+  };
+}
+
+// --- fmt / fmtInt / fmtCount / agg ---
+
+test('fmt: null/undefined/non-finite → —; else toFixed(d)', () => {
+  assert.equal(fmt(null), EM_DASH);
+  assert.equal(fmt(undefined), EM_DASH);
+  assert.equal(fmt(NaN), EM_DASH);
+  assert.equal(fmt(Infinity), EM_DASH);
+  assert.equal(fmt(-Infinity), EM_DASH);
+  assert.equal(fmt(0), '0');
+  assert.equal(fmt(41.0), '41');
+  assert.equal(fmt(41.0, 1), '41.0');
+  assert.equal(fmt(2.345, 2), '2.35');
+  assert.equal(fmt('nope'), EM_DASH);
+});
+
+test('fmtInt: integers via toLocaleString, else —', () => {
+  assert.equal(fmtInt(1234), '1,234');
+  assert.equal(fmtInt(0), '0');
+  assert.equal(fmtInt(null), EM_DASH);
+  assert.equal(fmtInt(1.5), EM_DASH);
+  assert.equal(fmtInt(1e21), EM_DASH);
+});
+
+test('fmtCount: K/M compact with one decimal', () => {
+  assert.equal(fmtCount(999), '999');
+  assert.equal(fmtCount(1000), '1.0K');
+  assert.equal(fmtCount(1234), '1.2K');
+  assert.equal(fmtCount(3400000), '3.4M');
+  assert.equal(fmtCount(1e9), '1000.0M');
+  assert.equal(fmtCount(null), EM_DASH);
+});
+
+test('agg: n > 0 → fmt value; n === 0 → —', () => {
+  assert.equal(agg({ mean: 41.0, n: 1 }, 'mean'), '41');
+  assert.equal(agg({ mean: 0.0, n: 0 }, 'mean'), EM_DASH);
+  assert.equal(agg(null, 'mean'), EM_DASH);
+});
+
+// --- timeLabel ---
+
+test('timeLabel: local HH:MM:SS from epoch seconds, else —', () => {
+  const epoch = new Date(2026, 0, 2, 13, 45, 5).getTime() / 1000;
+  assert.equal(timeLabel(epoch), '13:45:05');
+  assert.equal(timeLabel(epoch + 0.123), '13:45:05');
+  assert.equal(timeLabel(null), EM_DASH);
+  assert.equal(timeLabel('x'), EM_DASH);
+});
+
+// --- finish badges ---
+
+test('finishVariant whitelist: error/rejected danger, disconnect warning, stop success, else secondary', () => {
+  assert.equal(finishVariant('error'), 'danger');
+  assert.equal(finishVariant('rejected'), 'danger');
+  assert.equal(finishVariant('disconnect'), 'warning');
+  assert.equal(finishVariant('stop'), 'success');
+  assert.equal(finishVariant('length'), 'secondary');
+  assert.equal(finishVariant(null), 'secondary');
+  assert.equal(finishVariant('stop; overflow:hidden'), 'secondary');
+});
+
+test('finishLabel: lowercased string or —', () => {
+  assert.equal(finishLabel('stop'), 'stop');
+  assert.equal(finishLabel(null), EM_DASH);
+});
+
+// --- prefill / decode / context ---
+
+test('prefillInfo: n / d tokens; pct rounded; total 0 or absent → —', () => {
+  assert.deepEqual(prefillInfo({ prompt_processed: 512, prompt_total: 2048 }),
+    { text: '512 / 2,048 tokens', pct: 25 });
+  assert.equal(prefillInfo({ prompt_processed: 1, prompt_total: 3 }).pct, 33);
+  assert.deepEqual(prefillInfo({ prompt_processed: 0, prompt_total: 0 }),
+    { text: `${EM_DASH} / ${EM_DASH} tokens`, pct: null });
+  assert.equal(prefillInfo({ prompt_processed: 0, prompt_total: -1 }).pct, null);
+  assert.equal(prefillInfo(null).pct, null);
+});
+
+test('decodeInfo: pieces, never tokens, % always —, tok_s null → —', () => {
+  const d = decodeInfo({ output_pieces: 37, tok_s: null, state: 'decode', phase: 'writing' });
+  assert.deepEqual(d, {
+    text: '37 pieces / —', pct: null, tok_s: EM_DASH,
+    aria: 'writing, 37 pieces, percentage unavailable'
+  });
+  assert.ok(!d.text.toLowerCase().includes('tok'));
+  const idle = decodeInfo({ output_pieces: 0, tok_s: 0.0, state: 'idle', phase: null });
+  assert.equal(idle.text, '0 pieces / —');
+  assert.equal(idle.pct, null);
+  assert.equal(idle.tok_s, '0.0');
+});
+
+test('contextInfo: prompt_tokens / max_context; missing denominator → —', () => {
+  assert.equal(contextInfo({ prompt_tokens: 2048 }, { max_context: 131072 }), '2,048 / 131,072');
+  assert.equal(contextInfo({ prompt_tokens: 2048 }, { max_context: 0 }), `${EM_DASH} / ${EM_DASH}`);
+  assert.equal(contextInfo({ prompt_tokens: 2048 }, {}), `${EM_DASH} / ${EM_DASH}`);
+  assert.equal(contextInfo(null, null), `${EM_DASH} / ${EM_DASH}`);
+});
+
+test('pct: one decimal, — on zero denominator', () => {
+  assert.equal(pct(1000, 2048), '48.8%');
+  assert.equal(pct(5, 0), EM_DASH);
+  assert.equal(pct(null, 10), EM_DASH);
+});
+
+// --- totals / drafts / finish counts ---
+
+test('totalsView: total, prefilled = prompt − cached, cache usage 1-decimal %', () => {
+  const t = totalsView(sampleSnapshot().totals);
+  assert.equal(t.total, fmtInt(2090));
+  assert.equal(t.prefilled, fmtInt(1048));
+  assert.equal(t.cached, fmtInt(1000));
+  assert.equal(t.decoded, fmtInt(42));
+  assert.equal(t.cacheUsage, '48.8%');
+  assert.equal(totalsView({ prompt_tokens: 0, cached_tokens: 0, output_tokens: 0 }).cacheUsage, EM_DASH);
+  assert.equal(totalsView(null).total, EM_DASH);
+});
+
+test('draftsView: accepted/offered + acceptance % only when offered > 0', () => {
+  assert.equal(draftsView({ drafts_accepted: 4, drafts_offered: 7 }), '4 / 7 (57.1%)');
+  assert.equal(draftsView({ drafts_accepted: 0, drafts_offered: 0 }), '0 / 0');
+  assert.equal(draftsView(null), `${EM_DASH} / ${EM_DASH}`);
+});
+
+test('finishCounts: missing keys → 0', () => {
+  assert.deepEqual(finishCounts({ stop: 2 }), { stop: 2, error: 0, disconnect: 0, rejected: 0 });
+  assert.deepEqual(finishCounts(null), { stop: 0, error: 0, disconnect: 0, rejected: 0 });
+});
+
+// --- stats table rows ---
+
+test('statsRow: all cells — when n === 0; n shown as integer', () => {
+  const empty = statsRow({ mean: 0.0, n: 0 });
+  assert.deepEqual(empty.cells, [EM_DASH, EM_DASH, EM_DASH, EM_DASH, EM_DASH, '0']);
+  const row = statsRow({ mean: 2.35, median: 2.35, p95: 2.35, min: 2.35, max: 2.35, n: 1 }, 2);
+  assert.deepEqual(row.cells, ['2.4', '2.4', '2.4', '2.4', '2.4', '1']);
+});
+
+// --- request table ---
+
+test('mapRequestRow: short id = first 12 after stripping chatcmpl-, title = full id', () => {
+  const row = mapRequestRow(sampleSnapshot().requests[0]);
+  assert.equal(row.idShort, 'aaaaaaaaaaaa');
+  assert.equal(row.idFull, 'chatcmpl-aaaaaaaaaaaaaaaaaaaaaaaa');
+  assert.equal(row.finish, 'stop');
+  assert.equal(row.finishVariant, 'success');
+  assert.equal(row.errorClass, EM_DASH);
+  assert.equal(row.errorText, null);
+});
+
+test('mapRequestRow: error row exposes error_class + sr-only text', () => {
+  const row = mapRequestRow({
+    id: 'cmpl-bbbbbbbbbbbbbbbbbbbbbbbb', time: 1766419201.5, duration_s: 0.8,
+    finish: 'error', error_class: 'RuntimeError'
+  });
+  assert.equal(row.finishVariant, 'danger');
+  assert.equal(row.errorClass, 'RuntimeError');
+  assert.equal(row.errorText, '(request failed with RuntimeError)');
+});
+
+test('mapRequestRow: numeric cells are — for missing values, never 0', () => {
+  const row = mapRequestRow({ id: 'x', time: null, finish: null });
+  assert.equal(row.prompt, EM_DASH);
+  assert.equal(row.cached, EM_DASH);
+  assert.equal(row.output, EM_DASH);
+  assert.equal(row.prefillTokS, EM_DASH);
+  assert.equal(row.decodeTokS, EM_DASH);
+  assert.equal(row.wall, EM_DASH);
+});
+
+test('filterRequests + searchRequests: finish select, case-insensitive id substring', () => {
+  const reqs = [
+    { id: 'chatcmpl-aaaa1111', finish: 'stop' },
+    { id: 'chatcmpl-bbbb2222', finish: 'error' },
+    { id: 'chatcmpl-cccc3333', finish: 'stop' }
+  ];
+  assert.equal(filterRequests(reqs, 'all').length, 3);
+  assert.equal(filterRequests(reqs, 'stop').length, 2);
+  assert.equal(filterRequests(reqs, 'error')[0].id, 'chatcmpl-bbbb2222');
+  assert.equal(searchRequests(reqs, 'BBB222').length, 1);
+  assert.equal(searchRequests(reqs, '').length, 3);
+});
+
+test('empty messages: connecting / no rows / filtered-empty', () => {
+  assert.equal(PLACEHOLDER_ROW_MESSAGES.connecting, 'Waiting for the first snapshot…');
+  assert.equal(PLACEHOLDER_ROW_MESSAGES.noRows, 'No requests yet — rows appear as completions finish.');
+  assert.equal(PLACEHOLDER_ROW_MESSAGES.filteredEmpty, 'No matching requests.');
+});
+
+// --- progressbar a11y (PLAN §7, PM decision 2) ---
+
+test('progressbarAttrs: connecting/idle/prefill/decode per PLAN §7', () => {
+  assert.deepEqual(progressbarAttrs(null, 'connecting'),
+    { min: '0', max: '100', now: '0', label: 'connecting', valuetext: null });
+  assert.deepEqual(progressbarAttrs({ state: 'idle', phase: null }, 'idle'),
+    { min: '0', max: '100', now: '0', label: 'idle 0%', valuetext: null });
+  const pre = progressbarAttrs(
+    { state: 'prefill', phase: 'prefill', prompt_processed: 512, prompt_total: 2048, tok_s: 426.67 },
+    'prefill');
+  assert.equal(pre.now, '25');
+  assert.equal(pre.label, 'prefill 25%, 427 tok/s');
+  const preUnknown = progressbarAttrs(
+    { state: 'prefill', phase: 'prefill', prompt_processed: 5, prompt_total: 0, tok_s: null },
+    'prefill');
+  assert.equal(preUnknown.now, '0');
+  assert.equal(preUnknown.label, 'prefill —, — tok/s');
+  const dec = progressbarAttrs(
+    { state: 'decode', phase: 'writing', output_pieces: 37 }, 'decode');
+  assert.equal(dec.now, null, 'decode omits aria-valuenow (indeterminate)');
+  assert.equal(dec.label, 'writing, 37 pieces, percentage unavailable');
+  assert.equal(dec.valuetext, 'writing, 37 pieces, percentage unavailable');
+});
+
+test('phaseLabel: whitelist map only', () => {
+  assert.equal(phaseLabel('thinking'), 'thinking');
+  assert.equal(phaseLabel('writing'), 'writing');
+  assert.equal(phaseLabel('tool_call'), 'tool call');
+  assert.equal(phaseLabel('<script>'), EM_DASH);
+});
+
+// --- tween ---
+
+test('tweenDuration: min(1600, 0.8 × interval), interval clamped 100–2000', () => {
+  assert.equal(tweenDuration(1000), 800);
+  assert.equal(tweenDuration(50), 80);
+  assert.equal(tweenDuration(3000), 1600);
+  assert.equal(tweenDuration(null), 1600);
+});
+
+// --- transport labels ---
+
+test('TRANSPORT_LABELS whitelist', () => {
+  assert.deepEqual(TRANSPORT_LABELS, {
+    connecting: 'Connecting…', polling: 'Polling (2 s)',
+    stale: 'Stale — retrying', offline: 'Offline', live: 'Live (SSE)'
+  });
+});
+
+// --- negative assertions: forbidden fields never read by mapping code ---
+
+test('derive.js never references forbidden cache/park fields', () => {
+  const src = readFileSync(new URL('../src/lib/derive.js', import.meta.url), 'utf8');
+  for (const forbidden of ['cache_session', 'cache_cause', 'cache_key', 'conversation_id', 'park']) {
+    assert.ok(!src.includes(forbidden), `derive.js must not reference ${forbidden}`);
+  }
+});
+
+test('no source file reads forbidden fields (derive.js + live.js + prefs.js)', () => {
+  for (const file of ['derive.js', 'live.js', 'prefs.js']) {
+    const src = readFileSync(new URL(`../src/lib/${file}`, import.meta.url), 'utf8');
+    for (const forbidden of ['cache_session', 'cache_cause', 'cache_key', 'conversation_id']) {
+      assert.ok(!src.includes(forbidden), `${file} must not reference ${forbidden}`);
+    }
+  }
+});
+
+// sanity: sample snapshot flows through without throwing
+test('sample snapshot maps cleanly', () => {
+  const s = sampleSnapshot();
+  assert.equal(agg(s.stats.wall_s, 'mean'), '2');
+  assert.equal(fmtCount(s.totals.prompt_tokens + s.totals.output_tokens), '2.1K');
+});
