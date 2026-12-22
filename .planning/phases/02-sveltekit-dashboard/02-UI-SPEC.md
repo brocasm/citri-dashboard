@@ -147,8 +147,10 @@ percentages integers except cache usage 1 decimal.
   values without tweening; cancel pending fade timer on the next phase change
   (race acceptable — one fade cut short).
 - **A11y progressbar**: `<svg role="progressbar" aria-valuemin="0"
-  aria-valuemax="100" aria-valuenow="<rounded prefill %>"
-  aria-label="<phase> <pct>%, <tok_s|pieces piece count>">`. One
+  aria-valuemax="100" aria-valuenow="<rounded prefill %>"` during prefill;
+  omit `aria-valuenow` during decode (indeterminate — no decode percentage
+  exists), with `aria-label`/`aria-valuetext` = `<phase>, <pieces> pieces,
+  percentage unavailable`. One
   `aria-live="polite"` region for phase/connection badge only — never announce
   counters.
 
