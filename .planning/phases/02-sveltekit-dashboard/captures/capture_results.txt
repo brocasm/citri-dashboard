@@ -1,0 +1,58 @@
+
+=== CAPTURE RESULTS ===
+PASS  01-dark-live-idle: badge=Live (SSE)
+PASS  01-dark-live-idle: dark theme
+PASS  01-dark-live-idle: em-dash placeholders visible
+PASS  01-dark-live-idle: no forbidden cache/park text
+PASS  02-dark-live-prefill: badge Live (SSE)
+PASS  02-dark-live-prefill: prefill progressbar has aria-valuenow
+PASS  02-dark-live-prefill: drops running while busy
+PASS  02-dark-live-prefill: phase badge warning/busy
+PASS  02-dark-live-prefill: drops toggle off -> paused/hidden while busy
+PASS  02-dark-live-prefill: drops toggle persists after reload (off)
+PASS  03-dark-live-decode-writing: decode row shows pieces / —
+PASS  03-dark-live-decode-writing: decode row never shows tok or % for pieces
+PASS  03-dark-live-decode-writing: decode progressbar has no aria-valuenow
+PASS  03-dark-live-decode-writing: decode aria-valuetext includes "percentage unavailable"
+PASS  03-dark-live-decode-writing: live tok/s shows — during decode
+PASS  03-dark-live-decode-writing: drops running while decoding
+PASS  04-dark-live-decode-thinking: decode pieces / — visible
+PASS  04-dark-live-decode-thinking: thinking progressbar no valuenow + valuetext
+PASS  05-dark-live-decode-tool-call: tool call phase shown
+PASS  05-dark-live-decode-tool-call: decode pieces / — visible
+PASS  06-light-live-idle: light theme applied
+PASS  06-light-live-idle: em-dash placeholders visible
+PASS  07-light-live-prefill: light theme persists across reload+busy
+PASS  07-light-live-prefill: prefill busy badge
+PASS  08-light-live-decode-writing: light theme persists
+PASS  08-light-live-decode-writing: decode pieces / — visible
+PASS  17-light-theme-persisted: light stays light after reload
+PASS  09-dark-requests-error-row: bits-ui Tabs role=tablist with Live/Requests/Stats
+PASS  09-dark-requests-error-row: ArrowRight moves selection to Requests
+PASS  09-dark-requests-error-row: End key selects Stats
+PASS  09-dark-requests-error-row: Home key selects Live
+PASS  09-dark-requests-error-row: error row visible (row-error)
+PASS  09-dark-requests-error-row: RuntimeError shown in error class cell
+PASS  09-dark-requests-error-row: danger badge on error row finish
+PASS  09-dark-requests-error-row: sr-only request-failed text present
+PASS  09-dark-requests-error-row: finish=error filter narrows rows
+PASS  09-dark-requests-error-row: search narrows rows further
+PASS  10-dark-stats-populated: stats cards present
+PASS  10-dark-stats-populated: finish counts card present
+PASS  11-dark-stats-zero-data: zero data shows em-dash placeholders
+PASS  12-polling-badge: badge Polling (2 s)
+PASS  12-polling-badge: snapshot data kept while polling
+PASS  13-stale-badge-dimmed: badge Stale — retrying
+PASS  13-stale-badge-dimmed: snapshot dimmed (.dimmed)
+PASS  13-stale-badge-dimmed: dimmed opacity ~0.7
+PASS  14-offline-badge: badge Offline
+PASS  14-offline-badge: snapshot dimmed while offline
+PASS  15-connecting: badge Connecting…
+PASS  15-connecting: em-dash placeholders in connecting
+PASS  16-reduced-motion: prefers-reduced-motion: reduce active
+PASS  16-reduced-motion: waves animation disabled under reduced motion
+PASS  16-reduced-motion: drops paused/hidden under reduced motion
+PASS  16-reduced-motion: .level transition disabled under reduced motion
+PASS  console: zero console errors/pageerrors
+
+54 checks, 0 FAIL
