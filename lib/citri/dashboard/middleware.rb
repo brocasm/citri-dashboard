@@ -1,0 +1,193 @@
+# frozen_string_literal: true
+
+require 'ipaddr'
+require 'json'
+require 'rack'
+require 'rack/files'
+require_relative 'recorder'
+
+module Citri
+  module Dashboard
+    # Rack middleware serving /metrics (JSON), /metrics/stream (SSE) and
+    # /monitor* (static build) from a Citri engine recorder. Everything else
+    # passes through to the inner app unchanged. The recorder is public
+    # (`#recorder`); the middleware never blocks the observer: SSE writers only
+    # wait on a ConditionVariable and serialize outside any shared lock.
+    class Middleware
+      DEFAULT_BUILD_ROOT = File.expand_path('dashboard/build', __dir__)
+      MIME_OVERRIDES = {
+        '.webmanifest' => 'application/manifest+json',
+        '.mjs' => 'application/javascript',
+        '.wasm' => 'application/wasm'
+      }.freeze
+      # Public accessor: the recorder is the single observe bridge; tests and
+      # callers may read it, the engine only ever sees the registered block.
+      attr_reader :recorder
+
+      def initialize(app, engine, build_root: DEFAULT_BUILD_ROOT, **recorder_options)
+        @app = app
+        @recorder = Recorder.new(engine, **recorder_options)
+        @files = Rack::Files.new(build_root)
+      end
+
+      def call(env)
+        path = env['PATH_INFO'].to_s
+        return @app.call(env) unless route_for(path)
+
+        unless local_authority?(env['HTTP_HOST'])
+          message = 'citri-dashboard: requests to this endpoint are only served on a loopback Host ' \
+                    '(e.g. "http://127.0.0.1" or "http://localhost")'
+          return [400, { 'content-type' => 'text/plain' }, ["#{message}\n"]]
+        end
+
+        case path
+        when '/metrics' then metrics(env)
+        when '/metrics/stream' then stream(env)
+        else monitor(env, path)
+        end
+      end
+
+      private
+
+      def route_for(path)
+        path == '/metrics' || path == '/metrics/stream' ||
+          path == '/monitor' || path == '/monitor/' || path.start_with?('/monitor/')
+      end
+
+      def json_response(status, payload, cache_control)
+        [
+          status,
+          { 'content-type' => 'application/json; charset=utf-8',
+            'cache-control' => cache_control,
+            'x-content-type-options' => 'nosniff' },
+          [JSON.generate(payload)]
+        ]
+      end
+
+      def metrics(env)
+        method = env['REQUEST_METHOD'].to_s
+        unless %w[GET HEAD].include?(method)
+          message = 'Method Not Allowed'
+          return [405, { 'content-type' => 'text/plain', 'allow' => 'GET, HEAD' }, ["#{message}\n"]]
+        end
+
+        query = parse_query(env['QUERY_STRING'].to_s)
+        all_requests = query['all_requests'] == 'true'
+        limit = query['limit']
+        limit = limit.to_i if limit =~ /\A[+-]?\d+\z/
+        payload = @recorder.snapshot(all_requests: all_requests, limit: limit)
+        headers = { 'content-type' => 'application/json; charset=utf-8',
+                    'cache-control' => 'no-store',
+                    'x-content-type-options' => 'nosniff' }
+        method == 'HEAD' ? [200, headers, []] : [200, headers, [JSON.generate(payload)]]
+      end
+
+      def stream(env)
+        unless env['REQUEST_METHOD'].to_s == 'GET'
+          message = 'Method Not Allowed'
+          return [405, { 'content-type' => 'text/plain', 'allow' => 'GET' }, ["#{message}\n"]]
+        end
+        unless @recorder.reserve_subscriber
+          return json_response(503, { error: 'too many subscribers' }, 'no-store')
+        end
+
+        recorder = @recorder
+        keepalive = recorder.keepalive_interval
+        min_interval = recorder.min_interval
+        # Wait at most this long per iteration: short enough to retry a
+        # coalesced snapshot after min_interval and to fire keepalive in time.
+        wait_timeout = [min_interval, keepalive].min
+        headers = { 'content-type' => 'text/event-stream',
+                    'cache-control' => 'no-cache',
+                    'x-accel-buffering' => 'no',
+                    'x-content-type-options' => 'nosniff' }
+        # Kernel.proc: a bare `proc` here would bind `self` to this instance,
+        # and the Rack server calls the body with its own receiver.
+        body = Kernel.proc do |stream|
+          seen = recorder.version
+          last_write = recorder.monotonic
+          write_frame = lambda do |frame|
+            stream.write(frame)
+            stream.flush if stream.respond_to?(:flush)
+            last_write = recorder.monotonic
+          end
+          write_frame.call("retry: 2000\n\n")
+          write_frame.call("event: snapshot\ndata: #{JSON.generate(recorder.snapshot)}\n\n")
+
+          loop do
+            current = recorder.version
+            now = recorder.monotonic
+            if current != seen && now >= last_write + min_interval
+              # Coalesced: one frame per change, latest state only, <= 10 Hz.
+              write_frame.call("event: snapshot\ndata: #{JSON.generate(recorder.snapshot)}\n\n")
+              seen = current
+            elsif now - last_write >= keepalive
+              write_frame.call(": keepalive\n\n")
+            else
+              # No change yet: wait for one (or for the timeout, so a pending
+              # change is retried once the throttle allows it).
+              recorder.wait(current, wait_timeout)
+            end
+          end
+        rescue Errno::EPIPE, Errno::ECONNRESET, IOError # client gone; end quietly
+        ensure
+          stream.close rescue nil
+          recorder.release_subscriber
+        end
+        [200, headers, body]
+      end
+
+      def monitor(env, path)
+        target = path == '/monitor' || path == '/monitor/' ? '/index.html' : path['/monitor'.length..]
+        decoded = Rack::Utils.unescape_path(target)
+        segments = decoded.split('/')
+        # Defense in depth over Rack::Files' own validation: never resolve
+        # dot segments or dotfiles below the build root.
+        return not_found if segments.any? { |segment| segment == '.' || segment == '..' || segment.start_with?('.') }
+
+        status, headers, body = @files.call(env.merge('PATH_INFO' => target))
+        return [status, headers, body] unless [200, 304].include?(status)
+
+        headers = headers.dup
+        headers['x-content-type-options'] = 'nosniff'
+        if target.include?('/immutable/')
+          headers['cache-control'] = 'public, max-age=31536000, immutable'
+        else
+          headers['cache-control'] = 'no-cache'
+        end
+        mime = MIME_OVERRIDES[File.extname(target)] || headers['content-type']
+        headers['content-type'] = mime.start_with?('text/html') ? "#{mime}; charset=utf-8" : mime
+        [status, headers, body]
+      end
+
+      def not_found
+        message = 'File not found'
+        [404, { 'content-type' => 'text/plain' }, ["#{message}\n"]]
+      end
+
+      def parse_query(query_string)
+        Rack::Utils.parse_nested_query(query_string)
+      rescue StandardError
+        {}
+      end
+
+      # Same rule as Citri::Server.local_authority? (reimplemented locally, no
+      # citri dependency): loopback name/IPv6 with an optional valid port.
+      def local_authority?(value)
+        match = /\A(?:([0-9.]+|localhost\.?)|\[([0-9a-f]*:[0-9a-f:.]*)\])(?::([0-9]{1,5}))?\z/i.match(value.to_s.b)
+        return false unless match
+
+        name, ipv6, port = match.captures
+        (!port || port.to_i.between?(1, 65535)) && loopback?(name || ipv6)
+      end
+
+      def loopback?(host)
+        return true if /\Alocalhost\.?\z/i.match?(host)
+
+        IPAddr.new(host).native.loopback?
+      rescue IPAddr::InvalidAddressError
+        false
+      end
+    end
+  end
+end

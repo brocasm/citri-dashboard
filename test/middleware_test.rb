@@ -46,6 +46,11 @@ class MiddlewareTest < Minitest::Test
     out
   end
 
+  # Rack 3: an empty body may be [] or "", both mean no content.
+  def empty_body(body)
+    assert_equal '', read_body(body)
+  end
+
   def populate(count)
     count.times do |i|
       id = format('chatcmpl-%020d', i)
@@ -72,21 +77,21 @@ class MiddlewareTest < Minitest::Test
     assert_equal 'nosniff', headers['x-content-type-options']
 
     data = JSON.parse(read_body(body))
-    assert_equal TOP_LEVEL_KEYS.sort, data.keys.sort
+    assert_equal TOP_LEVEL_KEYS.map(&:to_sym).sort, data.keys.map(&:to_sym).sort
     assert_equal({ 'model' => 'MuseGlimmer15/RX7900XTX', 'max_context' => 131072, 'images' => true },
                  data['engine'])
     live = data['live']
-    assert_equal LIVE_KEYS.sort, live.keys.sort
+    assert_equal LIVE_KEYS.map(&:to_sym).sort, live.keys.map(&:to_sym).sort
     assert_equal 'idle', live['state']
     assert_equal false, live['busy']
     assert_equal [], data['requests']
     assert_equal 0, data['requests_kept']
-    assert_equal TOTALS_KEYS.sort, data['totals'].keys.sort
+    assert_equal TOTALS_KEYS.map(&:to_sym).sort, data['totals'].keys.map(&:to_sym).sort
     assert_equal 0, data['totals']['requests']
     stats = data['stats']
     assert_equal %w[decode_tok_s prompt_tok_s wall_s].sort, stats.keys.sort
     %w[decode_tok_s prompt_tok_s wall_s].each do |key|
-      assert_equal STATS_KEYS.sort, stats[key].keys.sort
+      assert_equal STATS_KEYS.map(&:to_sym).sort, stats[key].keys.map(&:to_sym).sort
       assert_equal({ 'mean' => 0.0, 'median' => 0.0, 'p95' => 0.0, 'min' => 0.0, 'max' => 0.0, 'n' => 0 },
                    stats[key])
     end
@@ -99,7 +104,7 @@ class MiddlewareTest < Minitest::Test
     assert_equal 'application/json; charset=utf-8', headers['content-type']
     assert_equal 'no-store', headers['cache-control']
     assert_equal 'nosniff', headers['x-content-type-options']
-    assert_equal [], read_body(body)
+    empty_body(body)
   end
 
   def test_metrics_rejects_other_methods_without_reading_body
@@ -156,7 +161,7 @@ class MiddlewareTest < Minitest::Test
   def test_loopback_host_check
     ['/metrics', '/metrics/stream', '/monitor/'].each do |path|
       assert_equal 400, @middleware.call(env_for(path, host: 'example.org'))[0]
-      assert_equal 400, @middleware.call(env_for(path, host: nil)) [0]
+      assert_equal 400, @middleware.call(env_for(path, host: nil))[0]
       assert_equal 400, @middleware.call(env_for(path, host: '127.0.0.1:0'))[0]
       assert_equal 400, @middleware.call(env_for(path, host: '127.0.0.1:99999'))[0]
     end
@@ -197,7 +202,7 @@ class MiddlewareTest < Minitest::Test
 
     status, _headers, body = @middleware.call(env_for('/monitor', method: 'HEAD'))
     assert_equal 200, status
-    assert_equal [], read_body(body)
+    empty_body(body)
 
     assert_equal 404, @middleware.call(env_for('/monitor/nope.js'))[0]
 
@@ -230,7 +235,7 @@ class MiddlewareTest < Minitest::Test
     status, _headers, body = @middleware.call(env_for('/metrics'))
     assert_equal 200, status
     data = JSON.parse(read_body(body))
-    assert_equal TOP_LEVEL_KEYS.sort, data.keys.sort
+    assert_equal TOP_LEVEL_KEYS.map(&:to_sym).sort, data.keys.map(&:to_sym).sort
   end
 
   def test_metrics_json_contains_no_prompt_content_or_unknown_keys
@@ -246,7 +251,7 @@ class MiddlewareTest < Minitest::Test
     refute_includes raw, 'SECRET'
     data = JSON.parse(raw)
     entry = data['requests'][0]
-    assert_equal ENTRY_KEYS.sort, entry.keys.sort
+    assert_equal ENTRY_KEYS.map(&:to_sym).sort, entry.keys.map(&:to_sym).sort
     assert_equal 500, entry['prompt_tokens']
     assert_nil entry['error_class']
   end

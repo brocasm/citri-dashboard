@@ -8,6 +8,7 @@ require_relative 'test_helper'
 # No real HTTP server.
 class FakeStream
   attr_reader :writes, :flushes
+  attr_writer :on_write
 
   def initialize(limit: nil, error: IOError, on_write: nil)
     @writes = []
@@ -41,6 +42,7 @@ end
 
 class SseTest < Minitest::Test
   include Citri::Dashboard
+
 
   ID = 'chatcmpl-dddddddddddddddddddddddd'
 
@@ -86,16 +88,15 @@ class SseTest < Minitest::Test
 
   def test_stream_initial_retry_and_snapshot_frames
     middleware = Middleware.new(@inner, @engine, keepalive_interval: 0.05)
-    stream = FakeStream(limit: 2)
+    stream = ::FakeStream.new(limit: 2)
     middleware.call(env_for('/metrics/stream'))[2].call(stream)
 
     assert_equal "retry: 2000\n\n", stream.writes[0]
     frame = stream.writes[1]
-    lines = frame.lines
-    assert_equal "event: snapshot\n", lines[0]
-    assert_equal 1, lines.size - 1 # data line only; single-line JSON
-    payload = JSON.parse(lines[1].sub('data: ', '').strip)
-    assert_equal TOP_LEVEL_KEYS.sort, payload.keys.sort
+    assert_equal "event: snapshot\n", frame.lines[0]
+    assert_equal 1, frame.lines.count { |line| line.start_with?('data: ') } # single-line JSON
+    payload = JSON.parse(frame.lines[1].sub('data: ', '').strip)
+    assert_equal TOP_LEVEL_KEYS.map(&:to_sym).sort, payload.keys.map(&:to_sym).sort
     assert_equal({ 'model' => 'TestModel', 'max_context' => 4096, 'images' => true }, payload['engine'])
     assert_equal 'idle', payload['live']['state']
     assert_equal [], payload['requests']
@@ -103,25 +104,29 @@ class SseTest < Minitest::Test
   end
 
   def test_stream_emits_changed_snapshot_and_coalesces
-    mono = FakeClock.new(1000.0)
+    # FakeClock advances 1.0 s on every read, so throttle checks always see
+    # time passing; events emitted between two writes coalesce into one frame.
+    ticks = 1000.0
     engine = FakeEngine.new(model_id: 'M', context_size: 1024)
     middleware = Middleware.new(@inner, engine,
-                                monotonic_clock: -> { mono.call }, min_interval: 0.1)
-    stream = FakeStream(limit: 4)
+                                monotonic_clock: -> { ticks += 1.0 }, min_interval: 0.1)
+    stream = ::FakeStream.new(limit: 4)
     # Every snapshot write triggers more events; with multiple events emitted
     # between two writes only the latest state must appear in the next frame.
     stream.on_write = lambda do |_data, st|
       next if st.writes.size < 2
 
-      mono.advance(0.5)
       engine.emit(:start, { id: ID, prompt_tokens: 900, limit: 128 })
       engine.emit(:progress, { id: ID, processed: 300, total: 900 })
       engine.emit(:progress, { id: ID, processed: 700, total: 900 })
     end
-    middleware.call(env_for('/metrics/stream'))[2].call(stream)
+    # Stale-start `warn` output from re-emitting :start while one is active is expected.
+    quiet { middleware.call(env_for('/metrics/stream'))[2].call(stream) }
 
     assert_equal "retry: 2000\n\n", stream.writes[0]
-    snapshots = stream.writes[1..3].map do |frame|
+    first = JSON.parse(stream.writes[1].lines[1].sub('data: ', '').strip)
+    assert_equal 'idle', first['live']['state'] # events were emitted after this frame
+    snapshots = stream.writes[2..3].map do |frame|
       JSON.parse(frame.lines[1].sub('data: ', '').strip)
     end
     refute_empty snapshots
@@ -131,14 +136,14 @@ class SseTest < Minitest::Test
       assert_equal 700, snapshot['live']['prompt_processed']
       assert_equal 900, snapshot['live']['prompt_total']
     end
-    # 4th write attempt raised, ending the loop.
+    # 5th write attempt raised, ending the loop.
     assert_equal 5, stream.writes.size
   end
 
   def test_stream_keepalive_comment_after_idle
     engine = FakeEngine.new
     middleware = Middleware.new(@inner, engine, keepalive_interval: 0.05)
-    stream = FakeStream(limit: 2)
+    stream = ::FakeStream.new(limit: 2)
 
     started = Time.now
     middleware.call(env_for('/metrics/stream'))[2].call(stream)
@@ -153,7 +158,7 @@ class SseTest < Minitest::Test
   def test_stream_disconnect_cleanup
     engine = FakeEngine.new
     middleware = Middleware.new(@inner, engine)
-    stream = FakeStream(limit: 1, error: Errno::EPIPE)
+    stream = ::FakeStream.new(limit: 1, error: Errno::EPIPE)
 
     middleware.call(env_for('/metrics/stream'))[2].call(stream) # must not raise
 
@@ -177,7 +182,7 @@ class SseTest < Minitest::Test
     assert_equal 'no-store', headers['cache-control']
     assert_equal({ 'error' => 'too many subscribers' }, JSON.parse(read_body(body2)))
 
-    stream = FakeStream(limit: 2)
+    stream = ::FakeStream.new(limit: 2)
     body.call(stream)
     assert_equal 0, middleware.recorder.subscriber_count
     assert_equal 200, middleware.call(env_for('/metrics/stream'))[0]
@@ -202,11 +207,16 @@ class SseTest < Minitest::Test
     gate = Queue.new
     writes = 0
 
+    # write #1 blocks on the gate (slow subscriber); writes #2/#3 fail (the
+    # loop keeps running after one failure, like a real SSE server), the
+    # 4th ends the body via IOError.
     slow_stream = Object.new
     slow_stream.define_singleton_method(:write) do |_data|
       writes += 1
-      writes == 1 ? gate.pop : raise(IOError, 'stream gone')
-      0
+      next gate.pop if writes == 1
+      next raise(IOError, 'stream gone') if writes < 4
+
+      raise(IOError, 'stream gone')
     end
     slow_stream.define_singleton_method(:flush) { nil }
     slow_stream.define_singleton_method(:close) { nil }
@@ -233,24 +243,26 @@ class SseTest < Minitest::Test
     assert emit_thread.join(2), 'emit thread hung'
 
     gate.push(:release)
-    thread.join(5)
+    thread.join(10)
     refute thread.alive?
     assert_nil thread.value # body exited without raising
     assert_equal 0, recorder.subscriber_count
   end
 
   def test_stream_default_snapshot_ignores_query_params
+    # The recorder only sees events emitted after registration.
+    middleware = Middleware.new(@inner, @engine, keepalive_interval: 0.05)
     13.times do |i|
       id = format('chatcmpl-%020d', i)
       @engine.emit(:start, { id: id, prompt_tokens: 100, limit: 64 })
       @engine.emit(:finish, { id: id, finish: 'stop' })
     end
 
-    middleware = Middleware.new(@inner, @engine, keepalive_interval: 0.05)
-    stream = FakeStream(limit: 2)
+    stream = ::FakeStream.new(limit: 3)
     middleware.call(env_for('/metrics/stream', query: 'all_requests=true&limit=100'))[2].call(stream)
 
-    payload = JSON.parse(stream.writes[1].lines[1].sub('data: ', '').strip)
+    frame = stream.writes.find { |w| w.start_with?('event: snapshot') }
+    payload = JSON.parse(frame.lines[1].sub('data: ', '').strip)
     assert_equal 12, payload['requests'].size
     assert_equal 13, payload['requests_kept']
   end

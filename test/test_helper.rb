@@ -46,7 +46,11 @@ class FakeEngine
     super
   end
 
+  # `observe: false` must also make this method invisible, so respond_to? and
+  # the actual call agree.
   def observe(&block)
+    raise NoMethodError, 'engine does not support observe' if @no_observe
+
     @observers << block
     self
   end
