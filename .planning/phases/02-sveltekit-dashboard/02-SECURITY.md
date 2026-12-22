@@ -1,6 +1,8 @@
 # Phase 02 — SvelteKit static dashboard · SECURITY AUDIT
 
 Date: 2026-12-22 · Auditor: `gsd-code-reviewer` (omnisleev/combo-review) · HEAD: `b71dfdc`
+Re-audit: 2026-12-22 · HEAD: `a3f0aa4` (post-fix, RED `47feaab` / GREEN `a3f0aa4`) — verdict
+updated to **PASS** (see "Post-fix re-audit" under the verdict and the marked findings).
 Method: read-only audit. Diff + sources read in full; lockfile parsed; committed build
 grepped; both verification suites executed by the auditor (outputs below). Base for
 Phase 1 invariants: `.planning/phases/01-ruby-gem-backend/01-SECURITY.md` (PASS,
@@ -10,13 +12,22 @@ PASS invariants (SSE cap 8 → 503 `no-store`, ≤10 Hz coalescing + 15 s keepal
 dot-segment + realpath containment, loopback-Host guard, whitelist-only recorder
 reads, `JSON.generate` only) are intact by construction and re-asserted green below.
 
-## Verdict: PASS WITH NOTES
+## Verdict: PASS
 
-No security vulnerability found in any Phase 2 deliverable. One **blocker-severity
-functional defect** (SSE transport never opens — F1) is handed to code review/PM: it
-does not weaken security (polling is same-origin and well-behaved), but it ships a
-contract-breaking feature and makes part of this audit's SSE checklist pass vacuously.
-Two should-fix / two info items round it out.
+**Post-fix re-audit (HEAD `a3f0aa4`): PASS.** All three actionable findings from the
+initial audit (F1 blocker-functional, F2 should-fix, F3 nit) are fixed and
+independently re-verified. The fix diff (`git diff b71dfdc..a3f0aa4`) touches only
+`frontend/src/lib/live.svelte.js`, a new `frontend/test/live.svelte.test.js`, harness /
+test-support comments and the rebuilt build — no `lib/*.rb` changes (git log
+`1467a33..a3f0aa4` for `lib/citri/dashboard/{middleware,recorder}.rb` +
+`lib/citri/dashboard.rb` is empty), no new dependencies. No security vulnerability in
+any Phase 2 deliverable. Remaining residuals are INFO only (F4, F5).
+
+The original `b71dfdc` audit found one **blocker-severity functional defect** (SSE
+transport never opens — F1): it did not weaken security (polling is same-origin and
+well-behaved), but it shipped a contract-breaking feature and made part of this
+audit's SSE checklist pass vacuously. Findings and evidence retained below, marked
+RESOLVED where fixed.
 
 ## Ranked findings
 
@@ -52,9 +63,19 @@ then rebuild and copy the build per README §Dashboard frontend, re-run
 `dashboard_build_test.rb` and re-verify reproducibility. Route: PM → executor → code
 review; security audit does not need to gate this fix beyond confirming the rebuild.
 
+**RESOLVED (re-audit `a3f0aa4`, GREEN commit):** `createLive()` passes exactly the
+line above (`frontend/src/lib/live.svelte.js:11`, with a comment citing 02-PLAN §9 and
+the prerender/Node-SSR fallback). A new `frontend/test/live.svelte.test.js` compiles
+the *real* production module with `svelte/compiler` (`compileModule`), stubs
+`globalThis.EventSource` and deletes `window`/`document`, then asserts `start()` opens
+exactly one `EventSource` against `/metrics/stream` and `stop()` closes it — it cannot
+be satisfied by fake-factory wiring. The rebuilt bundle
+`_app/immutable/nodes/2.j9-wEAXZ.js` contains `new EventSource` (1 hit) and
+`/metrics/stream`. `npm test` is now 42/42 (was 41/41).
+
 ### SHOULD-FIX
 
-**F2 — Harness mode `stream=delayed` is not implemented; capture 15 (connecting) is
+**F2 — Harness mode `stream=delayed` was not implemented; capture 15 (connecting) was
 unproducible.** 02-PLAN §11 defines `GET /__harness/mode?stream=live|delayed|closed`,
 where `delayed` returns a held-open SSE body (`retry: 2000\n\n`, no frames) to capture
 the connecting state. `test/support/visual_harness.rb:119-127` (`set_mode`) implements
@@ -63,6 +84,16 @@ silently treated as `live`, so the connecting-state capture must rely on a pre-f
 race instead of the scripted mode. Test-support only; no production path. Minimal fix:
 a `delayed` branch in `set_mode`/`delegate` returning the held-open SSE body for
 `/metrics/stream`.
+
+**RESOLVED (re-audit `a3f0aa4`):** `test/support/visual_harness.rb` now implements it —
+`set_mode` (lines ~135-144) sets `@delayed_stream = stream == 'delayed'`;
+`delegate` (lines ~110-113) serves `/metrics/stream` from `DelayedStreamBody`
+(lines ~61-66), which writes `retry: 2000\n\n` then holds the WEBrick socket open
+(`sleep 3600`; client times out first — documented in the harness). Probed live by the
+auditor in pinned `ruby:3.3`: `curl 'http://127.0.0.1:18080/__harness/mode?stream=delayed'`
+→ `{"ok":true,"stream":"delayed","metrics":"ok"}`; `curl -sN --max-time 2 /metrics/stream`
+→ `retry: 2000` then the connection held until max-time (exit 28) — capture 15 is
+producible. Test-support only; production path unchanged.
 
 ### INFO / NITS
 
@@ -75,6 +106,11 @@ The fix already landed: `lib/citri/dashboard/middleware.rb:17` is
 `lib/citri/dashboard/build` (commit `fix(phase1): DEFAULT_BUILD_ROOT ->
 lib/citri/dashboard/build`). The explicit `build_root:` the harness/test pass is now
 exactly equivalent to the default. Update the two comments; no behavior change.
+
+**RESOLVED (re-audit `a3f0aa4`):** both comments rewritten —
+`test/support/visual_harness.rb:77-79` and `test/dashboard_build_test.rb:98` now state
+that the default resolves to `lib/citri/dashboard/build` after the `a19e227` fix
+(the citation hash verified against `git log`). No other content changed in those hunks.
 
 **F4 (info, supply chain) — Six lockfile entries lack `integrity`.**
 `@tailwindcss/oxide-wasm32-wasi/node_modules/{@emnapi/core,@emnapi/runtime,
@@ -157,13 +193,13 @@ documented.
      nosniff` (`test/dashboard_build_test.rb:110-140`).
    - `test/support/visual_harness.rb` is test-only and **not packaged**: gemspec
      `files = Dir['lib/**/*', 'LICENSE', 'README.md']`
-     (`citri-dashboard.gemspec:13`); a `gem build` in pinned `ruby:3.3` listed
-     exactly `lib/citri/dashboard/**` (incl. `build/`), `LICENSE`, `README.md` — no
-     `frontend/`, no `test/`, no `.planning/`.
+(`citri-dashboard.gemspec:13`); a `gem build` in pinned `ruby:3.3` listed
+exactly `lib/citri/dashboard/**` (incl. `build/`), `LICENSE`, `README.md` — no
+`frontend/`, no `test/`, no `.planning/`.
    - Host rewrite documented and scoped: `visual_harness.rb:92-101` rewrites
      `HTTP_HOST` to `127.0.0.1:18080` on delegated requests only; README:113-115
      documents it; production guard independently asserted by the 400 test. Residual:
-     F2, F5.
+     F5 (F2 resolved in re-audit).
 5. **Build output inspection — PASS.**
    - Forbidden field names: 0 hits across `lib/citri/dashboard/build/**`
      (FORBIDDEN test green; manual grep agrees).
@@ -190,15 +226,24 @@ documented.
    - Both suites were run **before** the F1 fix exists, so their green status does
      not exercise client-side SSE (see F1).
 
+   - **Re-audit outputs (HEAD `a3f0aa4`), executed by the auditor:**
+     - `NPM_CONFIG_CACHE=/tmp/citri-dashboard-npm-cache npm test` (from `frontend/`):
+       `tests 42 · pass 42 · fail 0` (exit 0; includes the new
+       `live.svelte.test.js` client-side SSE test).
+     - Docker `rake test` (pinned `ruby:3.3`, minitest 5.25.5): `55 runs, 785
+       assertions, 0 failures, 0 errors, 0 skips`.
+     - Rebuild from lockfile (`npm ci && npm run build`, cached
+       `NPM_CONFIG_CACHE=/tmp/citri-dashboard-npm-cache`): `diff -r
+       frontend/build lib/citri/dashboard/build` → exit 0, byte-identical;
+       `git status` clean afterwards.
+     - Harness `stream=delayed` probed live (see F2 RESOLVED).
+     - The caveat above no longer applies: the client-side SSE path is now exercised
+       by `live.svelte.test.js` against the real production module.
+
 ## PO / PM decisions requested
 
-- **PM (blocking for merge):** dispatch the F1 one-line fix
-  (`live.svelte.js` + rebuild + copy + re-run both suites + reproducibility diff);
-  re-confirm `new EventSource` present in the rebuilt bundle and the `live` badge
-  reachable in a capture. F1 is a functional contract defect — route through code
-  review; security re-audit is not required beyond confirming the rebuilt diff.
-- **PO:** capture 15 (connecting) needs the F2 `delayed` harness mode before the
-  visual-capture gate, or an explicitly accepted substitute (e.g. throttle-based
-  pre-frame capture recorded in `02-CAPTURE-LOG.md`).
-- **PM (batch with next commit):** F3 comment updates in the two test-support files.
+Post-fix re-audit: F1/F2/F3 are closed — no PM/PO decision outstanding from this
+audit (capture 15 is unblocked via the live-probed `stream=delayed` mode; no
+substitute needed).
+
 - No decision needed on F4/F5 (documented residuals).
