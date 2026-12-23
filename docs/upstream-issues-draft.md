@@ -66,6 +66,8 @@ Expose keyless cache-lineage id on `observe` events
 
 ```diff
 diff --git a/lib/citri/open_ai.rb b/lib/citri/open_ai.rb
+--- a/lib/citri/open_ai.rb
++++ b/lib/citri/open_ai.rb
 @@ -34,6 +34,9 @@ module Citri
        attr_reader :predicted_n
        # Called with llama.cpp's prompt_progress fields during prefill.
@@ -114,6 +116,8 @@ diff --git a/lib/citri/open_ai.rb b/lib/citri/open_ai.rb
          end
        end
 diff --git a/lib/citri/prompt_cache.rb b/lib/citri/prompt_cache.rb
+--- a/lib/citri/prompt_cache.rb
++++ b/lib/citri/prompt_cache.rb
 @@ -90,7 +90,7 @@ module Citri
    class PromptCache
      Cancelled = Citri::Cancelled
