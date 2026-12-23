@@ -3,12 +3,12 @@
 require_relative 'lib/citri/dashboard/version'
 
 Gem::Specification.new do |spec|
-  spec.name = 'citri-dashboard'
+  spec.name = 'citri-server'
   spec.version = Citri::Dashboard::VERSION
-  spec.summary = 'Live metrics and SSE monitoring middleware for Citri'
-  spec.description = 'Rack middleware that observes a Citri engine (citri >= 0.1.4) and serves /metrics JSON, an SSE stream and a static dashboard.'
+  spec.summary = 'Unified Citri entry point: control daemon, metrics router and monitoring dashboard'
+  spec.description = 'The citri entry gem: a control daemon, a Rack middleware that observes a Citri engine (citri >= 0.1.4) and serves /metrics JSON, an SSE stream, and a static monitoring dashboard.'
   spec.license = 'MIT'
-  spec.author = 'citri-dashboard contributors'
+  spec.author = 'citri-server contributors'
   spec.required_ruby_version = '>= 3.2'
   spec.files = Dir['lib/**/*', 'exe/*', 'LICENSE', 'README.md'].select { |f| File.file?(f) }
   spec.bindir = 'exe'

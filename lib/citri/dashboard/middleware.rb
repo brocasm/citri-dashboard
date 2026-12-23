@@ -38,10 +38,10 @@ module Citri
 
         unless local_authority?(env['HTTP_HOST'])
           message = if @allowed_hosts
-                    'citri-dashboard: requests to this endpoint are only served on the loopback or ' \
+                    'citri-server: requests to this endpoint are only served on the loopback or ' \
                     "#{@allowed_hosts.uniq.join(', ')} Host (optional port)"
                   else
-                    'citri-dashboard: requests to this endpoint are only served on a loopback Host ' \
+                    'citri-server: requests to this endpoint are only served on a loopback Host ' \
                       '(e.g. "http://127.0.0.1" or "http://localhost")'
                   end
           return [400, { 'content-type' => 'text/plain' }, ["#{message}\n"]]

@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Dashboard config.ru (citri-dashboard.service → run_dashboard.sh).
+# Dashboard config.ru (citri-server.service → run_dashboard.sh).
 # Separate process (0.0.0.0:8082) serving the static /monitor build,
 # forwarding /metrics and /metrics/stream to the engine-side Publisher, and
 # owning /control/*. No `require 'citri'`, no engine, no Recorder: the

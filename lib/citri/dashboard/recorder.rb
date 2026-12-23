@@ -137,7 +137,7 @@ module Citri
           @cv.broadcast
         end
       rescue StandardError => e
-        warn "citri-dashboard: observer failed on #{event}: #{e.class}: #{e.message}"
+        warn "citri-server: observer failed on #{event}: #{e.class}: #{e.message}"
       end
 
       def snapshot(all_requests: false, limit: nil)
@@ -190,7 +190,7 @@ module Citri
         id = fields[:id]
         return unless id.is_a?(String)
 
-        warn "citri-dashboard: dropping stale active request #{@active[:id]}" if @active
+        warn "citri-server: dropping stale active request #{@active[:id]}" if @active
         prompt = int_value(fields[:prompt_tokens], 0)
         @active = {
           id: string_value(id, 256), state: 'prefill', phase: 'prefill',

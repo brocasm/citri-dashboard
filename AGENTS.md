@@ -1,4 +1,4 @@
-# AGENTS.md — citri-dashboard
+# AGENTS.md — citri-server
 
 - Autonomous Ruby gem + SvelteKit static dashboard for Citri (kazuho/citri >= 0.1.4).
 - Full GSD pipeline per phase: discuss → research → ui-phase → sketch → plan →

@@ -19,7 +19,7 @@ export default defineConfig({
       }),
       paths: { base: '/monitor', relative: false },
       // deterministic version.json + index.html for a reproducible committed build
-      version: { name: 'citri-dashboard' }
+      version: { name: 'citri-server' }
     })
   ]
 });
