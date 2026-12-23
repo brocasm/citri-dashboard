@@ -105,6 +105,7 @@ export them:
 | Variable | Default | Meaning |
 |----------|---------|---------|
 | `CITRI_MODEL` | Qwen4 GGUF path | Model file passed to the engine. |
+| `CITRI_MMPROJ` | `mmproj-BF16.gguf` next to `CITRI_MODEL` | Vision projector for Qwen4 (images enabled by default). |
 | `CITRI_DRAFT` | DFlash2 draft GGUF | Draft model; `false` or empty disables speculative decoding. On Muse, unset takes the preset's DFlash drafter (ON). |
 | `CITRI_CTX` | `262144` | Context size in tokens. |
 | `CITRI_REASONING` | `high` | Reasoning mode. |

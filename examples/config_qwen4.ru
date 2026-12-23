@@ -7,7 +7,7 @@
 #
 # Engine parameters come from the environment (see run_citri_qwen4.sh):
 #   CITRI_MODEL, CITRI_CTX, CITRI_REASONING, CITRI_DRAFT (empty = no drafter),
-#   CITRI_CACHE_MIB, CITRI_ALLOWED_HOST.
+#   CITRI_MMPROJ, CITRI_CACHE_MIB, CITRI_ALLOWED_HOST.
 #
 # allowed_host pins the exact authorities for the dashboard routes;
 # everything else passes through to Citri::Server.app untouched.
@@ -18,8 +18,10 @@ require 'citri/dashboard'
 home = Dir.home
 draft = ENV.fetch('CITRI_DRAFT', "#{home}/draft/Qwen4-35B-A3B-DFlash2-BF16.gguf")
 draft = false if draft.empty?
+model = ENV.fetch('CITRI_MODEL', "#{home}/llm-lab/Strata-data/models/qwen4-35b-a3b/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf")
 engine = Citri::Launcher.load_engine('Qwen4/RX7900XTX').new(
-  model: ENV.fetch('CITRI_MODEL', "#{home}/llm-lab/Strata-data/models/qwen4-35b-a3b/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf"),
+  model: model,
+  mmproj: ENV.fetch('CITRI_MMPROJ', "#{File.dirname(model)}/mmproj-BF16.gguf"),
   draft: draft,
   context_size: Integer(ENV.fetch('CITRI_CTX', '262144')),
   reasoning: ENV.fetch('CITRI_REASONING', 'high'),
