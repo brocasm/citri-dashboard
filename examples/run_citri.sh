@@ -52,8 +52,8 @@ export CITRI_CTX="${CITRI_CTX:-262144}" CITRI_CACHE_MIB="${CITRI_CACHE_MIB:-512}
        CITRI_ALLOWED_HOST="${CITRI_ALLOWED_HOST:-your-ip-or-hostname,your-fqdn}"
 
 # Local-file checks (only for paths that were given).
-[[ -z "$CITRI_MODEL" || -f "$CITRI_MODEL" ]] || { echo "model not found: $CITRI_MODEL" >&2; exit 1; }
-[[ -z "$CITRI_DRAFT" || "$CITRI_DRAFT" == "false" || -f "$CITRI_DRAFT" ]] || { echo "draft not found: $CITRI_DRAFT" >&2; exit 1; }
+[[ -z "${CITRI_MODEL:-}" || -f "$CITRI_MODEL" ]] || { echo "model not found: $CITRI_MODEL" >&2; exit 1; }
+[[ -z "${CITRI_DRAFT:-}" || "$CITRI_DRAFT" == "false" || -f "$CITRI_DRAFT" ]] || { echo "draft not found: $CITRI_DRAFT" >&2; exit 1; }
 
 CONFIG="$DASHBOARD_DIR/examples/config_${ENGINE}.ru"
 [[ -f "$CONFIG" ]] || { echo "config not found: $CONFIG" >&2; exit 1; }
