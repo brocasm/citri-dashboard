@@ -83,7 +83,7 @@
   </div>
   <div class="card">
     <div class="label">Requests kept</div>
-    <div class="value num">{fmtInt(snapshot ? snapshot.requests_kept : null)}</div>
+    <div class="value num">{fmtInt(snapshot ? snapshot.requests_kept : null)} / {fmtInt(totals ? totals.requests : null)}</div>
   </div>
   <div class="card">
     <div class="label">Wall time</div>
