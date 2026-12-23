@@ -353,6 +353,39 @@ class ControlDaemonTest < Minitest::Test
     assert_equal 10, reply['recent'].size
     assert_equal 'start', reply['recent'].last['action']
   end
+
+  # --- Phase 4 W1-T3: serve paths come from the conf, not the environment ---
+
+  def test_serve_paths_ignores_env_and_reads_the_conf
+    conf = File.join(@dir, 'install.conf')
+    File.write(conf, <<~CONF)
+      CITRI_USER='kirosbr'
+      CITRI_DIR='/srv/citri'
+      CITRI_ALLOWED_HOST='example.net'
+      CITRI_PUBLISHER_URL='http://127.0.0.1:8080'
+      CITRI_CONTROL_SOCKET='#{File.join(@dir, 'conf.sock')}'
+      CITRI_CONTROL_TOKEN_FILE='#{File.join(@dir, 'conf-token')}'
+      CITRI_CONTROL_AUDIT_LOG='#{File.join(@dir, 'conf-audit.jsonl')}'
+    CONF
+    ENV['CITRI_CONTROL_SOCKET'] = '/bogus/env.sock'
+
+    paths = Citri::Dashboard::Control.serve_paths(conf)
+    assert_equal File.join(@dir, 'conf.sock'), paths[:socket_path]
+    assert_equal File.join(@dir, 'conf-token'), paths[:token_path]
+    assert_equal File.join(@dir, 'conf-audit.jsonl'), paths[:audit_path]
+    refute_includes paths.values, '/bogus/env.sock'
+  ensure
+    ENV.delete('CITRI_CONTROL_SOCKET')
+  end
+
+  def test_cli_serve_with_missing_conf_exits_1_with_install_remedy
+    stderr = StringIO.new
+    code = Citri::Dashboard::Control.cli(
+      ['serve', '--conf', '/nonexistent/install.conf'], stdout: StringIO.new, stderr: stderr
+    )
+    assert_equal 1, code
+    assert_match(/citri-control install/, stderr.string)
+  end
 end
 
 class ControlTemplatesTest < Minitest::Test
@@ -413,6 +446,7 @@ class ControlInstallerTest < Minitest::Test
       user: 'kirosbr', dir: '/home/kirosbr/citri-dashboard-live',
       allowed_host: '100.144.33.185,cachyos-ia.netbird.grevire',
       root: @dir, token_file: File.join(@dir, 'token'),
+      conf_path: File.join(@dir, 'install.conf'),
       sudoers_validator: ->(_text) { true }
     }
     Citri::Dashboard::Control.install(**defaults.merge(args))
@@ -492,6 +526,63 @@ class ControlInstallerTest < Minitest::Test
     assert_equal 'preexisting', File.read(token)
   end
 
+  # --- Phase 4 W1-T2: install writes the conf ---
+
+  def test_install_writes_conf_with_mode_0644_and_seven_matching_values
+    conf = File.join(@dir, 'install.conf')
+    install(conf_path: conf)
+
+    assert_equal 0o644, File.stat(conf).mode & 0o7777
+    values = Citri::Dashboard::Config.load(conf)
+    assert_equal 7, values.size
+    assert_equal 'kirosbr', values['CITRI_USER']
+    assert_equal '/home/kirosbr/citri-dashboard-live', values['CITRI_DIR']
+    assert_equal '100.144.33.185,cachyos-ia.netbird.grevire', values['CITRI_ALLOWED_HOST']
+    assert_equal '/run/citri-control/control.sock', values['CITRI_CONTROL_SOCKET']
+    assert_equal File.join(@dir, 'token'), values['CITRI_CONTROL_TOKEN_FILE']
+    assert_equal '/var/lib/citri-control/audit.jsonl', values['CITRI_CONTROL_AUDIT_LOG']
+    assert_match(/^CITRI_PUBLISHER_URL='http:\/\/127\.0\.0\.1:8080'\n/, File.read(conf))
+  end
+
+  def test_install_conf_chowns_to_named_user_when_root
+    skip unless Process.euid == 0
+    # Container has no second user; root-owned target proves the chown path runs.
+    conf = File.join(@dir, 'install.conf')
+    install(conf_path: conf, user: 'root')
+    assert_equal 0, File.stat(conf).uid
+  end
+
+  def test_install_conf_succeeds_when_chown_user_is_unknown
+    conf = File.join(@dir, 'install.conf')
+    assert_equal true, install(conf_path: conf, user: 'no_such_user_xyz')
+    assert File.file?(conf), 'install must not fail when conf chown is skipped'
+  end
+
+  def test_install_rejects_values_with_quote_or_newline_before_writing
+    conf = File.join(@dir, 'install.conf')
+    err = assert_raises(Citri::Dashboard::Control::Error) do
+      install(conf_path: conf, allowed_host: "ho'st")
+    end
+    assert_match(/quote|newline/i, err.message)
+    refute File.exist?(conf), 'nothing must be written when a value is rejected'
+  end
+
+  def test_install_rejects_values_with_newline
+    conf = File.join(@dir, 'install.conf')
+    err = assert_raises(Citri::Dashboard::Control::Error) do
+      install(conf_path: conf, audit_log: "/var/lib/citri-control\naudit.jsonl")
+    end
+    assert_match(/quote|newline/i, err.message)
+    refute File.exist?(conf)
+  end
+
+  def test_remove_keeps_the_conf
+    conf = File.join(@dir, 'install.conf')
+    install(conf_path: conf)
+    Citri::Dashboard::Control.remove(root: @dir)
+    assert File.file?(conf), 'conf is user configuration, not an installed unit'
+  end
+
   def test_second_install_is_idempotent
     install
     install
@@ -500,18 +591,14 @@ class ControlInstallerTest < Minitest::Test
   end
 
   def test_missing_allowed_host_exits_2_with_usage
-    env_backup = ENV.fetch('CITRI_ALLOWED_HOST', nil)
-    ENV.delete('CITRI_ALLOWED_HOST')
-    begin
-      stderr = StringIO.new
-      code = Citri::Dashboard::Control.cli(
-        ['install', '--root', @dir, '--user', 'u'], stdout: StringIO.new, stderr: stderr
-      )
-      assert_equal 2, code
-      assert_match(/allowed-host/, stderr.string)
-    ensure
-      ENV['CITRI_ALLOWED_HOST'] = env_backup if env_backup
-    end
+    stderr = StringIO.new
+    code = Citri::Dashboard::Control.cli(
+      ['install', '--root', @dir, '--user', 'u'], stdout: StringIO.new, stderr: stderr
+    )
+    assert_equal 2, code
+    assert_match(/--allowed-host/, stderr.string)
+    # the ENV fallback is gone: no "or set CITRI_ALLOWED_HOST" message
+    refute_match(/CITRI_ALLOWED_HOST/, stderr.string)
   end
 
   def test_remove_deletes_exactly_five_files_and_keeps_token

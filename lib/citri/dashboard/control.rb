@@ -548,11 +548,10 @@ module Citri
       USAGE = <<~USAGE
         usage: citri-control <serve|install|remove> [options]
 
-          serve                       run the control daemon (default)
-            env: CITRI_CONTROL_SOCKET, CITRI_CONTROL_TOKEN_FILE, CITRI_CONTROL_AUDIT_LOG
-          install [--user U] [--dir D] [--allowed-host H] [--root R]
-            render the unit + sudoers templates and provision the token
-          remove [--root R]           disable units, delete the five files, keep the token
+          serve [--conf PATH]         run the control daemon (default); paths from the conf
+          install [--user U] [--dir D] [--allowed-host H] [--conf P] [--root R]
+            render the unit + sudoers templates, provision the token and the conf
+          remove [--root R]           disable units, delete the five files, keep the token and conf
       USAGE
 
       def self.cli(argv, stdout: $stdout, stderr: $stderr)
@@ -565,7 +564,7 @@ module Citri
           stdout.puts(Citri::Dashboard::VERSION)
           return 0
         when 'serve'
-          serve(stdout: stdout, stderr: stderr)
+          serve(argv, stdout: stdout, stderr: stderr)
         when 'install'
           install_cmd(argv, stdout: stdout, stderr: stderr)
         when 'remove'
@@ -576,11 +575,29 @@ module Citri
         end
       end
 
-      def self.serve(stdout:, stderr:)
-        socket = ENV['CITRI_CONTROL_SOCKET'] || '/run/citri-control/control.sock'
-        token = ENV['CITRI_CONTROL_TOKEN_FILE'] || File.join(Dir.home, '.config', 'citri-control', 'token')
-        audit = ENV['CITRI_CONTROL_AUDIT_LOG'] || '/var/lib/citri-control/audit.jsonl'
-        Daemon.new(socket_path: socket, token_path: token, audit_path: audit).run
+      # Serve paths come from the conf file (D-01), never the environment.
+      def self.serve_paths(conf_path = nil)
+        conf = Config.load(conf_path)
+        { socket_path: conf.fetch('CITRI_CONTROL_SOCKET'),
+          token_path: conf.fetch('CITRI_CONTROL_TOKEN_FILE'),
+          audit_path: conf.fetch('CITRI_CONTROL_AUDIT_LOG') }
+      end
+
+      def self.serve(argv, stdout:, stderr:)
+        opts, err = parse_options(argv)
+        unless err.nil?
+          stderr.puts(err)
+          stderr.puts(USAGE)
+          return 2
+        end
+        begin
+          paths = serve_paths(opts['conf'])
+        rescue Config::Error => e
+          stderr.puts("citri-control serve failed: #{e.message}")
+          return 1
+        end
+        Daemon.new(socket_path: paths[:socket_path], token_path: paths[:token_path],
+                   audit_path: paths[:audit_path]).run
         0
       end
 
@@ -609,9 +626,9 @@ module Citri
           stderr.puts('install must run as root (use --root for a test prefix)')
           return 1
         end
-        allowed_host = opts['allowed-host'] || ENV['CITRI_ALLOWED_HOST']
+        allowed_host = opts['allowed-host']
         unless allowed_host
-          stderr.puts('--allowed-host is required (or set CITRI_ALLOWED_HOST)')
+          stderr.puts('--allowed-host is required')
           stderr.puts(USAGE)
           return 2
         end
@@ -620,7 +637,8 @@ module Citri
         user = opts['user'] || ENV['SUDO_USER'] || ENV['USER'] || login_name
         dir = opts['dir'] || Dir.pwd
         begin
-          install(user: user, dir: dir, allowed_host: allowed_host, root: root)
+          install(user: user, dir: dir, allowed_host: allowed_host, root: root,
+                  conf_path: opts['conf'])
         rescue Error => e
           stderr.puts("citri-control install failed: #{e.message}")
           return 1
@@ -668,13 +686,19 @@ module Citri
       def self.install(user:, dir:, allowed_host:, root: '/',
                        socket: '/run/citri-control/control.sock',
                        token_file: nil, audit_log: '/var/lib/citri-control/audit.jsonl',
-                       engine_exec: nil, sudoers_validator: nil, runner: nil)
+                       conf_path: nil, engine_exec: nil,
+                       sudoers_validator: nil, runner: nil)
         # Dir.home(user) raises for unknown users (containers); fall back to
         # ~ so a test prefix or an out-of-band token path still works.
         token_file ||= begin
           File.join(Dir.home(user), '.config', 'citri-control', 'token')
         rescue ArgumentError
           File.join(Dir.home, '.config', 'citri-control', 'token')
+        end
+        conf_path ||= begin
+          File.join(Dir.home(user), '.config', 'citri-control', 'install.conf')
+        rescue ArgumentError
+          File.join(Dir.home, '.config', 'citri-control', 'install.conf')
         end
         engine_exec ||= File.join(dir, 'examples', 'run_citri.sh')
         values = { user: user, dir: dir, allowed_host: allowed_host, socket: socket,
@@ -717,6 +741,32 @@ module Citri
         FileUtils.mkdir_p(File.dirname(sudoers_path))
         File.write(sudoers_path, sudoers)
         File.chmod(0o440, sudoers_path)
+
+        # Conf (D-05): rendered from the same values as the templates; a value
+        # with a quote or newline would source differently than it parses, so
+        # reject before writing anything. Written after sudoers + token, before
+        # reload_units: a failed install leaves no half-conf.
+        conf_values = { 'CITRI_USER' => values[:user], 'CITRI_DIR' => values[:dir],
+                        'CITRI_ALLOWED_HOST' => values[:allowed_host],
+                        'CITRI_PUBLISHER_URL' => 'http://127.0.0.1:8080',
+                        'CITRI_CONTROL_SOCKET' => values[:socket],
+                        'CITRI_CONTROL_TOKEN_FILE' => values[:token_file],
+                        'CITRI_CONTROL_AUDIT_LOG' => values[:audit_log] }
+        conf_values.each do |key, val|
+          if val.to_s.match?(/['\n]/)
+            raise Error, "conf value for #{key} contains a quote or newline - cannot be written safely"
+          end
+        end
+        conf_text = +<<~HEADER
+          # citri-control install.conf — generated by `citri-control install`.
+          # Read by examples/*.sh (bash source) and by citri-dashboard (Ruby).
+          # No secrets here: CITRI_CONTROL_TOKEN_FILE is the path of the token, never the token.
+        HEADER
+        Config::KEYS.each { |key| conf_text << "#{key}='#{conf_values.fetch(key)}'\n" }
+        FileUtils.mkdir_p(File.dirname(conf_path))
+        File.write(conf_path, conf_text)
+        File.chmod(0o644, conf_path)
+        best_effort_chown(conf_path, user)
 
         reload_units(runner)
         puts "citri-control installed. Next:"
@@ -767,6 +817,16 @@ module Citri
         rescue StandardError
           nil
         end
+      end
+
+      # Best-effort chown of the conf to the install user (D-10): never aborts
+      # the install (unknown user in containers, chown refused under prefixes).
+      def self.best_effort_chown(path, user)
+        return unless Process.euid == 0
+        pw = Etc.getpwnam(user)
+        File.chown(pw.uid, pw.gid, path)
+      rescue ArgumentError, Errno::EPERM, Errno::ENOENT
+        warn("citri-control: could not chown #{path} to #{user} - continuing")
       end
 
       def self.unit_name_for(file)

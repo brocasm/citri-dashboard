@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative 'dashboard/version'
+require_relative 'dashboard/config'
 require_relative 'dashboard/recorder'
 require_relative 'dashboard/rack_support'
 require_relative 'dashboard/shutdown'
