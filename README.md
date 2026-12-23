@@ -108,7 +108,7 @@ export them:
 | `CITRI_DRAFT` | DFlash2 draft GGUF | Draft model; `false` or empty disables speculative decoding. On Muse, unset takes the preset's DFlash drafter (ON). |
 | `CITRI_CTX` | `262144` | Context size in tokens. |
 | `CITRI_REASONING` | `high` | Reasoning mode. |
-| `CITRI_CACHE_MIB` | `512` | Engine cache size in MiB. |
+| `CITRI_CACHE_MIB` | `6144` | Engine cache size in MiB (6 GiB). |
 | `CITRI_ALLOWED_HOST` | `your-ip-or-hostname,your-fqdn` | Dashboard Host authorities; set the real values on your deployment. |
 
 ### Routes and query parameters

@@ -52,7 +52,7 @@ fi
 [[ -n "${CITRI_MODEL:-}" ]] && export CITRI_MODEL
 [[ -n "${CITRI_DRAFT:-}" ]] && export CITRI_DRAFT
 [[ -n "${CITRI_REASONING:-}" ]] && export CITRI_REASONING
-export CITRI_CTX="${CITRI_CTX:-262144}" CITRI_CACHE_MIB="${CITRI_CACHE_MIB:-512}" \
+export CITRI_CTX="${CITRI_CTX:-262144}" CITRI_CACHE_MIB="${CITRI_CACHE_MIB:-6144}" \
        CITRI_ALLOWED_HOST="${CITRI_ALLOWED_HOST:-your-ip-or-hostname,your-fqdn}"
 
 # Local-file checks (only for paths that were given).
