@@ -138,33 +138,38 @@ test('contextInfo: prompt_tokens / max_context; missing denominator → —', ()
   assert.equal(contextInfo(null, null), `${EM_DASH} / ${EM_DASH}`);
 });
 
-// --- prefillTiming: elapsed + ETA, prefill only ---
+// --- prefillTiming: elapsed in any busy state, ETA prefill-only ---
 
 test('prefillTiming: prefill → elapsed 1-decimal s + ETA from live tok/s', () => {
   assert.deepEqual(
-    prefillTiming({ state: 'prefill', elapsed_s: 12.4, tok_s: 100, prompt_processed: 242, prompt_total: 1072 }),
+    prefillTiming({ state: 'prefill', busy: true, elapsed_s: 12.4, tok_s: 100, prompt_processed: 242, prompt_total: 1072 }),
     { elapsed: '12.4 s', eta: 'ETA 8.3 s' });
 });
 
-test('prefillTiming: non-prefill state → both —', () => {
-  const live = { state: 'decode', elapsed_s: 12.4, tok_s: 100, prompt_processed: 0, prompt_total: 100 };
+test('prefillTiming: decode (busy) → elapsed shown, eta — (prefill-gated)', () => {
+  const live = { state: 'decode', busy: true, phase: 'writing', elapsed_s: 12.4, tok_s: 100, prompt_processed: 0, prompt_total: 100 };
+  assert.deepEqual(prefillTiming(live), { elapsed: '12.4 s', eta: EM_DASH });
+});
+
+test('prefillTiming: idle → both —', () => {
+  const live = { state: 'idle', busy: false, elapsed_s: 0 };
   assert.deepEqual(prefillTiming(live), { elapsed: EM_DASH, eta: EM_DASH });
 });
 
 test('prefillTiming: tok_s 0 or null → eta —, elapsed still shown', () => {
-  const base = { state: 'prefill', elapsed_s: 5.0, prompt_processed: 100, prompt_total: 200 };
+  const base = { state: 'prefill', busy: true, elapsed_s: 5.0, prompt_processed: 100, prompt_total: 200 };
   assert.deepEqual(prefillTiming({ ...base, tok_s: 0 }), { elapsed: '5.0 s', eta: EM_DASH });
   assert.deepEqual(prefillTiming({ ...base, tok_s: null }), { elapsed: '5.0 s', eta: EM_DASH });
 });
 
 test('prefillTiming: missing/non-finite elapsed_s → elapsed —', () => {
-  const base = { state: 'prefill', tok_s: 100, prompt_processed: 100, prompt_total: 200 };
+  const base = { state: 'prefill', busy: true, tok_s: 100, prompt_processed: 100, prompt_total: 200 };
   assert.equal(prefillTiming({ ...base }).elapsed, EM_DASH);
   assert.equal(prefillTiming({ ...base, elapsed_s: NaN }).elapsed, EM_DASH);
 });
 
 test('prefillTiming: remaining ≤ 0 → eta —', () => {
-  const base = { state: 'prefill', elapsed_s: 3.0, tok_s: 100 };
+  const base = { state: 'prefill', busy: true, elapsed_s: 3.0, tok_s: 100 };
   assert.equal(prefillTiming({ ...base, prompt_processed: 200, prompt_total: 200 }).eta, EM_DASH);
   assert.equal(prefillTiming({ ...base, prompt_processed: 250, prompt_total: 200 }).eta, EM_DASH);
 });
@@ -173,24 +178,26 @@ test('prefillTiming: live null → both —', () => {
   assert.deepEqual(prefillTiming(null), { elapsed: EM_DASH, eta: EM_DASH });
 });
 
-// --- elapsedAnchor: tick anchor for the WIP elapsed display ---
+// --- elapsedAnchor: tick anchor for the WIP elapsed display (any busy state) ---
 
-test('elapsedAnchor: prefill with finite elapsed_s → { base, at }', () => {
+test('elapsedAnchor: busy with finite elapsed_s → { base, at }', () => {
   const before = Date.now();
-  const anchor = elapsedAnchor({ state: 'prefill', elapsed_s: 12.4 });
+  const anchor = elapsedAnchor({ state: 'prefill', busy: true, elapsed_s: 12.4 });
   assert.equal(anchor.base, 12.4);
   assert.ok(Number.isFinite(anchor.at) && anchor.at >= before && anchor.at <= Date.now());
 });
 
-test('elapsedAnchor: non-prefill state → null', () => {
-  assert.equal(elapsedAnchor({ state: 'decode', elapsed_s: 12.4 }), null);
-  assert.equal(elapsedAnchor({ state: 'idle', elapsed_s: 0 }), null);
+test('elapsedAnchor: decode (busy) → { base, at }; idle → null', () => {
+  const anchor = elapsedAnchor({ state: 'decode', busy: true, phase: 'writing', elapsed_s: 12.4 });
+  assert.equal(anchor.base, 12.4);
+  assert.ok(Number.isFinite(anchor.at));
+  assert.equal(elapsedAnchor({ state: 'idle', busy: false, elapsed_s: 0 }), null);
 });
 
 test('elapsedAnchor: missing/non-finite elapsed_s → null', () => {
-  assert.equal(elapsedAnchor({ state: 'prefill' }), null);
-  assert.equal(elapsedAnchor({ state: 'prefill', elapsed_s: NaN }), null);
-  assert.equal(elapsedAnchor({ state: 'prefill', elapsed_s: Infinity }), null);
+  assert.equal(elapsedAnchor({ state: 'prefill', busy: true }), null);
+  assert.equal(elapsedAnchor({ state: 'prefill', busy: true, elapsed_s: NaN }), null);
+  assert.equal(elapsedAnchor({ state: 'prefill', busy: true, elapsed_s: Infinity }), null);
 });
 
 test('elapsedAnchor: live null → null', () => {

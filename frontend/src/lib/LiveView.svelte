@@ -24,10 +24,10 @@
   const timing = $derived(prefillTiming(live));
 
   // Elapsed ticks locally between SSE snapshots: anchor on each snapshot, then
-  // interpolate from a 250 ms clock that only runs while prefill and visible.
+  // interpolate from a 250 ms clock that only runs while busy and visible.
   let tick = $state(0);
   $effect(() => {
-    if (live?.state !== 'prefill') return;
+    if (!live?.busy) return;
     const doc = document;
     let timer = null;
     const sync = () => {
