@@ -1,5 +1,10 @@
 # frozen_string_literal: true
 
+require 'net/http'
+require 'json'
+require 'uri'
+require 'open3'
+
 module Citri
   module Dashboard
     # Bounded observe recorder for a Citri engine (citri >= 0.1.4).
@@ -22,6 +27,8 @@ module Citri
 
       EMPTY_STATS = { mean: 0.0, median: 0.0, p95: 0.0, min: 0.0, max: 0.0, n: 0 }.freeze
 
+      UPDATE_TTL_S = 300
+
       attr_reader :keepalive_interval, :min_interval, :max_subscribers,
                   :history_limit, :snapshot_limit
 
@@ -30,7 +37,11 @@ module Citri
                      monotonic_clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) },
                      wall_clock: -> { Time.now.to_f },
                      meminfo_path: '/proc/meminfo',
-                     rss_kb: -> { self_process_rss_kb })
+                     rss_kb: -> { self_process_rss_kb },
+                     mode: 'production',
+                     citri_repo: 'kazuho/citri',
+                     dashboard_repo: 'brocasm/citri-dashboard',
+                     http_get: ->(url) { github_get(url) })
         raise ArgumentError, 'engine must respond to #observe (citri >= 0.1.4 required)' unless engine.respond_to?(:observe)
 
         @history_limit = history_limit
@@ -42,6 +53,13 @@ module Citri
         @wall_clock = wall_clock
         @meminfo_path = meminfo_path
         @rss_kb = rss_kb
+        @mode = mode.to_s
+        @citri_repo = citri_repo
+        @dashboard_repo = dashboard_repo
+        @http_get = http_get
+        # TTL cache of update-check results, keyed per repo. ponytail: process-
+        # global, no per-instance isolation; per-recorder cache if a test needs it.
+        @update_cache = {}
 
         @lock = Mutex.new
         @cv = ConditionVariable.new
@@ -161,7 +179,8 @@ module Citri
           time: @wall_clock.call.round(3),
           # ponytail: /proc read per snapshot (SSE ~0.1 s floor); add a TTL
           # cache only if profiling shows it matters.
-          system: read_system_memory
+          system: read_system_memory,
+          info: build_info
         }
       end
 
@@ -401,6 +420,95 @@ module Citri
           images = false
         end
         { model: model, max_context: context, images: images }
+      end
+
+      # Info envelope for the dashboard Info tab: installed gem version, this
+      # gem's version, injected mode, and GitHub update availability. Never
+      # fabricates: unknown stays nil; GitHub checks never raise into the
+      # snapshot path and are TTL-cached per repo (one fetch per 5 min per repo
+      # at most, regardless of snapshot/SSE rate).
+      def build_info
+        {
+          citri_version: installed_gem_version,
+          dashboard_version: VERSION,
+          mode: @mode,
+          updates: {
+            citri: update_status(@citri_repo, :citri),
+            dashboard: update_status(@dashboard_repo, :dashboard)
+          }
+        }
+      end
+
+      def installed_gem_version
+        spec = Gem.loaded_specs['citri']
+        spec && spec.version && spec.version.to_s
+      rescue StandardError
+        nil
+      end
+
+      # available: true when the remote tip differs from the local checkout,
+      # false when identical, nil when it cannot be verified (no local checkout
+      # for a gem, network failure, unexpected payload). latest is the remote
+      # tip sha, checked_at an epoch or nil. Never raises.
+      def update_status(repo, local_kind)
+        key = "#{local_kind}:#{repo}"
+        cached = @update_cache[key]
+        now = @wall_clock.call
+        return cached[:result] if cached && now - cached[:at] < UPDATE_TTL_S
+
+        result = check_repo_updates(repo, local_kind)
+        @update_cache[key] = { at: now, result: result }
+        result
+      rescue StandardError
+        { available: nil, latest: nil, checked_at: nil }
+      end
+
+      def check_repo_updates(repo, local_kind)
+        data = JSON.parse(@http_get.call("https://api.github.com/repos/#{repo}/commits?per_page=1"))
+        sha = data.is_a?(Array) && data.first.is_a?(Hash) ? data.first['sha'] : nil
+        return { available: nil, latest: nil, checked_at: nil } unless sha.is_a?(String) && !sha.empty?
+
+        local = local_head(local_kind)
+        { available: local ? local != sha : nil, latest: sha, checked_at: @wall_clock.call.to_f.round(3) }
+      end
+
+      # Local checkout tip for sha comparison: nil when the repo is not a git
+      # checkout (a gem install has no commit to compare), so `available`
+      # stays nil instead of being fabricated.
+      def local_head(local_kind)
+        root = if local_kind == :dashboard
+                 File.expand_path('../../..', __dir__)
+               else
+                 dir = Gem.loaded_specs['citri']&.full_gem_path
+                 dir && File.directory?(dir) ? dir : nil
+               end
+        return nil unless root && File.directory?(File.join(root, '.git'))
+
+        out, _status = Open3.capture2('git', '-C', root, 'rev-parse', 'HEAD')
+        sha = out.to_s.strip
+        sha.empty? ? nil : sha
+      rescue StandardError
+        nil
+      end
+
+      # Stdlib Net::HTTP GET of a GitHub API URL. Hardened: https-only, the
+      # host must be api.github.com and the path must stay under /repos/<repo>/
+      # (no userinfo/host smuggling, no redirects to other hosts). Raises on
+      # anything unexpected; callers rescue.
+      def github_get(url)
+        uri = URI.parse(url.to_s)
+        raise ArgumentError, 'only https api.github.com URLs allowed' unless uri.is_a?(URI::HTTPS)
+        raise ArgumentError, 'host must be api.github.com' unless uri.host == 'api.github.com'
+        raise ArgumentError, 'path not under /repos/' unless uri.path.start_with?('/repos/')
+
+        Net::HTTP.start(uri.host, uri.port, use_ssl: true, open_timeout: 5, read_timeout: 5) do |http|
+          request = Net::HTTP::Get.new(uri)
+          request['accept'] = 'application/vnd.github+json'
+          response = http.request(request)
+          raise "github responded #{response.code}" unless response.is_a?(Net::HTTPSuccess)
+
+          response.body.to_s
+        end
       end
 
       def int_value(value, default)
