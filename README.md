@@ -55,13 +55,11 @@ calls and a JSONL audit log.
 install -m 600 /dev/null ~/.config/citri-control/token
 openssl rand -hex 32 > ~/.config/citri-control/token
 
-# Render the systemd units + sudoers drop-in (root, on the target host):
+# Render the systemd units + sudoers drop-in, and write the install conf
+# ~/.config/citri-control/install.conf (root, on the target host):
 sudo citri-control install --allowed-host 100.144.33.185,cachyos-ia.netbird.grevire
 
-# Run it by hand (development):
-CITRI_CONTROL_SOCKET=/run/citri-control/control.sock \
-CITRI_CONTROL_TOKEN_FILE=~/.config/citri-control/token \
-CITRI_CONTROL_AUDIT_LOG=/var/lib/citri-control/audit.jsonl \
+# Run it by hand (development) — paths come from the install conf:
 citri-control serve
 ```
 
@@ -101,41 +99,24 @@ blocks it: observer updates only take a mutex, bump a version and broadcast.
 
 ### Full production example
 
-`examples/config_qwen4.ru` is the production-style config used in deployment:
-it loads a concrete engine via the launcher, mounts the dashboard on the same
-port as the API, and pins the allowed Host authorities (placeholders here —
-set the real ones via `CITRI_ALLOWED_HOST`):
+Engine processes are launched through the launcher script with positional
+arguments — engine and mode are both required:
 
-To switch engines, use a dedicated `.ru` per engine and point the launcher
-script at it — `examples/config_muse.ru` does the same for
-`MuseGlimmer15/RX7900XTX` (its preset `meta:int4` brings its own DFlash
-drafter and mmproj, so draft/vision default to ON; `CITRI_MODEL` can be a
-local GGUF path to bypass the Hub). `examples/run_citri.sh` wraps the
-launch: `ENGINE=qwen4|muse`, `MODE=production|development` (normal
-`gem install` vs. build-from-local-repo + `gem install --local`), and the
-usual `CITRI_*` variables.
-
-```ruby
-ENV['ROCM_PATH'] ||= '/opt/rocm'
-require 'citri'
-require 'citri/launcher'
-require 'citri/server'
-require 'citri/dashboard'
-
-engine = Citri::Launcher.load_engine('Qwen4/RX7900XTX').new(
-  model: ENV.fetch('CITRI_MODEL', '~/llm-lab/.../Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS.gguf'),
-  draft: ENV.fetch('CITRI_DRAFT', '~/draft/Qwen4-35B-A3B-DFlash2-BF16.gguf'),
-  context_size: Integer(ENV.fetch('CITRI_CTX', '262144')),
-  reasoning: ENV.fetch('CITRI_REASONING', 'high')
-)
-
-use Citri::Dashboard::Middleware, engine,
-    allowed_host: 'your-ip-or-hostname,your-fqdn'
-run Citri::Server.app(engine, host: nil)
+```sh
+examples/run_citri.sh qwen4 production    # normal `gem install` of the engine gem
+examples/run_citri.sh muse development    # build the local engine repo, `gem install --local`
 ```
 
-Run it with `rackup -o 0.0.0.0 -p 8080 config.ru`. One process then serves the
-OpenAI API, the chat UI and the dashboard on port 8080.
+`examples/config_qwen4.ru` is the production-style config used in deployment:
+it loads a concrete engine via the launcher, mounts the dashboard on the same
+port as the API, and pins the allowed Host authorities from the install conf.
+Engine parameters (model, draft, mmproj, context size, reasoning, cache) are
+literals in the `.ru` files — edit the `.ru` to change them; the launchers
+forward nothing.
+
+To switch engines, use a dedicated `.ru` per engine — `examples/config_muse.ru`
+does the same for `MuseGlimmer15/RX7900XTX` (its preset `meta:int4` brings its
+own DFlash drafter and mmproj, so draft/vision default to ON).
 
 ### Middleware options
 
@@ -147,22 +128,31 @@ OpenAI API, the chat UI and the dashboard on port 8080.
 Without `allowed_host:`, only loopback `Host` values (`localhost`, `127.0.0.1`,
 `::1`, optional port) are served on dashboard routes; anything else gets 400.
 
-### Environment variables (production config.ru)
+### Install configuration (`~/.config/citri-control/install.conf`)
 
-`examples/config_qwen4.ru` reads these, so the launcher script only has to
-export them:
+`citri-control install` writes one conf file with exactly these seven keys:
 
-| Variable | Default | Meaning |
-|----------|---------|---------|
-| `CITRI_MODEL` | Qwen4 GGUF path | Model file passed to the engine. |
-| `CITRI_MMPROJ` | `mmproj-BF16.gguf` next to `CITRI_MODEL` | Vision projector for Qwen4 (images enabled by default). |
-| `CITRI_DRAFT` | DFlash2 draft GGUF | Draft model; `false` or empty disables speculative decoding. On Muse, unset takes the preset's DFlash drafter (ON). |
-| `CITRI_CTX` | `262144` | Context size in tokens. |
-| `CITRI_REASONING` | `high` | Reasoning mode. |
-| `CITRI_CACHE_MIB` | `6144` | Engine cache size in MiB (6 GiB). |
-| `CITRI_ALLOWED_HOST` | `your-ip-or-hostname,your-fqdn` | Dashboard Host authorities; set the real values on your deployment. |
-| `CITRI_PUBLISHER_URL` | `http://127.0.0.1:8080` | Dashboard process: engine metrics endpoint to proxy `/metrics` and `/metrics/stream` from. |
-| `CITRI_DASHBOARD_PORT` | `8082` | Dashboard process: listen port (`PORT` overrides it in `run_dashboard.sh`). |
+```sh
+CITRI_USER='kirosbr'
+CITRI_DIR='/home/kirosbr/citri-dashboard-live'
+CITRI_ALLOWED_HOST='100.144.33.185,cachyos-ia.netbird.grevire'
+CITRI_PUBLISHER_URL='http://127.0.0.1:8080'
+CITRI_CONTROL_SOCKET='/run/citri-control/control.sock'
+CITRI_CONTROL_TOKEN_FILE='/home/kirosbr/.config/citri-control/token'
+CITRI_CONTROL_AUDIT_LOG='/var/lib/citri-control/audit.jsonl'
+```
+
+- **Who writes it:** `sudo citri-control install` only (root, mode 0644). To
+  change an installation value, re-run `install` with the new option.
+- **No secrets:** `CITRI_CONTROL_TOKEN_FILE` is the token's *path*; the token
+  itself stays 0600 and never appears in the conf.
+- The launchers (`examples/run_citri.sh`, `examples/run_dashboard.sh`) and the
+  control daemon read this file; the `.ru` files read it through
+  `Citri::Dashboard::Config.load`. A missing conf, or one whose `CITRI_DIR`
+  does not match the checkout, stops startup loudly with the remedy.
+- Engine parameters are not in the conf and not in the environment: they are
+  literals in `examples/config_*.ru` (model, draft, mmproj, context size,
+  reasoning, cache, mode). Edit the `.ru` to change them.
 
 ### Routes and query parameters
 
