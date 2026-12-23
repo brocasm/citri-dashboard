@@ -667,4 +667,32 @@ class RecorderTest < Minitest::Test
       assert_equal 'stop', entry[:finish]
     end
   end
+
+  def test_system_memory_from_meminfo_and_stubbed_rss
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'meminfo')
+      File.write(path, <<~MEMINFO)
+        MemTotal:       16384000 kB
+        MemFree:         1000000 kB
+        MemAvailable:    4194304 kB
+      MEMINFO
+      rec = Recorder.new(FakeEngine.new, meminfo_path: path, rss_kb: -> { 12_345 })
+      assert_equal({ total_kb: 16_384_000, available_kb: 4_194_304, process_rss_kb: 12_345 },
+                   rec.snapshot[:system])
+    end
+  end
+
+  def test_system_memory_missing_file_falls_back_to_nil_without_raising
+    rec = Recorder.new(FakeEngine.new, meminfo_path: '/nonexistent/meminfo', rss_kb: -> { 9999 })
+    assert_equal({ total_kb: nil, available_kb: nil, process_rss_kb: 9999 }, rec.snapshot[:system])
+  end
+
+  def test_system_memory_missing_memavailable_is_nil_not_fabricated
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'meminfo')
+      File.write(path, "MemTotal:       16384000 kB\nMemFree:         1000000 kB\n")
+      rec = Recorder.new(FakeEngine.new, meminfo_path: path, rss_kb: -> { 777 })
+      assert_equal({ total_kb: 16_384_000, available_kb: nil, process_rss_kb: 777 }, rec.snapshot[:system])
+    end
+  end
 end

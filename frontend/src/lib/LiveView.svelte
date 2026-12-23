@@ -5,7 +5,7 @@
   import {
     EM_DASH, agg, contextInfo, decodeInfo, draftsView,
     finishCounts, fmt, fmtInt, phaseLabel, prefillInfo, progressbarAttrs,
-    totalsView, tweenDuration
+    ramInfo, totalsView, tweenDuration
   } from '#lib/derive.js';
 
   let { snapshot = null, status = 'connecting', intervalMs = 2000, dropsEnabled = true, onDropsChange = () => {} } = $props();
@@ -44,6 +44,7 @@
     live && finite(live.prompt_total) && live.prompt_total > 0 ? fmtInt(live.prompt_total) : EM_DASH
   );
   const stateKey = $derived(live ? live.state : 'connecting');
+  const ram = $derived(ramInfo(snapshot ? snapshot.system : null));
 </script>
 
 <section class="grid cards" aria-label="Key indicators">
@@ -74,6 +75,14 @@
   <div class="card">
     <div class="label">Drafts (acc/offered)</div>
     <div class="value wrap num">{draftsView(totals)}</div>
+  </div>
+  <div class="card">
+    <div class="label">RAM available</div>
+    <div class="value wrap num">{ram.available} · {ram.percent}</div>
+  </div>
+  <div class="card">
+    <div class="label">Dashboard RAM</div>
+    <div class="value num">{ram.process}</div>
   </div>
 </section>
 

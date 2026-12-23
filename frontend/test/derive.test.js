@@ -6,7 +6,7 @@ import {
   fmt, fmtInt, fmtCount, agg, timeLabel, finishVariant, finishLabel,
   prefillInfo, decodeInfo, contextInfo, pct, totalsView, draftsView,
   finishCounts, statsRow, mapRequestRow, filterRequests, searchRequests,
-  progressbarAttrs, phaseLabel, tweenDuration, TRANSPORT_LABELS,
+  progressbarAttrs, phaseLabel, tweenDuration, ramInfo, TRANSPORT_LABELS,
   STATE_VARIANT, FINISH_VARIANT,
   EM_DASH, PLACEHOLDER_ROW_MESSAGES
 } from '../src/lib/derive.js';
@@ -297,4 +297,19 @@ test('sample snapshot maps cleanly', () => {
   const s = sampleSnapshot();
   assert.equal(agg(s.stats.wall_s, 'mean', 2), '2.35');
   assert.equal(fmtCount(s.totals.prompt_tokens + s.totals.output_tokens), '2.1K');
+});
+
+test('ramInfo: kB → GiB (1 decimal) / MiB (int), percent 1 decimal', () => {
+  assert.deepEqual(
+    ramInfo({ total_kb: 16384000, available_kb: 4194304, process_rss_kb: 12345 }),
+    { available: '4.0 GiB', percent: '25.6%', total: '15.6 GiB', process: '12 MiB' });
+  assert.deepEqual(ramInfo(null),
+    { available: EM_DASH, percent: EM_DASH, total: EM_DASH, process: EM_DASH });
+  assert.deepEqual(ramInfo(undefined),
+    { available: EM_DASH, percent: EM_DASH, total: EM_DASH, process: EM_DASH });
+  assert.deepEqual(ramInfo({}),
+    { available: EM_DASH, percent: EM_DASH, total: EM_DASH, process: EM_DASH });
+  assert.equal(ramInfo({ total_kb: 0, available_kb: 0, process_rss_kb: null }).percent, EM_DASH);
+  assert.equal(ramInfo({ total_kb: 1048576, available_kb: null, process_rss_kb: null }).process, EM_DASH);
+  assert.equal(ramInfo({ total_kb: NaN, available_kb: Infinity, process_rss_kb: 'x' }).total, EM_DASH);
 });
