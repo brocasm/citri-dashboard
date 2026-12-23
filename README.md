@@ -1,20 +1,27 @@
 # citri-dashboard
 
 Rack middleware for [Citri](https://github.com/kazuho/citri) (>= 0.1.4) that
-observes a running engine and serves live metrics and a monitoring dashboard:
+observes a running engine and serves live metrics and a monitoring dashboard.
 
-- `GET /metrics` — JSON snapshot (polling fallback), with optional
-  `?all_requests=true` and `?limit=N` query parameters.
+Citri serves an LLM engine (e.g. Qwen4 on ROCm) over an OpenAI-compatible HTTP
+API plus a chat UI. `citri-dashboard` sits in front of that server: it registers
+one observer on the engine, records every request, and exposes the results as
+JSON, SSE and a static SvelteKit dashboard — all on the same port as the API.
+
+## What it serves
+
+- `GET /metrics` — JSON snapshot (polling fallback), optional
+  `?all_requests=true` and `?limit=N`.
 - `GET /metrics/stream` — SSE stream of the same snapshot shape (Rack 3
-  streaming body, coalesced updates <= 10 Hz, 15 s keepalive comments).
-- `GET /monitor` and `/monitor/*` — committed SvelteKit static dashboard build
-  (served from `build_root:`, default `lib/citri/dashboard/build`; an absent
-  build directory simply yields 404).
+  streaming body, coalesced updates <= 10 Hz, 15 s keepalive, `retry: 2000`).
+  503 when the subscriber cap (default 8) is reached.
+- `GET /monitor` and `/monitor/*` — committed static dashboard build
+  (default `build_root: lib/citri/dashboard/build`; absent build yields 404).
 
-Everything else passes through to `Citri::Server.app` untouched. No `cache_session`,
-park or cold-cache values are fabricated: those schema keys are always present
-and `null` until the optional upstream hook fields appear on observe events
-(see `docs/upstream-cache-session.md`).
+Everything else passes through to `Citri::Server.app` untouched. No
+`cache_session`, park or cold-cache values are fabricated: those keys stay
+`null` until the optional upstream hook lands (see
+`docs/upstream-cache-session.md`).
 
 ## Installation
 
@@ -22,12 +29,11 @@ and `null` until the optional upstream hook fields appear on observe events
 gem 'citri-dashboard'
 ```
 
+Requires Ruby >= 3.2 and `rack ~> 3.0`.
+
 ## Usage
 
-The maintainer's illustrative snippet for the abandoned core-side metrics used
-`require 'citri/metrics'` / `Citri::Metrics::Middleware`. That name belongs to
-the abandoned work and is **not** aliased here. This gem follows the RubyGems
-convention `citri-dashboard` -> `citri/dashboard`:
+Mount the middleware in front of the Citri server in a Rack `config.ru`:
 
 ```ruby
 require 'citri'
@@ -35,38 +41,72 @@ require 'citri/dashboard'
 
 engine = Citri::Engine.new # your engine (citri >= 0.1.4)
 
-use Citri::Dashboard::Middleware, engine # add allowed_host: '100.144.33.185' to serve a private Netbird IP
+use Citri::Dashboard::Middleware, engine
 run Citri::Server.app(engine, host: '127.0.0.1')
 ```
 
-See `examples/config.ru` for a runnable snippet. The middleware registers
-exactly one observer on the engine (`engine.observe`) and never blocks it:
-observer updates only take a mutex, bump a version and broadcast.
+The middleware registers exactly one observer (`engine.observe`) and never
+blocks it: observer updates only take a mutex, bump a version and broadcast.
+
+### Full production example
+
+`examples/config_prod.ru` is the config used on cachyos-ia: it loads a
+concrete engine via the launcher, mounts the dashboard on the same port as the
+API, and pins the Netbird hosts:
+
+```ruby
+ENV['ROCM_PATH'] ||= '/opt/rocm'
+require 'citri'
+require 'citri/launcher'
+require 'citri/server'
+require 'citri/dashboard'
+
+engine = Citri::Launcher.load_engine('Qwen4/RX7900XTX').new(
+  model: ENV.fetch('CITRI_MODEL', '~/llm-lab/.../Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS.gguf'),
+  draft: ENV.fetch('CITRI_DRAFT', '~/draft/Qwen4-35B-A3B-DFlash2-BF16.gguf'),
+  context_size: Integer(ENV.fetch('CITRI_CTX', '262144')),
+  reasoning: ENV.fetch('CITRI_REASONING', 'high')
+)
+
+use Citri::Dashboard::Middleware, engine,
+    allowed_host: '100.144.33.185,cachyos-ia.netbird.grevire'
+run Citri::Server.app(engine, host: nil)
+```
+
+Run it with `rackup -o 0.0.0.0 -p 8080 config.ru`. One process then serves the
+OpenAI API, the chat UI and the dashboard on port 8080.
+
+### Middleware options
+
+| Option | Default | Meaning |
+|--------|---------|---------|
+| `allowed_host:` | loopback only | Comma-separated list of exact Host authorities to accept beside loopback: IP literals (IPv4/IPv6, optional brackets) or exact DNS FQDNs. No wildcards, ports, CIDR or schemes; malformed lists raise `ArgumentError` at startup. |
+| `build_root:` | `lib/citri/dashboard/build` | Directory served under `/monitor`. |
+
+Without `allowed_host:`, only loopback `Host` values (`localhost`, `127.0.0.1`,
+`::1`, optional port) are served on dashboard routes; anything else gets 400.
+
+### Environment variables (production config.ru)
+
+`examples/config_prod.ru` reads these, so the launcher script only has to
+export them:
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `CITRI_MODEL` | Qwen4 GGUF path | Model file passed to the engine. |
+| `CITRI_DRAFT` | DFlash2 draft GGUF | Draft model; set empty to disable speculative decoding. |
+| `CITRI_CTX` | `262144` | Context size in tokens. |
+| `CITRI_REASONING` | `high` | Reasoning mode. |
+| `CITRI_CACHE_MIB` | `512` | Engine cache size in MiB. |
+| `CITRI_ALLOWED_HOST` | `100.144.33.185,cachyos-ia.netbird.grevire` | Dashboard Host authorities. |
 
 ### Routes and query parameters
 
 | Route | Method | Notes |
 |-------|--------|-------|
 | `/metrics` | GET, HEAD | JSON snapshot; `?all_requests=true` returns full history, `?limit=N` caps the request list (invalid values fall back to the default cap of 12). |
-| `/metrics/stream` | GET | SSE; first frame `retry: 2000`, then `event: snapshot` frames. Ignores query parameters. 503 when the subscriber cap (default 8) is reached. |
-| `/monitor`, `/monitor/*` | GET, HEAD, OPTIONS | Static files from `build_root:` (default `lib/citri/dashboard/build`); immutable assets under `/monitor/_app/immutable/` get `cache-control: public, max-age=31536000, immutable`, everything else `no-cache`. |
-
-Only loopback `Host` values (`localhost`, `127.0.0.1`, `::1`, optional port)
-are served on these routes; anything else gets 400. To expose the routes on a
-private network interface (e.g. a Netbird VPN IP or hostname), pass a
-comma-separated list of exact authorities:
-
-```ruby
-use Citri::Dashboard::Middleware, engine,
-    allowed_host: '100.144.33.185,cachyos-ia.netbird.grevire'
-```
-
-Each entry is either an IP literal (IPv4/IPv6, bracketed IPv6 Host form also
-accepted, no port or CIDR) or an exact DNS FQDN — no wildcards, underscores,
-ports or schemes. Malformed or empty lists raise `ArgumentError` at startup.
-Each listed authority (case-insensitive, optional port) plus loopback is then
-accepted; anything else still gets 400. Requests to other paths
-pass through to the inner app.
+| `/metrics/stream` | GET | SSE; first frame `retry: 2000`, then `event: snapshot` frames. Ignores query parameters. |
+| `/monitor`, `/monitor/*` | GET, HEAD, OPTIONS | Static files; immutable assets under `/monitor/_app/immutable/` get `cache-control: public, max-age=31536000, immutable`, everything else `no-cache`. 304 responses carry no `content-type` (Rack::Lint). |
 
 ### Wire schema (summary)
 
@@ -87,18 +127,14 @@ pass through to the inner app.
   `prompt_tok_s`, `decode_tok_s`, `wall_s`; `finish_counts`: counts per finish
   reason.
 
-The SSE stream emits the identical snapshot shape as `event: snapshot` frames,
-so polling and streaming never drift.
+The SSE stream emits the identical snapshot shape, so polling and streaming
+never drift.
 
 ## Dashboard frontend
 
 The SvelteKit app lives in `frontend/` (private; not published to npm). Its
-static build is committed under `lib/citri/dashboard/build/` and served by
-`Citri::Dashboard::Middleware` at `/monitor` with the default
-`build_root = lib/citri/dashboard/build` (override with `build_root:`).
-Rebuilding must reproduce the committed tree.
-
-Install dependencies, test, build and copy the output into the gem:
+static build is committed under `lib/citri/dashboard/build/` and served at
+`/monitor`. Rebuilding must reproduce the committed tree.
 
 ```sh
 cd frontend
@@ -117,15 +153,14 @@ the repository root; it serves the real Middleware with a synthetic engine on
 port 18080:
 
 ```sh
-docker run --rm -p 100.144.94.151:18080:18080 -v "$PWD":/repo -w /repo \
+docker run --rm -p 127.0.0.1:18080:18080 -v "$PWD":/repo -w /repo \
   ruby:3.3 sh -c "gem install --no-document rack rackup webrick >/dev/null && \
                   ruby -Ilib test/support/visual_harness.rb"
 ```
 
-Use `-p 127.0.0.1:18080:18080` when the tailscale address is unavailable, then
-open `http://127.0.0.1:18080/monitor` (or the bound address). The harness
-rewrites `Host` to loopback for delegated requests only; production Host
-validation is unchanged. Control routes: `GET /__harness/reset`,
+Open `http://127.0.0.1:18080/monitor`. The harness rewrites `Host` to loopback
+for delegated requests only; production Host validation is unchanged. Control
+routes: `GET /__harness/reset`,
 `GET /__harness/state?name=idle|populate|prefill|thinking|writing|tool_call|error`,
 `GET /__harness/mode?stream=live|delayed|closed&metrics=ok|fail`.
 
@@ -143,3 +178,7 @@ docker run --rm -v "$PWD":/src -w /src ruby:3.3 bash -lc \
 `docs/upstream-cache-session.md` holds the drafted GitHub issue and minimal
 patch proposing `cache_session` / cache-identity fields on observe events.
 **NOT PUBLISHED** — publication is a PO gate.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
