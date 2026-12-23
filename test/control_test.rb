@@ -576,6 +576,17 @@ class ControlInstallerTest < Minitest::Test
     refute File.exist?(conf)
   end
 
+  # A lone \r (no \n) must be rejected too: bash and Ruby disagree on it,
+  # so a hand-set value with \r would source differently than it parses.
+  def test_install_rejects_values_with_carriage_return
+    conf = File.join(@dir, 'install.conf')
+    err = assert_raises(Citri::Dashboard::Control::Error) do
+      install(conf_path: conf, socket: "/run/citri-control\r.sock")
+    end
+    assert_match(/quote|newline/i, err.message)
+    refute File.exist?(conf)
+  end
+
   def test_remove_keeps_the_conf
     conf = File.join(@dir, 'install.conf')
     install(conf_path: conf)

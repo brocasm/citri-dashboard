@@ -23,7 +23,8 @@ class NoEnvTest < Minitest::Test
       allowed_file = File.basename(path) == 'control.rb'
       File.readlines(path).each_with_index do |line, i|
         next unless line.match?(/ENV\[/) || line.match?(/ENV\.fetch/)
-        next if allowed_file && (line.include?('SUDO_USER') || line.include?('USER'))
+        # Exact-line allowlist: only the SUDO_USER/USER lines of control.rb.
+        next if allowed_file && line.match?(/ENV\[['"](?:SUDO_USER|USER)['"]\]/)
         violations << "#{path}:#{i + 1}: #{line.chomp}"
       end
     end
@@ -34,7 +35,7 @@ class NoEnvTest < Minitest::Test
   def test_unit_templates_have_no_environment_lines
     Dir[File.join(TEMPLATE_DIR, '*.service')].each do |path|
       hits = File.readlines(path).each_with_index.filter_map do |line, i|
-        [i + 1, line.chomp] if line.start_with?('Environment=')
+        [i + 1, line.chomp] if line.match?(/^Environment=/)
       end
       assert_empty hits, "no Environment= lines allowed in #{path}: #{hits.inspect}"
     end
