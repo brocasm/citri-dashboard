@@ -696,6 +696,19 @@ class RecorderTest < Minitest::Test
     end
   end
 
+  def test_default_rss_lambda_reads_proc_status_without_getrusage
+    rss = Recorder.new(FakeEngine.new).send(:self_process_rss_kb)
+    skip 'no /proc in test environment' if rss.nil?
+    assert_kind_of Integer, rss
+    assert_operator rss, :>, 0
+  end
+
+  def test_rss_lambda_failure_yields_nil_without_raising
+    rec = Recorder.new(FakeEngine.new, meminfo_path: '/nonexistent/meminfo',
+                       rss_kb: -> { raise NoMethodError, "undefined method 'getrusage'" })
+    assert_equal({ total_kb: nil, available_kb: nil, process_rss_kb: nil }, rec.snapshot[:system])
+  end
+
   def test_close_flag_is_idempotent
     rec = Recorder.new(FakeEngine.new)
     assert_equal false, rec.closing?
