@@ -66,6 +66,7 @@ Expose keyless cache-lineage id on `observe` events
 
 ```diff
 diff --git a/lib/citri/open_ai.rb b/lib/citri/open_ai.rb
+index 71f6568..6f7bcf6 100644
 --- a/lib/citri/open_ai.rb
 +++ b/lib/citri/open_ai.rb
 @@ -34,6 +34,9 @@ module Citri
@@ -75,7 +76,7 @@ diff --git a/lib/citri/open_ai.rb b/lib/citri/open_ai.rb
 +      # The keyless PromptCache lineage id the request used; set by
 +      # PromptCache#generate. Nil for keyed requests and other engines.
 +      attr_accessor :cache_session
-
+ 
        def start_prompt(fresh, cached)
          @prompt_n, @cache_n = fresh, cached
 @@ -137,11 +140,13 @@ module Citri
@@ -116,6 +117,7 @@ diff --git a/lib/citri/open_ai.rb b/lib/citri/open_ai.rb
          end
        end
 diff --git a/lib/citri/prompt_cache.rb b/lib/citri/prompt_cache.rb
+index c24ec86..415028f 100644
 --- a/lib/citri/prompt_cache.rb
 +++ b/lib/citri/prompt_cache.rb
 @@ -90,7 +90,7 @@ module Citri
@@ -125,6 +127,7 @@ diff --git a/lib/citri/prompt_cache.rb b/lib/citri/prompt_cache.rb
 -    Parked = Struct.new(:key, :tokens, :kv, :state, :checkpoints, :bytes)
 +    Parked = Struct.new(:key, :tokens, :kv, :state, :checkpoints, :bytes, :park)
      attr_reader :cached_tokens
+ 
      def initialize(capacity, sessions: 4, ram_mib: 1024, storage: :ram)
 @@ -99,6 +99,9 @@ module Citri
        @file_backed = storage == :file
@@ -164,6 +167,7 @@ diff --git a/lib/citri/prompt_cache.rb b/lib/citri/prompt_cache.rb
 -      @parked << Parked.new(@key,tokens.dup,kv,state,points,bytes)
 +      @parked << Parked.new(@key,tokens.dup,kv,state,points,bytes,@key.nil? ? @park : nil)
      end
+ 
      # The gap between neighboring checkpoints may grow with their distance from
 ```
 
