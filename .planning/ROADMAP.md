@@ -58,3 +58,34 @@ Plans:
 - [ ] 04-PLAN.md — 3 waves / 9 tasks (W1 conf core, W2 consumers, W3 verify
 + PO redeploy gate). Research skipped (scope = Phase 2 incident + config audit).
 Context: 04-CONTEXT.md
+
+### Phase 5: Routeur unifié & management de modèles (Captured — explore 2026-12-23)
+
+PO direction (explore 2026-12-23): reverse proxy type llama.cpp router devient
+l'entrée unique sur 8080 ; moteurs sur 127.0.0.1 port aléatoire ; routage OpenAI par
+champ `model` du body ; mapping modèle→backend lu dans les `.ru` et maintenu par le
+routeur ; spawn enfants Ruby directs (pas de systemd, pas de sudo — portabilité
+Alpine) ; fallback = backend monté ; auto-switch configurable (défaut false) ;
+Bearer token partout (API + `/dashboard*`).
+
+- [ ] R-17: Reverse proxy unifié 8080 — entrée unique API + dashboard ; `/dashboard*`
+  vers le dashboard, reste routé vers le bon moteur (port aléatoire 127.0.0.1).
+- [ ] R-18: Routage par `model` du body (contrat OpenAI) ; mapping modèle→backend→port
+  lu dans les `.ru`, maintenu en mémoire par le routeur (démon monolithique).
+- [ ] R-19: Spawn des engines en enfants Ruby directs (`Process.spawn`, ports
+  aléatoires bind `:0`) — pas de systemd, pas de sudo ; aucun modèle démarré au boot.
+- [ ] R-20: Fallback = backend monté (modèle inconnu) ; switch strict par défaut ;
+  auto-switch configurable (défaut false) = unload/load automatique.
+- [ ] R-21: Bearer token sur toutes les requêtes (API + dashboard), dans la conf
+  d'install partagée (cohérent Phase 4 — pas de variable d'environnement).
+- [ ] R-22: Un seul service monolithique (contrôleur + routeur + dashboard) sur
+  socket/port unique 8080 ; auto-up configurable au lancement ; helper CLI
+  optionnel systemd/openrc pour boot du contrôleur ; cascade kill des enfants
+  si le contrôleur down (pas de doublons fantômes).
+
+Details: `.planning/notes/router-phase5-architecture.md`, R-17..R-21 dans
+`.planning/REQUIREMENTS.md`, questions ouvertes dans `.planning/research/questions.md`.
+Ordre d'arrivée vs Phases 3/4 à trancher (PO).
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 5 to break down)
