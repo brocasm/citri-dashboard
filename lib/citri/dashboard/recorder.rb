@@ -28,7 +28,9 @@ module Citri
       def initialize(engine, history_limit: 500, snapshot_limit: 12, max_subscribers: 8,
                      keepalive_interval: 15.0, min_interval: 0.1,
                      monotonic_clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) },
-                     wall_clock: -> { Time.now.to_f })
+                     wall_clock: -> { Time.now.to_f },
+                     meminfo_path: '/proc/meminfo',
+                     rss_kb: -> { Process.getrusage(Process::RUSAGE_SELF).maxrss })
         raise ArgumentError, 'engine must respond to #observe (citri >= 0.1.4 required)' unless engine.respond_to?(:observe)
 
         @history_limit = history_limit
@@ -38,6 +40,8 @@ module Citri
         @min_interval = min_interval
         @monotonic_clock = monotonic_clock
         @wall_clock = wall_clock
+        @meminfo_path = meminfo_path
+        @rss_kb = rss_kb
 
         @lock = Mutex.new
         @cv = ConditionVariable.new
@@ -143,7 +147,10 @@ module Citri
           totals: totals,
           stats: compute_stats(entries),
           finish_counts: finish_counts,
-          time: @wall_clock.call.round(3)
+          time: @wall_clock.call.round(3),
+          # ponytail: /proc read per snapshot (SSE ~0.1 s floor); add a TTL
+          # cache only if profiling shows it matters.
+          system: read_system_memory
         }
       end
 
@@ -329,6 +336,29 @@ module Citri
         return sorted[lo].to_f if lo == hi
 
         sorted[lo] + (rank - lo) * (sorted[hi] - sorted[lo])
+      end
+
+      # Honest /proc/meminfo read: missing/unreadable file or a missing key
+      # yields nil for that key, never a fabricated value; never raises.
+      def read_system_memory
+        rss = begin
+          int_value(@rss_kb.call, nil)
+        rescue StandardError
+          nil
+        end
+        total = nil
+        available = nil
+        begin
+          File.foreach(@meminfo_path) do |line|
+            case line
+            when /\AMemTotal:\s*(\d+)\s*kB/ then total = Regexp.last_match(1).to_i
+            when /\AMemAvailable:\s*(\d+)\s*kB/ then available = Regexp.last_match(1).to_i
+            end
+          end
+        rescue StandardError
+          total = available = nil
+        end
+        { total_kb: total, available_kb: available, process_rss_kb: rss }
       end
 
       def read_engine_info(engine)

@@ -146,6 +146,22 @@ export function finishCounts(counts) {
   return { stop: get('stop'), error: get('error'), disconnect: get('disconnect'), rejected: get('rejected') };
 }
 
+// --- system RAM (snapshot.system; kB from /proc/meminfo + RSS) ------------
+
+const KB_PER_GIB = 1_048_576;
+
+export function ramInfo(system) {
+  const total = system && isNum(system.total_kb) ? system.total_kb : null;
+  const available = system && isNum(system.available_kb) ? system.available_kb : null;
+  const process = system && isNum(system.process_rss_kb) ? system.process_rss_kb : null;
+  return {
+    available: available === null ? EM_DASH : `${fmt(available / KB_PER_GIB, 1)} GiB`,
+    percent: pct(available, total),
+    total: total === null ? EM_DASH : `${fmt(total / KB_PER_GIB, 1)} GiB`,
+    process: process === null ? EM_DASH : `${fmt(process / 1024)} MiB`
+  };
+}
+
 // --- stats distribution rows ----------------------------------------------
 
 const STAT_KEYS = ['mean', 'median', 'p95', 'min', 'max'];
