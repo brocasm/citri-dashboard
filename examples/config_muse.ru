@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 # Production config.ru for the MuseGlimmer15/RX7900XTX engine.
-# Same wiring as config_prod.ru (dashboard middleware + Citri server on the
+# Same wiring as config_qwen4.ru (dashboard middleware + Citri server on the
 # same port); switch engines by pointing the launcher script at this file.
 #
 # Engine parameters come from the environment:

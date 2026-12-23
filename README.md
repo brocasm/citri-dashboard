@@ -51,7 +51,7 @@ blocks it: observer updates only take a mutex, bump a version and broadcast.
 
 ### Full production example
 
-`examples/config_prod.ru` is the production-style config used in deployment:
+`examples/config_qwen4.ru` is the production-style config used in deployment:
 it loads a concrete engine via the launcher, mounts the dashboard on the same
 port as the API, and pins the allowed Host authorities (placeholders here —
 set the real ones via `CITRI_ALLOWED_HOST`):
@@ -99,7 +99,7 @@ Without `allowed_host:`, only loopback `Host` values (`localhost`, `127.0.0.1`,
 
 ### Environment variables (production config.ru)
 
-`examples/config_prod.ru` reads these, so the launcher script only has to
+`examples/config_qwen4.ru` reads these, so the launcher script only has to
 export them:
 
 | Variable | Default | Meaning |
