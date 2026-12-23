@@ -144,10 +144,12 @@ Notes for the upstream PR (mention in the PR, not in the diff):
 - **Covers every engine, verified**: the change lives in the core, not in any
   engine. `citri-qwen4-rx7900xtx` (`record_token` first in its decode loop) and
   `citri-museglimmer15-rx7900xtx` (`4c4688d`, `record_token` first at
-  rx7900xtx.rb:195) both benefit with zero engine changes. Muse is the stronger
-  case for `- @excluded_decode`: its decode-phase `excluded` blocks (drafter
-  restore, encoder close — muse_prompt_cache.rb:205/253/289) would otherwise
-  make the live rate wrong whenever a drafter reloads.
+  rx7900xtx.rb:195) both benefit with zero engine changes. The
+  `- @excluded_decode` term exists so that any mid-decode `excluded` block (an
+  engine's weight swaps, for instance) is measured exactly the way `to_h`
+  measures it — Muse's own `excluded` calls all run before `finish_prompt`, so
+  they route to `@excluded_prompt` and leave `@excluded_decode` at 0, but the
+  term keeps `decode_progress` a faithful mirror of `to_h` for any engine.
 - Add a test in `test/open_ai_test.rb` next to `test_observers_see_each_completion`:
   observer receives `predicted_n`/`predicted_ms` on decode `:progress`
   (`predicted_n` current per piece, `predicted_ms` 0 until the second token),

@@ -11,9 +11,10 @@
 ## Issue 1 — Expose cache identity and keyless park id on `observe` events
 
 **Target**: `kazuho/citri`
-**Review status**: draft written (research contract §8.3/§8.4); NOT yet sent to
-combo-review for this consolidated file — the standalone doc was reviewed in an
-earlier session. Re-review pending if you want it folded into this file.
+**Review status**: body reviewed and accurate against 0.1.4; patch block below
+restored from the verified standalone diff (`docs/upstream-cache-session.md`)
+after the consolidated version was found corrupted — re-run `git apply --check`
+before publishing.
 
 ### Title
 
@@ -60,7 +61,7 @@ Expose cache identity and keyless park id on `observe` events
 > forwarding the fields in `notify`. I'm happy to send a PR if you'd prefer;
 > exact small patch below / can share it. Thanks!
 
-### Minimal patch (draft, from `docs/upstream-cache-session.md`)
+### Minimal patch (draft, verified standalone diff — `open_ai.rb` + `prompt_cache.rb`)
 
 ```diff
 --- a/lib/citri/open_ai.rb
@@ -69,23 +70,116 @@ Expose cache identity and keyless park id on `observe` events
        attr_reader :predicted_n
        # Called with llama.cpp's prompt_progress fields during prefill.
        attr_accessor :on_progress
-+      # Set by PromptCache for a keyless session: a stable park id carried
-+      # across park/resume. Nil for keyed requests and non-PromptCache engines.
++      # The keyless PromptCache park the request used; set by
++      # PromptCache#generate. Nil for keyed requests and other engines.
 +      attr_accessor :cache_session
-@@ -242,6 +245,8 @@
-             notify(:start, id: id, prompt_tokens: prompt_tokens, limit: limit)
+
+       def start_prompt(fresh, cached)
+         @prompt_n, @cache_n = fresh, cached
+@@ -136,12 +139,15 @@
+     # thread while it holds SLOT, so observers must be quick. They only
+     # observe: the return value is ignored, and an observer that raises is
+     # logged and skipped. Events, with the request's id in fields:
+-    #   :start    prompt_tokens:, limit:
+-    #   :progress processed:, total: while the prompt fills; field: (:content,
+-    #             :reasoning_content or :tool_calls) for each piece of output
++    #   :start    prompt_tokens:, limit:, cache_key:, conversation_id:
++    #   :progress processed:, total:, cache_session: while the prompt fills;
++    #             field: (:content, :reasoning_content or :tool_calls) for each
++    #             piece of output
+     #   :finish   finish: (the finish reason, 'error' or 'disconnect'), usage:
+     #             (nil unless it finished), timings: (Timings#to_h, nil if it
+-    #             failed before the prompt), error: (the exception's class name)
++    #             failed before the prompt), error: (the exception's class name),
++    #             cache_key:, conversation_id:, cache_session: (an integer only
++    #             for keyless PromptCache sessions)
+     def observe(&observer)
+       (@observers ||= []) << observer
+       self
+@@ -239,12 +245,14 @@
+         SLOT.synchronize do
+           finish, usage, error = 'error', nil, nil
+           begin
+-            notify(:start, id: id, prompt_tokens: prompt_tokens, limit: limit)
 +            notify(:start, id: id, prompt_tokens: prompt_tokens, limit: limit,
-+                   cache_key: request.cache_key, conversation_id: request.conversation_id)
-@@ -271,6 +276,8 @@
-             notify(:finish, id: id, finish: finish, usage: usage,
--                   timings: (timings.to_h rescue nil), error: error) if @observers
-+                   timings: (timings.to_h rescue nil), error: error,
-+                   cache_key: request.cache_key, conversation_id: request.conversation_id,
++                   cache_key: request.cache_key, conversation_id: conversation_id)
+             if @observers
+               progress_report = timings.on_progress
+               timings.on_progress = lambda do |fields|
+                 progress_report&.call(fields)
+-                notify(:progress, id: id, processed: fields[:processed], total: fields[:total])
++                notify(:progress, id: id, processed: fields[:processed], total: fields[:total],
++                       cache_session: timings.cache_session)
+               end
+               observed = emit
+               emit = lambda do |field, value|
+@@ -268,7 +276,9 @@
+             error = e.class.name
+             raise
+           ensure
+-            notify(:finish, id: id, finish: finish, usage: usage, timings: (timings.to_h rescue nil), error: error) if @observers
++            notify(:finish, id: id, finish: finish, usage: usage, timings: (timings.to_h rescue nil),
++                   error: error, cache_key: request.cache_key, conversation_id: conversation_id,
 +                   cache_session: timings.cache_session) if @observers
+           end
+         end
+       end
+--- a/lib/citri/prompt_cache.rb
++++ b/lib/citri/prompt_cache.rb
+@@ -90,7 +90,7 @@
+   class PromptCache
+     Cancelled = Citri::Cancelled
+     SPACING = 8192
+-    Parked = Struct.new(:key, :tokens, :kv, :state, :checkpoints, :bytes)
++    Parked = Struct.new(:key, :tokens, :kv, :state, :checkpoints, :bytes, :park)
+     attr_reader :cached_tokens
+
+     def initialize(capacity, sessions: 4, ram_mib: 1024, storage: :ram)
+@@ -99,6 +99,9 @@
+       @file_backed = storage == :file
+       @session_limit, @budget = sessions, ram_mib*1024**2
+       @parked = []
++      # Passive observability id for keyless sessions: park 0 is the initial
++      # identity; each later one gets the next integer, carried through park/resume.
++      @next_park, @park = 0, 0
+       @checkpoints = {}
+       @capacity = capacity
+     end
+@@ -123,6 +126,12 @@
+       end
+       trim_parked(@session_limit-1, @checkpoints.size*state_bytes)
+       @key = key
++      # A keyless request starting from position 0 is a new session identity:
++      # it gets the next park id. Continuations and resumes keep the current one.
++      if key.nil? && position.zero?
++        @park, @next_park = @next_park, @next_park + 1
++      end
++      timings&.cache_session = key.nil? ? @park : nil
+       @cached_tokens = @target.position
+       fresh = ids.size - @cached_tokens - (limit.zero? ? 1 : 0)
+       timings&.start_prompt(fresh, @cached_tokens)
+@@ -277,6 +286,7 @@
+       # re-prefilling tens of thousands of tokens.
+       fork = position < entry.tokens.size
+       park unless entry.key && entry.key == @key
++      @park = entry.park if entry.park
+       @target.transfer_kv(position,entry.kv,entry.tokens.size)
+       @target.tokens.replace(entry.tokens.first(position))
+       restore(position, position == entry.tokens.size ? entry.state : entry.checkpoints.fetch(position))
+@@ -338,7 +348,7 @@
+         kv.close if @file_backed
+         raise
+       end
+-      @parked << Parked.new(@key,tokens.dup,kv,state,points,bytes)
++      @parked << Parked.new(@key,tokens.dup,kv,state,points,bytes,@key.nil? ? @park : nil)
+     end
+
+     # The gap between neighboring checkpoints may grow with their distance from
 ```
 
-(Companion hunk in `lib/citri/prompt_cache.rb` produces the keyless park id —
-see the standalone doc for the full diff and verification notes.)
+Note for the issue body (one line, from the review): a keyless fork keeps the
+original parked entry, so two live branches of one keyless lineage can share
+the same park id while both exist — common ancestry, acceptable for grouping.
 
 ---
 
@@ -190,13 +284,14 @@ end
 
 ### PR notes
 
-- Existing test to adjust: `test_observers_see_each_completion` (line 258)
-  asserts exact hash `{id:, field:}` — fix with `f.slice(:id, :field)`.
+- Existing test to adjust: `test_observers_see_each_completion` — the exact-hash
+  assertion at line 258 breaks; fix with `f.slice(:id, :field)`.
 - Covers every engine, verified: change lives in core, not engines.
   `citri-qwen4-rx7900xtx` and `citri-museglimmer15-rx7900xtx` (`4c4688d`) both
-  call `record_token` first in their decode loop; Muse additionally uses
-  decode-phase `excluded` blocks (drafter restore, encoder close), which the
-  `- @excluded_decode` term covers.
+  call `record_token` first in their decode loop. The `- @excluded_decode`
+  term keeps `decode_progress` a faithful mirror of `to_h` for any engine with
+  a mid-decode `excluded` block (Muse's own `excluded` calls all run before
+  `finish_prompt`, routing to `@excluded_prompt`).
 - `predicted_ms` is 0 until the second token; monitors treat 0 as "no rate yet".
 - Non-streaming completions get the same fields (shared wrap).
 
@@ -205,6 +300,9 @@ end
 ## Sequencing note
 
 Issue 2 (decode progress) is the one the live tok/s needs and is fully
-reviewed/verified. Issue 1 (cache identity) is older and reviewed separately;
-it can be published independently or folded into one issue if preferred. Both
-are additive and inert when unused, so they don't conflict.
+reviewed/verified. Issue 1 (cache identity) has a sound body but its patch
+block was restored from the standalone verified diff — re-run `git apply
+--check` before publishing. Both are additive and inert when unused, and their
+hunks don't overlap (issue 1 touches open_ai.rb ~34-39/~136-145/~239-254/
+~268-272 + prompt_cache.rb; issue 2 touches ~55-64 and ~248-254), so they can
+be published independently or folded into one issue without conflict.
