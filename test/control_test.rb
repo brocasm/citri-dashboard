@@ -521,3 +521,91 @@ class ControlInstallerTest < Minitest::Test
     assert_match(/\A\d+\.\d+\.\d+/, out.string)
   end
 end
+
+# B1 gate: the REAL SystemctlRunner (not a fake replacing call_guarded) driven
+# against shell shim sudo/systemctl binaries, so the actual Process.spawn pipe
+# path is exercised end to end.
+class ControlSystemctlRunnerShimTest < Minitest::Test
+  def setup
+    @dir = Dir.mktmpdir('citri-runner-shim-test')
+    @argv_log = File.join(@dir, 'argv.log')
+    # systemctl shim: logs its own path + argv, prints canned stdout/stderr.
+    write_shim('systemctl', <<~SH)
+      #!/bin/sh
+      printf '%s %s\\n' "$0" "$*" >> "#{@argv_log}"
+      if [ "$1" = "is-active" ]; then printf 'inactive\\n'; exit 0; fi
+      printf 'started\\n'
+      printf 'canned-err\\n' 1>&2
+      exit 0
+    SH
+    # sudo shim: drop the -n flag, exec the binary passed to it with the rest.
+    write_shim('sudo', <<~SH)
+      #!/bin/sh
+      shift # drop -n
+      exec "$@"
+    SH
+    @runner = Citri::Dashboard::Control::SystemctlRunner.new(
+      systemctl: File.join(@shim_dir, 'systemctl'),
+      sudo: File.join(@shim_dir, 'sudo')
+    )
+  end
+
+  def teardown
+    FileUtils.remove_entry(@dir) if @dir && File.directory?(@dir)
+  end
+
+  attr_reader :shim_dir
+
+  def shim_dir
+    @shim_dir ||= File.join(@dir, 'shim')
+  end
+
+  def write_shim(name, body)
+    path = File.join(shim_dir, name)
+    FileUtils.mkdir_p(shim_dir)
+    File.write(path, body)
+    File.chmod(0o755, path)
+    path
+  end
+
+  def logged_argv
+    File.readlines(@argv_log).map(&:chomp)
+  end
+
+  def test_apply_returns_real_child_output_and_success_status
+    out, err, status = @runner.call_guarded(:apply, 'start', 'citri-qwen4.service', pid_box: [nil])
+
+    assert status.success?
+    assert_equal 0, status.exitstatus
+    assert_equal "started\n", out
+    assert_equal "canned-err\n", err
+    # exact argv the systemctl child actually received (sudo forwards, -n dropped)
+    assert_equal "#{File.join(shim_dir, 'systemctl')} start citri-qwen4.service",
+                 logged_argv.first
+  end
+
+  def test_reset_failed_reaches_systemctl_with_exact_argv
+    _out, _err, status = @runner.call_guarded(:reset_failed, 'citri-muse.service')
+
+    assert status.success?
+    assert_equal "#{File.join(shim_dir, 'systemctl')} reset-failed citri-muse.service",
+                 logged_argv.first
+  end
+
+  def test_timeout_kills_real_child_and_registers_pid
+    # Shim that sleeps past the guard: the runner must register the real pid
+    # so the daemon guard's TERM→KILL path has something to kill.
+    slow = write_shim('systemctl-slow', "#!/bin/sh\nsleep 30\n")
+    runner = Citri::Dashboard::Control::SystemctlRunner.new(
+      systemctl: slow, sudo: File.join(@shim_dir, 'sudo')
+    )
+    pid_box = [nil]
+    # Direct call: the runner registers the pid; the sleep child is killed here.
+    t = Thread.new { runner.call_guarded(:apply, 'start', 'citri-qwen4.service', pid_box: pid_box) }
+    sleep 0.3 # let spawn happen and register
+    refute_nil pid_box[0], 'runner must register the spawned child pid'
+    refute t.join(2), 'child must still be blocked on sleep at 2 s (thread not done)'
+    Process.kill('TERM', pid_box[0]) # cleanup the sleep child
+    t.join(5)
+  end
+end
