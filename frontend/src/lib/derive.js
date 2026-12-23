@@ -63,6 +63,25 @@ export function timeLabel(epochSeconds) {
   return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
+// --- info tab (snapshot.info) ----------------------------------------------
+
+// Update status → badge variant/label. unknown (nil) renders secondary —
+// never fabricated as "up to date".
+export const UPDATE_VARIANT = Object.freeze({
+  available: 'warning', current: 'success', unknown: 'secondary'
+});
+
+export function updateBadge(update) {
+  const available = update ? update.available : null;
+  if (available === true) return { variant: 'warning', label: 'update available' };
+  if (available === false) return { variant: 'success', label: 'up to date' };
+  return { variant: 'secondary', label: 'unknown' };
+}
+
+export function infoValue(value) {
+  return typeof value === 'string' && value.length > 0 ? value : EM_DASH;
+}
+
 export function finishVariant(finish) {
   return FINISH_VARIANT[finish] || 'secondary';
 }

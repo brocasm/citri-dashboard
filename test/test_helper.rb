@@ -18,7 +18,7 @@ TOTALS_KEYS = %i[requests prompt_tokens cached_tokens output_tokens prompt_ms
                  decode_ms drafts_offered drafts_accepted].sort.freeze
 STATS_KEYS = %i[mean median p95 min max n].sort.freeze
 TOP_LEVEL_KEYS = %i[engine live requests requests_kept totals stats
-                    finish_counts time system].freeze
+                    finish_counts time system info].freeze
 
 # Duck-typed Citri engine stand-in. `observe: false` makes respond_to?(:observe)
 # return false so the recorder raises ArgumentError.

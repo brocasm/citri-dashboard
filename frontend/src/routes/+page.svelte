@@ -7,6 +7,7 @@
   import LiveView from '#lib/LiveView.svelte';
   import RequestsView from '#lib/RequestsView.svelte';
   import StatsView from '#lib/StatsView.svelte';
+  import InfoView from '#lib/InfoView.svelte';
 
   const live = createLive();
   const BADGE_VARIANT = Object.freeze({
@@ -80,6 +81,7 @@
         <Tabs.Trigger value="live">Live</Tabs.Trigger>
         <Tabs.Trigger value="requests">Requests</Tabs.Trigger>
         <Tabs.Trigger value="stats">Stats</Tabs.Trigger>
+        <Tabs.Trigger value="info">Info</Tabs.Trigger>
       </Tabs.List>
 
       <Tabs.Content value="live" class="pt-4">
@@ -98,6 +100,10 @@
 
       <Tabs.Content value="stats" class="pt-4">
         <StatsView snapshot={live.snapshot} />
+      </Tabs.Content>
+
+      <Tabs.Content value="info" class="pt-4">
+        <InfoView info={live.snapshot ? live.snapshot.info : null} engine={live.snapshot ? live.snapshot.engine : null} />
       </Tabs.Content>
     </Tabs.Root>
   </div>
