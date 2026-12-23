@@ -77,6 +77,7 @@ class ProxyTest < Minitest::Test
     # restore callable/known handlers.
     Signal.trap('INT', @saved_int) unless @saved_int.nil?
     Signal.trap('TERM', @saved_term) unless @saved_term.nil?
+    Array(@token_files).each { |path| File.unlink(path) if File.file?(path) }
   end
 
   def build_proxy(handler, **opts)
@@ -253,6 +254,214 @@ class ProxyTest < Minitest::Test
     status, headers, = proxy.call(env_for('/metrics/stream', method: 'POST'))
     assert_equal 405, status
     assert_equal 'GET', headers['allow']
+  end
+
+  # --- /control routes (02-PLAN §3.5, W4-T1) ---
+
+  # Fake daemon socket: captures the request line, replies with one canned line.
+  class FakeSocket
+    attr_reader :writes, :closed
+
+    def initialize(reply_line: nil)
+      @reply_line = reply_line
+      @writes = []
+      @closed = false
+    end
+
+    def write(data)
+      @writes << data
+      data.bytesize
+    end
+
+    def wait_readable(_timeout = nil)
+      !@reply_line.nil?
+    end
+
+    def readpartial(_len = nil)
+      line = @reply_line
+      @reply_line = nil
+      line
+    end
+
+    def close
+      @closed = true
+    end
+  end
+
+  STATUS_BODY = JSON.generate({
+    'ok' => true, 'action' => 'status', 'busy' => false,
+    'backends' => [
+      { 'backend' => 'qwen4', 'unit' => 'citri-qwen4.service', 'state' => 'active', 'active' => true },
+      { 'backend' => 'muse', 'unit' => 'citri-muse.service', 'state' => 'inactive', 'active' => false }
+    ],
+    'recent' => []
+  })
+  TOKEN = 's3cr3t-tok3n'
+
+  def write_token
+    path = File.join(Dir.tmpdir, "citri-proxy-test-token-#{Process.pid}-#{SecureRandom.hex(4)}")
+    File.write(path, "#{TOKEN}\n")
+    (@token_files ||= []) << path
+    @token_file = path
+  end
+
+  def build_control_proxy(reply_line:, probe_result: true, socket_path: '/run/fake-control.sock')
+    write_token
+    socket = FakeSocket.new(reply_line: reply_line)
+    proxy = Proxy.new(publisher_url: 'http://127.0.0.1:8080', build_root: BUILD_ROOT,
+                      http_factory: ->(_h, _p) { flunk 'no upstream call expected' },
+                      socket_factory: ->(_path) { socket },
+                      probe: ->(_host, _port) { probe_result },
+                      control_socket: socket_path, token_file: @token_file)
+    [proxy, socket]
+  end
+
+  def control_env_with_body(path, body, content_type: 'application/json', origin: nil)
+    env = env_for(path, method: 'POST', host: '127.0.0.1:8082')
+    env['CONTENT_TYPE'] = content_type
+    env['HTTP_ORIGIN'] = origin if origin
+    env['rack.input'] = StringIO.new(body)
+    env
+  end
+
+  def test_status_relays_daemon_line_plus_publisher_reachable
+    proxy, socket = build_control_proxy(reply_line: "#{STATUS_BODY}\n", probe_result: true)
+    status, headers, body = proxy.call(env_for('/control/status'))
+    assert_equal 200, status
+    parsed = JSON.parse(read_body(body))
+    assert_equal true, parsed['ok']
+    assert_equal true, parsed['publisher_reachable']
+    assert_equal 'no-store', headers['cache-control']
+    # Request carried action + token from the token file.
+    request = JSON.parse(socket.writes.first.chomp)
+    assert_equal 'status', request['action']
+    assert_equal TOKEN, request['token']
+  end
+
+  def test_status_reaches_publisher_unreachable_flag
+    proxy, = build_control_proxy(reply_line: "#{STATUS_BODY}\n", probe_result: false)
+    status, _, body = proxy.call(env_for('/control/status'))
+    assert_equal 200, status
+    assert_equal false, JSON.parse(read_body(body))['publisher_reachable']
+  end
+
+  def test_status_missing_socket_is_503_daemon_unavailable
+    proxy = Proxy.new(publisher_url: 'http://127.0.0.1:8080', build_root: BUILD_ROOT,
+                      http_factory: ->(_h, _p) { flunk 'no upstream call expected' },
+                      socket_factory: ->(_path) { raise Errno::ENOENT },
+                      probe: ->(_h, _p) { true },
+                      control_socket: '/run/fake-control.sock', token_file: nil)
+    status, _, body = proxy.call(env_for('/control/status'))
+    assert_equal 503, status
+    assert_equal({ 'error' => 'control daemon unavailable' }, JSON.parse(read_body(body)))
+  end
+
+  def test_control_status_only_accepts_get
+    proxy, = build_control_proxy(reply_line: nil)
+    status, headers, = proxy.call(env_for('/control/status', method: 'POST'))
+    assert_equal 405, status
+    assert_equal 'GET', headers['allow']
+  end
+
+  def test_control_action_rejects_get_with_405_allow_post
+    proxy, = build_control_proxy(reply_line: nil)
+    status, headers, = proxy.call(env_for('/control/action', method: 'GET'))
+    assert_equal 405, status
+    assert_equal 'POST', headers['allow']
+  end
+
+  def test_control_action_requires_json_content_type
+    proxy, = build_control_proxy(reply_line: nil)
+    status, headers, = proxy.call(control_env_with_body('/control/action', '{"action":"start"}',
+                                                        content_type: 'text/plain'))
+    assert_equal 415, status
+    assert_equal 'application/json; charset=utf-8', headers['content-type']
+  end
+
+  def test_control_action_rejects_oversized_body_with_413
+    proxy, = build_control_proxy(reply_line: nil)
+    status, _, = proxy.call(control_env_with_body('/control/action', 'x' * 2048))
+    assert_equal 413, status
+  end
+
+  def test_control_action_rejects_non_object_json_with_400
+    proxy, = build_control_proxy(reply_line: nil)
+    status, _, = proxy.call(control_env_with_body('/control/action', '[1,2]'))
+    assert_equal 400, status
+    status, _, = proxy.call(control_env_with_body('/control/action', 'not json'))
+    assert_equal 400, status
+  end
+
+  def test_control_action_origin_guard
+    proxy, = build_control_proxy(reply_line: JSON.generate('ok' => true) + "\n")
+    status, _, = proxy.call(control_env_with_body('/control/action', '{"action":"start"}',
+                                                  origin: 'https://evil.example'))
+    assert_equal 403, status
+
+    status, _, body = proxy.call(control_env_with_body('/control/action', '{"action":"start"}',
+                                                       origin: 'http://127.0.0.1:8082'))
+    assert_equal 200, status
+    assert_equal true, JSON.parse(read_body(body))['ok']
+  end
+
+  def test_control_action_maps_bad_token_to_503_without_echoing_token
+    proxy, socket = build_control_proxy(reply_line: JSON.generate('ok' => false, 'code' => 'bad_token') + "\n")
+    status, _, body = proxy.call(control_env_with_body('/control/action', '{"action":"start","backend":"qwen4"}'))
+    assert_equal 503, status
+    refute_includes read_body(body), TOKEN
+    # The token went to the daemon over the socket, not into the response.
+    assert_equal TOKEN, JSON.parse(socket.writes.first.chomp)['token']
+  end
+
+  def test_control_action_maps_busy_to_409
+    proxy, = build_control_proxy(reply_line: JSON.generate('ok' => false, 'code' => 'busy') + "\n")
+    status, _, body = proxy.call(control_env_with_body('/control/action', '{"action":"start","backend":"qwen4"}'))
+    assert_equal 409, status
+    assert_equal 'busy', JSON.parse(read_body(body))['code']
+  end
+
+  def test_control_action_maps_timeout_to_504
+    proxy, = build_control_proxy(reply_line: JSON.generate('ok' => false, 'code' => 'timeout') + "\n")
+    status, _, = proxy.call(control_env_with_body('/control/action', '{"action":"start","backend":"qwen4"}'))
+    assert_equal 504, status
+  end
+
+  def test_control_action_maps_invalid_backend_to_400_preserving_code
+    proxy, = build_control_proxy(reply_line: JSON.generate('ok' => false, 'code' => 'invalid_backend') + "\n")
+    status, _, body = proxy.call(control_env_with_body('/control/action', '{"action":"start","backend":"nope"}'))
+    assert_equal 400, status
+    assert_equal 'invalid_backend', JSON.parse(read_body(body))['code']
+  end
+
+  def test_control_action_maps_other_failures_to_502
+    proxy, = build_control_proxy(reply_line: JSON.generate('ok' => false, 'code' => 'stop_failed', 'error' => 'boom') + "\n")
+    status, _, body = proxy.call(control_env_with_body('/control/action', '{"action":"stop","backend":"qwen4","confirm":true}'))
+    assert_equal 502, status
+    assert_equal 'stop_failed', JSON.parse(read_body(body))['code']
+  end
+
+  def test_control_token_never_appears_in_any_response_body
+    replies = [
+      "#{STATUS_BODY}\n",
+      JSON.generate('ok' => false, 'code' => 'bad_token') + "\n",
+      JSON.generate('ok' => true, 'action' => 'start') + "\n"
+    ]
+    replies.each do |reply_line|
+      # Fresh socket per route so the status call cannot consume the action reply.
+      status_proxy, status_socket = build_control_proxy(reply_line: reply_line)
+      action_proxy, action_socket = build_control_proxy(reply_line: reply_line)
+
+      status, _headers, body = status_proxy.call(env_for('/control/status'))
+      refute_includes read_body(body), TOKEN
+      assert_equal TOKEN, JSON.parse(status_socket.writes.first.chomp)['token']
+
+      _status2, headers2, body2 = action_proxy.call(
+        control_env_with_body('/control/action', '{"action":"start","backend":"qwen4","confirm":true}')
+      )
+      refute_includes read_body(body2), TOKEN
+      headers2.each_value { |v| refute_includes v.to_s, TOKEN }
+      assert_equal TOKEN, JSON.parse(action_socket.writes.first.chomp)['token']
+    end
   end
 
   # --- catch-all + URL validation ---

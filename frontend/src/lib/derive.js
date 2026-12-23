@@ -27,6 +27,52 @@ export const TRANSPORT_LABELS = Object.freeze({
   live: 'Live (SSE)'
 });
 
+// --- engine controls (02-PLAN §3.6, W4-T2) ---------------------------------
+
+// Whitelist maps only — never dynamic class names from daemon strings.
+export const ENGINE_STATE_VARIANT = Object.freeze({
+  running: 'success', stopped: 'secondary', starting: 'warning',
+  stopping: 'warning', unknown: 'danger'
+});
+
+// Rules in plan order (§3.6): daemon down → unknown (no status data — the
+// daemon always answers with both backends when it is up); any failed unit →
+// unknown; busy+start → starting; busy+(stop|switch) → stopping; activating
+// → starting; active && publisherReachable → running; active &&
+// !publisherReachable → starting; else stopped.
+export function engineState({ backends = [], busy = false, pendingKind = null, publisherReachable = false } = {}) {
+  const list = Array.isArray(backends) ? backends : [];
+  if (list.length === 0) return 'unknown'; // daemon down / no status data
+  if (list.some((b) => b && b.state === 'failed')) return 'unknown';
+  if (busy && pendingKind === 'start') return 'starting';
+  if (busy && (pendingKind === 'stop' || pendingKind === 'switch')) return 'stopping';
+  const active = list.find((b) => b && (b.active === true || b.state === 'active'));
+  if (active && active.state === 'activating') return 'starting';
+  if (active && publisherReachable) return 'running';
+  if (active) return 'starting'; // active but the engine is not reachable yet
+  if (list.some((b) => b && b.state === 'activating')) return 'starting';
+  return 'stopped';
+}
+
+// Snapshot engine.model → backend hint (whitelist; matches the fixed selector).
+const MODEL_BACKEND_HINTS = Object.freeze({
+  qwen4: ['qwen4', 'qwen'],
+  muse: ['museglimmer', 'glimmer']
+});
+
+// First active unit; else snapshot model match; else null.
+export function currentBackend({ backends = [], engine = null } = {}) {
+  const list = Array.isArray(backends) ? backends : [];
+  const active = list.find((b) => b && (b.active === true || b.state === 'active'));
+  if (active && typeof active.backend === 'string' && active.backend.length > 0) return active.backend;
+  const model = engine && typeof engine.model === 'string' ? engine.model.toLowerCase() : '';
+  if (!model) return null;
+  for (const [backend, hints] of Object.entries(MODEL_BACKEND_HINTS)) {
+    if (hints.some((hint) => model.includes(hint))) return backend;
+  }
+  return null;
+}
+
 const PHASE_LABELS = Object.freeze({
   prefill: 'prefill', thinking: 'thinking', writing: 'writing', tool_call: 'tool call'
 });

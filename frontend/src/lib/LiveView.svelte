@@ -106,7 +106,7 @@
     <div class="value wrap num">{ram.available} · {ram.percent}</div>
   </div>
   <div class="card">
-    <div class="label">Server + Dashboard RAM</div>
+    <div class="label">Engine process RAM</div>
     <div class="value num">{ram.process}</div>
   </div>
 </section>
