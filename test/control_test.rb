@@ -437,8 +437,12 @@ class ControlInstallerTest < Minitest::Test
     qwen4 = File.read(unit_path('citri-qwen4.service'))
     assert_includes qwen4, 'User=kirosbr'
     assert_includes qwen4, 'WorkingDirectory=/home/kirosbr/citri-dashboard-live'
+    assert_includes qwen4, 'Environment=DASHBOARD_DIR=/home/kirosbr/citri-dashboard-live'
     assert_includes qwen4, 'CITRI_ALLOWED_HOST=100.144.33.185,cachyos-ia.netbird.grevire'
     refute_includes qwen4, '%{'
+ muse = File.read(unit_path('citri-muse.service'))
+ assert_includes muse, 'Environment=DASHBOARD_DIR=/home/kirosbr/citri-dashboard-live'
+ refute_includes muse, '%{'
     control_unit = File.read(unit_path('citri-control.service'))
     refute_includes control_unit, '%{'
     refute_match(/^NoNewPrivileges=yes/, control_unit)

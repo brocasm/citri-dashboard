@@ -11,6 +11,7 @@ Type=simple
 User=%{user}
 Group=%{user}
 WorkingDirectory=%{dir}
+Environment=DASHBOARD_DIR=%{dir}
 Environment=LLM_LAB=1
 Environment=ENGINE=muse
 Environment=MODE=production
