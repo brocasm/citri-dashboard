@@ -70,6 +70,12 @@ class PublisherTest < Minitest::Test
     assert_equal 200, status
   end
 
+  def test_mapped_ipv4_loopback_peer_gets_200
+    # E-1: ::ffff:127.0.0.1 (IPv4-mapped) is loopback via .native.
+    status, = @publisher.call(env_for('/metrics', remote_addr: '::ffff:127.0.0.1'))
+    assert_equal 200, status
+  end
+
   def test_nil_remote_addr_fails_closed_with_403
     status, = @publisher.call(env_for('/metrics', remote_addr: nil))
     assert_equal 403, status

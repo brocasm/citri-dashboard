@@ -80,15 +80,34 @@ module Citri
                  when :reset_failed then [@sudo, '-n', @systemctl, 'reset-failed', *args]
                  else return public_send(method, *args)
                  end
-          pid = nil
+          out_r, out_w = IO.pipe
+          err_r, err_w = IO.pipe
+          pid = Process.spawn(*argv, out: out_w, err: err_w)
+          pid_box[0] = pid if pid_box
+          out_w.close
+          err_w.close
+          # Drain both pipes concurrently (select) so a child writing heavily
+          # to either stream can never block on a full buffer.
           out = +''
           err = +''
-          Process.spawn(*argv, out: :pipe, err: :pipe) do |child_pid, out_io, err_io|
-            pid = child_pid
-            pid_box[0] = child_pid if pid_box
-            out.replace(out_io.read.to_s)
-            err.replace(err_io.read.to_s)
+          pending = [out_r, err_r]
+          until pending.empty?
+            readable, _w, _e = IO.select(pending)
+            next unless readable
+
+            readable.each do |io|
+              begin
+                chunk = io.read_nonblock(4096)
+                (io.equal?(out_r) ? out : err) << chunk
+              rescue IO::WaitReadable
+                nil
+              rescue EOFError, IOError
+                pending.delete(io)
+              end
+            end
           end
+          out_r.close
+          err_r.close
           _, status = Process.wait2(pid)
           [out, err, status]
         end
@@ -207,11 +226,6 @@ module Citri
           end
 
           return status_reply(req, token_ok: true) if action == 'status'
-
-          unless MUTATING.include?(action)
-            audit(req, 'invalid_action', token_ok: true)
-            return error_reply(req, 'invalid_action')
-          end
 
           unless MUTATING.include?(action)
             audit(req, 'invalid_action', token_ok: true)
@@ -368,11 +382,11 @@ module Citri
             'exit_status' => status.exitstatus, 'duration_ms' => monotonic_ms - started,
             'code' => ok ? nil : 'start_failed', 'error' => ok ? nil : trunc(err) }
         rescue TimeoutError
-          audit(req, 'timeout', token_ok: true)
-          error_reply(req, 'timeout')
+          audit(req, 'timeout', token_ok: true, unit: unit)
+          error_reply(req, 'timeout', unit: unit)
         rescue StandardError => e
-          audit(req, 'spawn_failed', token_ok: true, error: trunc(e.message))
-          error_reply(req, 'spawn_failed', error: e.message)
+          audit(req, 'spawn_failed', token_ok: true, unit: unit, error: trunc(e.message))
+          error_reply(req, 'spawn_failed', unit: unit, error: e.message)
         end
 
         # Wall-clock guard around the runner call: on timeout, TERM then KILL

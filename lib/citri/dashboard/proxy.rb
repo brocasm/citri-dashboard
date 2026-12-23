@@ -327,7 +327,8 @@ module Citri
           http = build_http
           request = Net::HTTP::Get.new(upstream_path)
           response = http.request(request)
-        rescue StandardError # connect refused/timeout/reset, invalid response, SSL...
+        rescue StandardError => e # connect refused/timeout/reset, invalid response, SSL...
+          warn("citri-dashboard: /metrics upstream error: #{e.class}: #{e.message}")
           return json_response(503, { error: 'engine unavailable' }, 'no-store')
         end
 
@@ -374,7 +375,8 @@ module Citri
                 stream.flush if stream.respond_to?(:flush)
               end
             end
-          rescue StandardError # connect refused/timeout/read timeout/reset...
+          rescue StandardError => e # connect refused/timeout/read timeout/reset...
+            warn("citri-dashboard: /metrics/stream upstream error: #{e.class}: #{e.message}")
             nil # write nothing: EventSource retries
           ensure
             if http

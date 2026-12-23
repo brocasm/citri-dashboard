@@ -8,7 +8,7 @@
   },
   "description": "SvelteKit static dashboard served by citri-dashboard at /monitor (not published to npm, not packaged in the gem)",
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test \"test/*.test.js\"",
     "build": "vite build",
     "dev": "vite dev"
   },
