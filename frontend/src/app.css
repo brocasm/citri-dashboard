@@ -97,6 +97,7 @@ html[data-theme="light"] {
     margin: 2px 0 0; color: var(--muted); font-size: 11px;
     letter-spacing: 0.08em; text-transform: uppercase;
   }
+  .head-badges { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
 
   /* Badges: fixed --badge-*-text pairs (UI-SPEC §1 contrast rules). */
   .badge {

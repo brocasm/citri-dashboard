@@ -3,7 +3,7 @@
   import Citron from './Citron.svelte';
   import Counter from './Counter.svelte';
   import {
-    EM_DASH, STATE_VARIANT, agg, contextInfo, decodeInfo, draftsView,
+    EM_DASH, agg, contextInfo, decodeInfo, draftsView,
     finishCounts, fmt, fmtInt, phaseLabel, prefillInfo, progressbarAttrs,
     totalsView, tweenDuration
   } from '#lib/derive.js';
@@ -23,7 +23,6 @@
   const dec = $derived(decodeInfo(live));
   const bar = $derived(progressbarAttrs(live));
   const duration = $derived(tweenDuration(intervalMs));
-  const stateBadge = $derived(live ? (STATE_VARIANT[live.state] || 'secondary') : 'secondary');
   const phaseBadge = $derived(
     live
       ? (live.busy ? (phaseLabel(live.phase) === EM_DASH ? phaseLabel(live.state) : phaseLabel(live.phase)) : 'idle')
@@ -51,10 +50,6 @@
   <div class="card">
     <div class="label">Model</div>
     <div class="value wrap" title={engine?.model || EM_DASH}>{engine?.model || EM_DASH}</div>
-  </div>
-  <div class="card">
-    <div class="label">State</div>
-    <div class="value"><span class={`badge ${stateBadge}`}>{live ? live.state : EM_DASH}</span></div>
   </div>
   <div class="card">
     <div class="label">tok/s (live)</div>
