@@ -30,7 +30,7 @@ module Citri
                      monotonic_clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) },
                      wall_clock: -> { Time.now.to_f },
                      meminfo_path: '/proc/meminfo',
-                     rss_kb: -> { Process.getrusage(Process::RUSAGE_SELF).maxrss })
+                     rss_kb: -> { self_process_rss_kb })
         raise ArgumentError, 'engine must respond to #observe (citri >= 0.1.4 required)' unless engine.respond_to?(:observe)
 
         @history_limit = history_limit
@@ -370,6 +370,22 @@ module Citri
           total = available = nil
         end
         { total_kb: total, available_kb: available, process_rss_kb: rss }
+      end
+
+      # Process RSS without Process.getrusage, which is absent on some Ruby
+      # builds (production cachyos-ia Ruby 3.4 raises NoMethodError). Read /proc
+      # directly: /proc/self/status VmRSS is already in kB; /proc/self/statm
+      # resident pages need the page size; fall back to getrusage only where it
+      # responds. Never fabricates: nil when every source is unavailable.
+      def self_process_rss_kb
+        status = (File.read('/proc/self/status') rescue nil)
+        if status && (m = status[/VmRSS:\s+(\d+)\s+kB/, 1])
+          return m.to_i
+        end
+        statm = (File.read('/proc/self/statm').split rescue nil)
+        # statm is in pages; Linux default page size is 4 KiB (x86-64/ARM64).
+        return statm[1].to_i * 4 if statm && statm[1]
+        Process.respond_to?(:getrusage) ? Process.getrusage(Process::RUSAGE_SELF).maxrss : nil
       end
 
       def read_engine_info(engine)
