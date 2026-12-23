@@ -133,6 +133,16 @@ class DashboardBuildTest < Minitest::Test
     assert_equal 404, get('/monitor/%2e%2e/Gemfile').status
   end
 
+  # Rack::Lint forbids content-type on 304 responses; Rack::Files answers a
+  # conditional request with [304, {}] and the middleware must not re-add it.
+  def test_conditional_monitor_request_returns_304_without_content_type
+    mtime = File.mtime(File.join(BUILD_ROOT, 'index.html'))
+    res = @mock.get('/monitor', 'HTTP_HOST' => '127.0.0.1:9393',
+                            'HTTP_IF_MODIFIED_SINCE' => mtime.httpdate)
+    assert_equal 304, res.status
+    refute_includes res.headers.keys, 'content-type', '304 must not carry content-type (Rack::Lint)'
+  end
+
   def test_non_loopback_host_rejected
     res = get('/monitor', host: 'evil.example.com')
     assert_equal 400, res.status

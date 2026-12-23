@@ -191,8 +191,12 @@ module Citri
           headers['cache-control'] = 'no-cache'
         end
         # Rack::Files answers OPTIONS with no content-type; never crash on nil.
-        mime = MIME_OVERRIDES[File.extname(target)] || headers['content-type'] || 'application/octet-stream'
-        headers['content-type'] = mime.start_with?('text/html') ? "#{mime}; charset=utf-8" : mime
+        # 304 must stay header-free of content-type: Rack::Lint forbids it and
+        # Rack::Files already returns [304, {}].
+        unless status == 304
+          mime = MIME_OVERRIDES[File.extname(target)] || headers['content-type'] || 'application/octet-stream'
+          headers['content-type'] = mime.start_with?('text/html') ? "#{mime}; charset=utf-8" : mime
+        end
         [status, headers, body]
       end
 
