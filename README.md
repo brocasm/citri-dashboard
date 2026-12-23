@@ -53,10 +53,19 @@ observer updates only take a mutex, bump a version and broadcast.
 
 Only loopback `Host` values (`localhost`, `127.0.0.1`, `::1`, optional port)
 are served on these routes; anything else gets 400. To expose the routes on a
-private network interface (e.g. a Netbird VPN IP), pass one extra IP literal:
-`use Citri::Dashboard::Middleware, engine, allowed_host: '100.144.33.185'`
-then `100.144.33.185[:port]` (and loopback) are accepted; anything else still
-gets 400. Requests to other paths
+private network interface (e.g. a Netbird VPN IP or hostname), pass a
+comma-separated list of exact authorities:
+
+```ruby
+use Citri::Dashboard::Middleware, engine,
+    allowed_host: '100.144.33.185,cachyos-ia.netbird.grevire'
+```
+
+Each entry is either an IP literal (IPv4/IPv6, bracketed IPv6 Host form also
+accepted, no port or CIDR) or an exact DNS FQDN — no wildcards, underscores,
+ports or schemes. Malformed or empty lists raise `ArgumentError` at startup.
+Each listed authority (case-insensitive, optional port) plus loopback is then
+accepted; anything else still gets 400. Requests to other paths
 pass through to the inner app.
 
 ### Wire schema (summary)

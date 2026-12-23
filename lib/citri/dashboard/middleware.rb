@@ -20,24 +20,38 @@ module Citri
         '.mjs' => 'application/javascript',
         '.wasm' => 'application/wasm'
       }.freeze
+      FQDN_RE = /\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z/i
       # Public accessor: the recorder is the single observe bridge; tests and
       # callers may read it, the engine only ever sees the registered block.
       attr_reader :recorder
 
       def initialize(app, engine, allowed_host: nil, build_root: DEFAULT_BUILD_ROOT, **recorder_options)
-        # One extra IP literal (e.g. a private Netbird address) beside the
-        # loopback default. Rejected early: hostnames, CIDR, wildcards, ports
+        # Exact Host authorities accepted beside the loopback default: a
+        # comma-separated list of IP literals (IPv6 optionally bracketed) and
+        # DNS FQDNs. Rejected early: wildcards, ports, CIDR, userinfo, scheme
         # and unspecified addresses are not routable Host authorities.
         if allowed_host
-          ip = begin
-               IPAddr.new(allowed_host.to_s)
-             rescue IPAddr::InvalidAddressError, ArgumentError
-               raise ArgumentError, "citri-dashboard: allowed_host must be an IP literal, got #{allowed_host.inspect}"
-             end
-          raise ArgumentError, "citri-dashboard: allowed_host must be a specific address, not #{ip}" if ip.to_s == '0.0.0.0' || ip.to_s == '::'
-          # Exact Host authorities accepted beside loopback: the IP literal, and
-          # its bracketed IPv6 form. Port variants are handled by local_authority?.
-          @allowed_hosts = ip.ipv6? ? ["#{ip}", "[#{ip}]"] : ["#{ip}"]
+          value = allowed_host.to_s
+          raise ArgumentError, "citri-dashboard: allowed_host must not be empty" if value.strip.empty?
+          entries = value.split(',', -1)
+          raise ArgumentError, "citri-dashboard: allowed_host has an empty entry (stray comma) in #{allowed_host.inspect}" if entries.any? { |entry| entry.strip.empty? }
+          @allowed_hosts = entries.flat_map do |entry|
+            raw = entry.strip
+            ip = begin
+                   raise IPAddr::InvalidAddressError if raw.include?('/') # CIDR is not a host authority
+                   IPAddr.new(raw.delete_prefix('[').delete_suffix(']'))
+                 rescue IPAddr::InvalidAddressError, ArgumentError
+                   nil
+                 end
+            if ip
+              raise ArgumentError, "citri-dashboard: allowed_host must be a specific address, not #{ip}" if ip.to_s == '0.0.0.0' || ip.to_s == '::'
+              ip.ipv6? ? ["#{ip}", "[#{ip}]"] : ["#{ip}"]
+            elsif raw.match?(FQDN_RE)
+              [raw.downcase]
+            else
+              raise ArgumentError, "citri-dashboard: allowed_host entries must be an IP literal or a DNS name, got #{entry.inspect}"
+            end
+          end
         end
         @app = app
         @recorder = Recorder.new(engine, **recorder_options)
@@ -52,7 +66,7 @@ module Citri
         unless local_authority?(env['HTTP_HOST'])
           message = if @allowed_hosts
                     'citri-dashboard: requests to this endpoint are only served on the loopback or ' \
-                    "#{@allowed_hosts[0]} Host (optional port)"
+                    "#{@allowed_hosts.uniq.join(', ')} Host (optional port)"
                   else
                     'citri-dashboard: requests to this endpoint are only served on a loopback Host ' \
                       '(e.g. "http://127.0.0.1" or "http://localhost")'
@@ -213,8 +227,9 @@ module Citri
 
       # Same rule as Citri::Server.local_authority? (reimplemented locally, no
       # citri dependency): loopback name/IPv6 with an optional valid port, or —
-      # when allowed_host was configured — exactly that IP literal (IPv6
-      # optionally bracketed) with an optional valid port.
+      # when allowed_host was configured — exactly one of the configured
+      # authorities (IP literal, IPv6 optionally bracketed, or FQDN; case
+      # insensitive) with an optional valid port.
       def local_authority?(value)
         host = value.to_s.b
         return false if host.empty?
@@ -222,6 +237,7 @@ module Citri
         match = /\A(?:([0-9.]+|localhost\.?)|\[([0-9a-f]*:[0-9a-f:.]*)\])(?::([0-9]{1,5}))?\z/i.match(host)
         return true if match && valid_port?(match.captures[2]) && loopback?(match.captures[0] || match.captures[1])
         return false if @allowed_hosts.nil?
+        host = host.downcase
         return true if @allowed_hosts.include?(host)
 
         match = /\A(.*?):([0-9]{1,5})\z/.match(host)
