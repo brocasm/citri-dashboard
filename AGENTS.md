@@ -17,3 +17,12 @@
   requested separately.
 - `.planning/` is versioned only on the `dev` branch; `main` excludes it via
   `.gitignore` + `git rm -r --cached .planning` so delivery branches stay clean.
+- Branching model (main + dev + live, set 2026-12-23):
+  - `main` = delivery. Never committed directly; changes land via PRs from `dev`.
+    Mirrored to GitHub (`brocasm/citri-dashboard`) on `main` only.
+  - `dev` = integration. All feature work branches from `dev`; work merges back
+    to `dev`, then `dev` → `main` via PR when validated. `dev` is Gitea-only.
+  - `live` = deployment marker for cachyos-ia production. Points at a validated
+    `main` commit (fast-forward); cachyos pulls it to deploy. Gitea-only, never
+    pushed to GitHub.
+  - Feature branches: cut from `dev`, PR back to `dev` (merge/PR gates stay PO).
