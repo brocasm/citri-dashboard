@@ -2,14 +2,17 @@
   import { onMount } from 'svelte';
   import { Tabs } from 'bits-ui';
   import { createLive } from '#lib/live.svelte.js';
+  import { createControls } from '#lib/controls.svelte.js';
   import { currentTheme, setTheme, dropsEnabled, setDrops } from '#lib/prefs.js';
   import { EM_DASH, STATE_VARIANT, TRANSPORT_LABELS, phaseLabel, timeLabel } from '#lib/derive.js';
   import LiveView from '#lib/LiveView.svelte';
   import RequestsView from '#lib/RequestsView.svelte';
   import StatsView from '#lib/StatsView.svelte';
   import InfoView from '#lib/InfoView.svelte';
+  import ControlsView from '#lib/ControlsView.svelte';
 
   const live = createLive();
+  const controls = createControls();
   const BADGE_VARIANT = Object.freeze({
     connecting: 'secondary', live: 'success', polling: 'warning',
     stale: 'warning', offline: 'danger'
@@ -30,7 +33,11 @@
     theme = currentTheme();
     drops = dropsEnabled();
     live.start();
-    return () => live.stop();
+    controls.start();
+    return () => {
+      live.stop();
+      controls.stop();
+    };
   });
 
   function toggleTheme() {
@@ -81,6 +88,7 @@
         <Tabs.Trigger value="live">Live</Tabs.Trigger>
         <Tabs.Trigger value="requests">Requests</Tabs.Trigger>
         <Tabs.Trigger value="stats">Stats</Tabs.Trigger>
+        <Tabs.Trigger value="controls">Controls</Tabs.Trigger>
         <Tabs.Trigger value="info">Info</Tabs.Trigger>
       </Tabs.List>
 
@@ -100,6 +108,10 @@
 
       <Tabs.Content value="stats" class="pt-4">
         <StatsView snapshot={live.snapshot} />
+      </Tabs.Content>
+
+      <Tabs.Content value="controls" class="pt-4">
+        <ControlsView controls={controls} engine={live.snapshot ? live.snapshot.engine : null} />
       </Tabs.Content>
 
       <Tabs.Content value="info" class="pt-4">

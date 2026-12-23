@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'socket'
 require 'json'
 require 'net/http'
 require 'uri'
@@ -11,13 +12,25 @@ module Citri
     # Dashboard-side Rack app (Phase 2, 02-PLAN §3.3): serves /monitor* from the
     # committed static build and forwards /metrics and /metrics/stream to the
     # engine-side Publisher over HTTP. No engine, no Recorder — the dashboard
-    # process survives engine stop/start. /control/* routes arrive in Wave 4.
+    # process survives engine stop/start. /control/* routes (§3.5, W4) talk to
+    # the control daemon over a unix socket; the token is read per request and
+    # never returned to the browser.
     class Proxy
       include RackSupport::HostGuard
       include RackSupport::StaticBuild
       include ShutdownTraps
 
       DEFAULT_BUILD_ROOT = RackSupport::StaticBuild::DEFAULT_BUILD_ROOT
+
+      # Control route limits (02-PLAN §3.5): action bodies <= 1 KiB, daemon
+      # reply wait <= 30 s, publisher probe memo 2 s.
+      MAX_ACTION_BODY = 1024
+      PROBE_MEMO_SECONDS = 2
+      PROBE_CONNECT_TIMEOUT = 0.5
+
+      # Daemon transport failure: connect, protocol or read-timeout problem.
+      # The caller maps it to 503 {"error":"control daemon unavailable"}.
+      class DaemonUnavailable < StandardError; end
 
       # Hop-by-hop response headers plus date/server (02-PLAN §3.3).
       STRIP_RESPONSE_HEADERS = %w[
@@ -26,14 +39,28 @@ module Citri
       ].freeze
 
       def initialize(publisher_url:, build_root: DEFAULT_BUILD_ROOT, allowed_host: nil,
-                     connect_timeout: 1, read_timeout: 30, http_factory: nil,
+                     connect_timeout: 1, read_timeout: 30, action_timeout: 30,
+                     http_factory: nil, socket_factory: nil, probe: nil,
                      control_socket: nil, token_file: nil)
         init_allowed_hosts(allowed_host)
         init_static_build(build_root)
-        # Control params are accepted now (config_dashboard.ru passes them) and
-        # used by the Wave 4 control routes.
         @control_socket = control_socket
         @token_file = token_file
+        @action_timeout = action_timeout
+        # Injectable so tests need no real daemon / publisher (§3.5, W4-T1).
+        @socket_factory = socket_factory || ->(path) { UNIXSocket.new(path) }
+        @probe = probe || lambda { |host, port|
+          begin
+            sock = Socket.tcp(host, port, connect_timeout: PROBE_CONNECT_TIMEOUT)
+            sock.close
+            true
+          rescue StandardError
+            false
+          end
+        }
+        @probe_memo = nil
+        @probe_at = nil
+        @probe_mutex = Mutex.new
         begin
           uri = URI.parse(publisher_url.to_s)
         rescue URI::InvalidURIError
@@ -77,6 +104,9 @@ module Citri
           return [400, { 'content-type' => 'text/plain' }, ["#{message}\n"]]
         end
 
+        return control_status(env) if path == '/control/status'
+        return control_action(env) if path == '/control/action'
+
         return not_found_json unless route_for(path)
 
         case path
@@ -91,6 +121,168 @@ module Citri
       def route_for(path)
         path == '/metrics' || path == '/metrics/stream' ||
           path == '/monitor' || path == '/monitor/' || path.start_with?('/monitor/')
+      end
+
+      # --- control routes (02-PLAN §3.5, W4-T1) ------------------------------
+      # One request -> one daemon reply over the unix socket. The token is read
+      # per request, sent only over the socket, and never returned/logged.
+
+      def control_status(env)
+        return method_not_allowed('GET') unless env['REQUEST_METHOD'].to_s == 'GET'
+        return daemon_unavailable unless @control_socket
+
+        reply = daemon_exchange({ 'action' => 'status', 'token' => read_control_token })
+        return daemon_unavailable if reply.nil?
+
+        unless reply['ok'] == true
+          warn("citri-dashboard: control status daemon reply code=#{reply['code'].inspect}")
+          return daemon_unavailable
+        end
+
+        reachable = publisher_reachable?
+        payload = reply.merge('publisher_reachable' => reachable)
+        json_response(200, payload, 'no-store')
+      end
+
+      def control_action(env)
+        method = env['REQUEST_METHOD'].to_s
+        return method_not_allowed('POST') unless method == 'POST'
+        return forbidden unless origin_allowed?(env)
+        return daemon_unavailable unless @control_socket
+
+        content_type = env['CONTENT_TYPE'].to_s
+        unless content_type.split(';', 2).first.to_s.strip.downcase == 'application/json'
+          return json_response(415, { error: 'content-type must be application/json' }, 'no-store')
+        end
+
+        body = read_action_body(env['rack.input'])
+        return json_response(413, { error: 'body too large' }, 'no-store') if body.nil?
+
+        begin
+          parsed = JSON.parse(body)
+        rescue JSON::ParserError
+          return json_response(400, { error: 'invalid JSON body' }, 'no-store')
+        end
+        unless parsed.is_a?(Hash) && parsed['action'].is_a?(String) && !parsed['action'].empty?
+          return json_response(400, { error: 'body must be a JSON object with an action' }, 'no-store')
+        end
+
+        request = { 'action' => parsed['action'], 'token' => read_control_token }
+        request['backend'] = parsed['backend'] if parsed['backend'].is_a?(String)
+        request['confirm'] = parsed['confirm'] if !parsed['confirm'].nil?
+
+        reply = daemon_exchange(request)
+        return daemon_unavailable if reply.nil?
+        map_action_reply(reply)
+      end
+
+      def method_not_allowed(allow)
+        message = 'Method Not Allowed'
+        return [405, { 'content-type' => 'text/plain', 'allow' => allow }, ["#{message}\n"]]
+      end
+
+      def daemon_unavailable
+        json_response(503, { error: 'control daemon unavailable' }, 'no-store')
+      end
+
+      def forbidden
+        json_response(403, { error: 'forbidden origin' }, 'no-store')
+      end
+
+      # Origin/Referer, when present, must pass the Host guard authority rule
+      # (scheme://authority). Absent on same-origin/simple flows -> allowed.
+      def origin_allowed?(env)
+        %w[HTTP_ORIGIN HTTP_REFERER].all? do |key|
+          value = env[key].to_s
+          next true if value.empty?
+
+          authority = value.sub(%r{\Ahttps?://}i, '').sub(%r{\A/.*\z}m, '')
+          local_authority?(authority)
+        end
+      end
+
+      def read_action_body(input)
+        return nil unless input.respond_to?(:read)
+
+        body = input.read(MAX_ACTION_BODY + 1).to_s
+        body.bytesize > MAX_ACTION_BODY ? nil : body
+      end
+
+      # Token read per request (rotation-friendly); never logged, never echoed.
+      def read_control_token
+        return nil unless @token_file && File.file?(@token_file)
+
+        File.read(@token_file).strip
+      end
+
+      # One request -> one line. 30 s read deadline (action_timeout). Any
+      # socket/connect/protocol failure -> nil (caller maps to 503).
+      def daemon_exchange(request)
+        begin
+          conn = @socket_factory.call(@control_socket)
+          conn.write("#{JSON.generate(request)}\n")
+          deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + @action_timeout
+          line = +''
+          while !line.end_with?("\n")
+            remaining = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+            break unless remaining > 0 && conn.wait_readable([remaining, 0.05].min)
+
+            chunk = conn.readpartial(4096)
+            raise DaemonUnavailable, 'daemon closed without a full reply' if chunk.nil?
+            line << chunk
+          end
+          raise DaemonUnavailable, 'daemon reply timed out' unless line.end_with?("\n")
+
+          reply = JSON.parse(line.chomp)
+          reply.is_a?(Hash) ? reply : nil
+        rescue DaemonUnavailable, SystemCallError, IOError, EOFError, JSON::ParserError
+          nil
+        ensure
+          conn.close rescue nil
+        end
+      end
+
+      # Daemon reply -> HTTP status (§3.5). bad_token is logged, never echoed.
+      def map_action_reply(reply)
+        return json_response(200, reply, 'no-store') if reply['ok'] == true
+
+        code = reply['code'].to_s
+        if reply.key?('code')
+          payload = reply.merge('error' => code)
+        else
+          payload = { error: 'action failed' }.merge(
+            reply.slice('action', 'backend', 'unit', 'exit_status', 'duration_ms')
+          )
+        end
+
+        if code == 'bad_token'
+          warn("citri-dashboard: control token rejected by daemon (code=bad_token)")
+          return json_response(503, { error: 'control token rejected' }, 'no-store')
+        end
+
+        status = if code.start_with?('invalid_') then 400
+                 elsif code == 'busy' then 409
+                 elsif code == 'timeout' then 504
+                 else 502
+                 end
+        json_response(status, payload, 'no-store')
+      end
+
+      # publisher_reachable: TCP probe to the publisher host:port, memoised 2 s.
+      def publisher_reachable?
+        now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        @probe_mutex.synchronize do
+          return @probe_memo if @probe_at && now - @probe_at < PROBE_MEMO_SECONDS
+
+          result = begin
+            @probe.call(@upstream_host, @upstream_port) ? true : false
+          rescue StandardError
+            false
+          end
+          @probe_memo = result
+          @probe_at = now
+          result
+        end
       end
 
       # The shared chained traps close every tracked upstream connection.
