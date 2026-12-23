@@ -122,3 +122,22 @@ sudo systemctl enable --now llm-lab.service
 - Step 6 output: _
 - Step 7 UAT results: _
 - Rollback reviewed: _
+
+## Incident 2026-12-23 — post-install production (cachyos)
+- Symptom: `citri-qwen4.service` crash-looping with `config not found`.
+- Root cause (two repo-level defects):
+  1. Engine units did not receive `Environment=DASHBOARD_DIR`, so `run_citri.sh`
+     fell back to `~/citri-project/citri-dashboard` (does not exist on cachyos).
+  2. `citri-control install` run via sudo created the token at
+     `~/.config/citri-control/token` owned by root 0600; the dashboard runs as
+     `%{user}` and got EACCES.
+- Fix applied live: `Environment=DASHBOARD_DIR=/home/kirosbr/citri-dashboard-live`
+  added to both engine units; token + its directory chowned to `kirosbr`, mode 0600.
+- Repo follow-up (branch `phase2-dashboard-dir-fix`):
+  - `Environment=DASHBOARD_DIR=%{dir}` in engine templates + test asserts (15e36ec).
+  - `StartLimitIntervalSec`/`StartLimitBurst` moved from `[Service]` to `[Unit]`
+    in both engine templates (systemd ignores them in `[Service]`).
+  - `Control.ensure_token_owned`: when installer runs as root, chown token and its
+    directory to the target user (skip if user unknown). Daemon owner-only check unchanged.
+- Standing rule: NEVER include sshd stop/restart in remote verification commands.
+  Verify via separate SSH sessions and `systemctl` states only.

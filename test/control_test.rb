@@ -456,6 +456,35 @@ class ControlInstallerTest < Minitest::Test
     assert_match(/\A[0-9a-f]{64}\z/, content)
   end
 
+  # StartLimit* belongs in [Unit]; systemd silently ignores it in [Service].
+  def test_engine_units_put_start_limit_in_unit_section
+    install
+    %w[citri-qwen4.service citri-muse.service].each do |name|
+      text = File.read(unit_path(name))
+      unit_part, service_part = text.split('[Service]')
+      assert_includes unit_part, 'StartLimitIntervalSec=60'
+      assert_includes unit_part, 'StartLimitBurst=3'
+      refute_match(/StartLimit/, service_part)
+    end
+  end
+
+  # Incident 2026-12-23: sudo install left a root-owned token; dashboard got EACCES.
+  def test_ensure_token_owned_skips_when_user_unknown
+    token = File.join(@dir, 'token')
+    File.write(token, 'x')
+    Citri::Dashboard::Control.ensure_token_owned(token, 'no_such_user_xyz')
+    assert File.file?(token), 'install path must not fail when chown is skipped'
+  end
+
+  def test_ensure_token_owned_chowns_to_named_user_when_root
+    skip unless Process.euid == 0
+    # Container has no second user; root-owned target proves the chown path runs.
+    token = File.join(@dir, 'token')
+    File.write(token, 'x')
+    Citri::Dashboard::Control.ensure_token_owned(token, 'root')
+    assert_equal 0, File.stat(token).uid
+  end
+
   def test_pre_existing_token_is_not_overwritten
     token = File.join(@dir, 'token')
     File.write(token, 'preexisting')

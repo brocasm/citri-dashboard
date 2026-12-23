@@ -5,6 +5,8 @@ Description=Citri engine — Qwen4 35B (RX 7900 XTX)
 After=network-online.target
 Wants=network-online.target
 Conflicts=citri-muse.service
+StartLimitIntervalSec=60
+StartLimitBurst=3
 
 [Service]
 Type=simple
@@ -24,8 +26,6 @@ ExecStart=/usr/bin/bash %{engine_exec}
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=20
-StartLimitIntervalSec=60
-StartLimitBurst=3
 
 [Install]
 WantedBy=multi-user.target

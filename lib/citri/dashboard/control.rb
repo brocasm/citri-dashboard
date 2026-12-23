@@ -704,6 +704,7 @@ module Citri
           File.write(token_file, SecureRandom.hex(32))
           File.chmod(0o600, token_file)
         end
+        ensure_token_owned(token_file, user)
 
         units.each do |name, text|
           path = File.join(root, 'etc', 'systemd', 'system', name)
@@ -745,6 +746,27 @@ module Citri
         reload_units(runner)
         puts "citri-control removed (#{removed} files). Token file kept."
         removed
+      end
+
+      # Incident 2026-12-23: `sudo citri-control install` created the token owned
+      # by root, so the %user%-running dashboard got EACCES. When running as root,
+      # hand the token and its directory to the target user. Best-effort: skip if
+      # the named user does not exist (containers) or chown is refused.
+      def self.ensure_token_owned(token_file, user)
+        return unless Process.euid == 0
+        uid, gid = begin
+          pw = Etc.getpwnam(user)
+          [pw.uid, pw.gid]
+        rescue ArgumentError
+          nil
+        end
+        return unless uid
+        File.chown(uid, gid, token_file)
+        begin
+          File.chown(uid, gid, File.dirname(token_file))
+        rescue StandardError
+          nil
+        end
       end
 
       def self.unit_name_for(file)
