@@ -44,6 +44,36 @@ Rollback to the Phase-1 single-process shape is one line per engine
 restores `/metrics`, `/metrics/stream` and `/monitor` on the engine port;
 `llm-lab.service` still runs the old shape unchanged.
 
+## Control daemon
+
+`citri-control` is the stdlib-only control daemon (Phase 2, Wave 3): a 0600
+unix socket, newline-delimited JSON requests, sudoers-restricted `systemctl`
+calls and a JSONL audit log.
+
+```sh
+# Provision the token out of band (never commit it):
+install -m 600 /dev/null ~/.config/citri-control/token
+openssl rand -hex 32 > ~/.config/citri-control/token
+
+# Render the systemd units + sudoers drop-in (root, on the target host):
+sudo citri-control install --allowed-host 100.144.33.185,cachyos-ia.netbird.grevire
+
+# Run it by hand (development):
+CITRI_CONTROL_SOCKET=/run/citri-control/control.sock \
+CITRI_CONTROL_TOKEN_FILE=~/.config/citri-control/token \
+CITRI_CONTROL_AUDIT_LOG=/var/lib/citri-control/audit.jsonl \
+citri-control serve
+```
+
+- Socket: `/run/citri-control/control.sock` (mode 0600, `RuntimeDirectory`).
+- Audit log: `/var/lib/citri-control/audit.jsonl` (JSONL, one line per attempt,
+  mirrored to stderr; the token is never logged).
+- Actions: `status`, `start`, `stop`, `restart`, `switch` (the last three need
+  `"confirm": true`). Only the eight enumerated `systemctl` commands are
+  reachable through sudo; `is-active` needs no sudo.
+- `citri-control remove` disables the units and deletes the five installed
+  files but keeps the token.
+
 ## Installation
 
 ```ruby
