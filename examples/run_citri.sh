@@ -13,6 +13,10 @@
 #     BACKEND_DIR points at the backend repo (default ~/citri-project).
 set -euo pipefail
 
+# User-installed gems (systemd PATH often omits their bin dir).
+PATH="$(ruby -e 'print Gem.user_dir')/bin:$PATH"
+export PATH
+
 ENGINE="${ENGINE:-qwen4}"
 MODE="${MODE:-production}"
 BACKEND_DIR="${BACKEND_DIR:-$HOME/citri-project}"
