@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 import {
   fmt, fmtInt, fmtCount, agg, timeLabel, finishVariant, finishLabel,
-  prefillInfo, decodeInfo, contextInfo, pct, totalsView, draftsView,
+  prefillInfo, prefillTiming, decodeInfo, contextInfo, pct, totalsView, draftsView,
   finishCounts, statsRow, mapRequestRow, filterRequests, searchRequests,
   progressbarAttrs, phaseLabel, tweenDuration, ramInfo, TRANSPORT_LABELS,
   STATE_VARIANT, FINISH_VARIANT,
@@ -136,6 +136,41 @@ test('contextInfo: prompt_tokens / max_context; missing denominator → —', ()
   assert.equal(contextInfo({ prompt_tokens: 2048 }, { max_context: 0 }), `2,048 / ${EM_DASH}`);
   assert.equal(contextInfo({ prompt_tokens: 2048 }, {}), `2,048 / ${EM_DASH}`);
   assert.equal(contextInfo(null, null), `${EM_DASH} / ${EM_DASH}`);
+});
+
+// --- prefillTiming: elapsed + ETA, prefill only ---
+
+test('prefillTiming: prefill → elapsed 1-decimal s + ETA from live tok/s', () => {
+  assert.deepEqual(
+    prefillTiming({ state: 'prefill', elapsed_s: 12.4, tok_s: 100, prompt_processed: 242, prompt_total: 1072 }),
+    { elapsed: '12.4 s', eta: 'ETA 8.3 s' });
+});
+
+test('prefillTiming: non-prefill state → both —', () => {
+  const live = { state: 'decode', elapsed_s: 12.4, tok_s: 100, prompt_processed: 0, prompt_total: 100 };
+  assert.deepEqual(prefillTiming(live), { elapsed: EM_DASH, eta: EM_DASH });
+});
+
+test('prefillTiming: tok_s 0 or null → eta —, elapsed still shown', () => {
+  const base = { state: 'prefill', elapsed_s: 5.0, prompt_processed: 100, prompt_total: 200 };
+  assert.deepEqual(prefillTiming({ ...base, tok_s: 0 }), { elapsed: '5.0 s', eta: EM_DASH });
+  assert.deepEqual(prefillTiming({ ...base, tok_s: null }), { elapsed: '5.0 s', eta: EM_DASH });
+});
+
+test('prefillTiming: missing/non-finite elapsed_s → elapsed —', () => {
+  const base = { state: 'prefill', tok_s: 100, prompt_processed: 100, prompt_total: 200 };
+  assert.equal(prefillTiming({ ...base }).elapsed, EM_DASH);
+  assert.equal(prefillTiming({ ...base, elapsed_s: NaN }).elapsed, EM_DASH);
+});
+
+test('prefillTiming: remaining ≤ 0 → eta —', () => {
+  const base = { state: 'prefill', elapsed_s: 3.0, tok_s: 100 };
+  assert.equal(prefillTiming({ ...base, prompt_processed: 200, prompt_total: 200 }).eta, EM_DASH);
+  assert.equal(prefillTiming({ ...base, prompt_processed: 250, prompt_total: 200 }).eta, EM_DASH);
+});
+
+test('prefillTiming: live null → both —', () => {
+  assert.deepEqual(prefillTiming(null), { elapsed: EM_DASH, eta: EM_DASH });
 });
 
 test('pct: one decimal, — on zero denominator', () => {
