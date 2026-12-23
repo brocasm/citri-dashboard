@@ -3,7 +3,7 @@
   import Citron from './Citron.svelte';
   import Counter from './Counter.svelte';
   import {
-    EM_DASH, agg, contextInfo, decodeInfo, draftsView,
+    EM_DASH, agg, contextInfo, decodeInfo, draftsView, elapsedAnchor,
     finishCounts, fmt, fmtInt, phaseLabel, prefillInfo, prefillTiming, progressbarAttrs,
     ramInfo, totalsView, tweenDuration
   } from '#lib/derive.js';
@@ -22,6 +22,30 @@
   const pre = $derived(prefillInfo(live));
   const dec = $derived(decodeInfo(live));
   const timing = $derived(prefillTiming(live));
+
+  // Elapsed ticks locally between SSE snapshots: anchor on each snapshot, then
+  // interpolate from a 250 ms clock that only runs while prefill and visible.
+  let tick = $state(0);
+  $effect(() => {
+    if (live?.state !== 'prefill') return;
+    const doc = document;
+    let timer = null;
+    const sync = () => {
+      if (timer !== null) { clearInterval(timer); timer = null; }
+      if (doc.visibilityState !== 'hidden') timer = setInterval(() => { tick += 1; }, 250);
+    };
+    sync();
+    doc.addEventListener('visibilitychange', sync);
+    return () => {
+      if (timer !== null) clearInterval(timer);
+      doc.removeEventListener('visibilitychange', sync);
+    };
+  });
+  const anchor = $derived(elapsedAnchor(live));
+  const displayedElapsed = $derived.by(() => {
+    tick; // re-read the clock counter so each tick re-evaluates
+    return anchor ? `${fmt(anchor.base + (Date.now() - anchor.at) / 1000, 1)} s` : EM_DASH;
+  });
   const bar = $derived(progressbarAttrs(live));
   const duration = $derived(tweenDuration(intervalMs));
   const phaseBadge = $derived(
@@ -118,7 +142,7 @@
         <div class="wip-row">
           <div class="tok num">{liveTokS} <small>tok/s</small></div>
           <span class={`badge ${live ? (live.busy ? 'warning' : 'success') : 'secondary'}`}>{phaseBadge}</span>
-          <span class="timing num"><span>{timing.elapsed}</span><span>{timing.eta}</span></span>
+          <span class="timing num"><span>{displayedElapsed}</span><span>{timing.eta}</span></span>
         </div>
         <div class={live?.state === 'prefill' ? 'wip-row active' : 'wip-row'}>
           <Counter

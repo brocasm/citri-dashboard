@@ -104,6 +104,15 @@ export function prefillTiming(live) {
   return { elapsed, eta };
 }
 
+// Anchor for client-side ticking of elapsed between SSE snapshots:
+// { base: elapsed_s, at: wall-ms } when prefill with finite elapsed_s, else
+// null (no fabrication — caller renders EM_DASH). Pure: caller passes Date.now()
+// in; no clock dependency inside the mapping.
+export function elapsedAnchor(live) {
+  if (!live || live.state !== 'prefill' || !isNum(live.elapsed_s)) return null;
+  return { base: live.elapsed_s, at: Date.now() };
+}
+
 // Decode: pieces, never tokens; % always —; tok_s null during decode → —.
 export function decodeInfo(live) {
   const pieces = live && isNum(live.output_pieces) ? live.output_pieces : null;

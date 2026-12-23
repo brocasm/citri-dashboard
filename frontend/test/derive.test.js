@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 import {
   fmt, fmtInt, fmtCount, agg, timeLabel, finishVariant, finishLabel,
-  prefillInfo, prefillTiming, decodeInfo, contextInfo, pct, totalsView, draftsView,
+  prefillInfo, prefillTiming, elapsedAnchor, decodeInfo, contextInfo, pct, totalsView, draftsView,
   finishCounts, statsRow, mapRequestRow, filterRequests, searchRequests,
   progressbarAttrs, phaseLabel, tweenDuration, ramInfo, TRANSPORT_LABELS,
   STATE_VARIANT, FINISH_VARIANT,
@@ -171,6 +171,30 @@ test('prefillTiming: remaining ≤ 0 → eta —', () => {
 
 test('prefillTiming: live null → both —', () => {
   assert.deepEqual(prefillTiming(null), { elapsed: EM_DASH, eta: EM_DASH });
+});
+
+// --- elapsedAnchor: tick anchor for the WIP elapsed display ---
+
+test('elapsedAnchor: prefill with finite elapsed_s → { base, at }', () => {
+  const before = Date.now();
+  const anchor = elapsedAnchor({ state: 'prefill', elapsed_s: 12.4 });
+  assert.equal(anchor.base, 12.4);
+  assert.ok(Number.isFinite(anchor.at) && anchor.at >= before && anchor.at <= Date.now());
+});
+
+test('elapsedAnchor: non-prefill state → null', () => {
+  assert.equal(elapsedAnchor({ state: 'decode', elapsed_s: 12.4 }), null);
+  assert.equal(elapsedAnchor({ state: 'idle', elapsed_s: 0 }), null);
+});
+
+test('elapsedAnchor: missing/non-finite elapsed_s → null', () => {
+  assert.equal(elapsedAnchor({ state: 'prefill' }), null);
+  assert.equal(elapsedAnchor({ state: 'prefill', elapsed_s: NaN }), null);
+  assert.equal(elapsedAnchor({ state: 'prefill', elapsed_s: Infinity }), null);
+});
+
+test('elapsedAnchor: live null → null', () => {
+  assert.equal(elapsedAnchor(null), null);
 });
 
 test('pct: one decimal, — on zero denominator', () => {
