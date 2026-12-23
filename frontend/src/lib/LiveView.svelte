@@ -83,7 +83,7 @@
   </div>
   <div class="card">
     <div class="label">Requests kept</div>
-    <div class="value num">{fmtInt(snapshot ? snapshot.requests_kept : null)}</div>
+    <div class="value num">{fmtInt(snapshot ? snapshot.requests_kept : null)} / {fmtInt(totals ? totals.requests : null)}</div>
   </div>
   <div class="card">
     <div class="label">Wall time</div>
@@ -106,7 +106,7 @@
     <div class="value wrap num">{ram.available} · {ram.percent}</div>
   </div>
   <div class="card">
-    <div class="label">Server + Dashboard RAM</div>
+    <div class="label">Engine process RAM</div>
     <div class="value num">{ram.process}</div>
   </div>
 </section>
