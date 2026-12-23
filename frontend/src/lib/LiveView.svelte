@@ -4,7 +4,7 @@
   import Counter from './Counter.svelte';
   import {
     EM_DASH, agg, contextInfo, decodeInfo, draftsView,
-    finishCounts, fmt, fmtInt, phaseLabel, prefillInfo, progressbarAttrs,
+    finishCounts, fmt, fmtInt, phaseLabel, prefillInfo, prefillTiming, progressbarAttrs,
     ramInfo, totalsView, tweenDuration
   } from '#lib/derive.js';
 
@@ -21,6 +21,7 @@
   const tv = $derived(totalsView(totals));
   const pre = $derived(prefillInfo(live));
   const dec = $derived(decodeInfo(live));
+  const timing = $derived(prefillTiming(live));
   const bar = $derived(progressbarAttrs(live));
   const duration = $derived(tweenDuration(intervalMs));
   const phaseBadge = $derived(
@@ -117,6 +118,7 @@
         <div class="wip-row">
           <div class="tok num">{liveTokS} <small>tok/s</small></div>
           <span class={`badge ${live ? (live.busy ? 'warning' : 'success') : 'secondary'}`}>{phaseBadge}</span>
+          <span class="timing num"><span>{timing.elapsed}</span><span>{timing.eta}</span></span>
         </div>
         <div class={live?.state === 'prefill' ? 'wip-row active' : 'wip-row'}>
           <Counter

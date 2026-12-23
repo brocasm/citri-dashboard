@@ -90,6 +90,20 @@ export function prefillInfo(live) {
   };
 }
 
+// WIP card: elapsed + prefill ETA, prefill only; — otherwise (no fabrication).
+export function prefillTiming(live) {
+  if (!live || live.state !== 'prefill') return { elapsed: EM_DASH, eta: EM_DASH };
+  const elapsed = isNum(live.elapsed_s) ? `${fmt(live.elapsed_s, 1)} s` : EM_DASH;
+  const tokS = live.tok_s;
+  const remaining = isNum(live.prompt_total) && isNum(live.prompt_processed)
+    ? live.prompt_total - live.prompt_processed
+    : null;
+  const eta = isNum(tokS) && tokS > 0 && remaining !== null && remaining > 0
+    ? `ETA ${fmt(remaining / tokS, 1)} s`
+    : EM_DASH;
+  return { elapsed, eta };
+}
+
 // Decode: pieces, never tokens; % always —; tok_s null during decode → —.
 export function decodeInfo(live) {
   const pieces = live && isNum(live.output_pieces) ? live.output_pieces : null;
