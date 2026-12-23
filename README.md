@@ -24,6 +24,26 @@ Everything else passes through to `Citri::Server.app` untouched. No
 `null` until the optional upstream hook lands (see
 `docs/upstream-cache-session.md`).
 
+## Two-process topology (Phase 2)
+
+The dashboard runs as a separate process from the engine, so it stays up
+while the engine is stopped or restarted:
+
+| Process | Port | Serves |
+|---------|------|--------|
+| Engine (`examples/config_qwen4.ru`, `config_muse.ru` with `Citri::Dashboard::Publisher`) | 8080 | OpenAI API + chat UI; `/metrics` and `/metrics/stream` for loopback peers only |
+| Dashboard (`examples/run_dashboard.sh` → `examples/config_dashboard.ru`) | 8082 | `/monitor*` static UI, `/metrics` + `/metrics/stream` proxied from the publisher, `/control/*` |
+
+The dashboard never imports `citri` and never holds a Recorder; it forwards
+`/metrics` and relays the SSE stream from `CITRI_PUBLISHER_URL` (default
+`http://127.0.0.1:8080`). Engine down → `/metrics` on the dashboard answers
+`503 {"error":"engine unavailable"}` and `/monitor` keeps serving.
+
+Rollback to the Phase-1 single-process shape is one line per engine
+`config.ru`: `use Citri::Dashboard::Publisher` → `use Citri::Dashboard::Middleware`
+restores `/metrics`, `/metrics/stream` and `/monitor` on the engine port;
+`llm-lab.service` still runs the old shape unchanged.
+
 ## Installation
 
 ```ruby
@@ -111,6 +131,8 @@ export them:
 | `CITRI_REASONING` | `high` | Reasoning mode. |
 | `CITRI_CACHE_MIB` | `6144` | Engine cache size in MiB (6 GiB). |
 | `CITRI_ALLOWED_HOST` | `your-ip-or-hostname,your-fqdn` | Dashboard Host authorities; set the real values on your deployment. |
+| `CITRI_PUBLISHER_URL` | `http://127.0.0.1:8080` | Dashboard process: engine metrics endpoint to proxy `/metrics` and `/metrics/stream` from. |
+| `CITRI_DASHBOARD_PORT` | `8082` | Dashboard process: listen port (`PORT` overrides it in `run_dashboard.sh`). |
 
 ### Routes and query parameters
 

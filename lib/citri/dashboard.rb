@@ -6,6 +6,7 @@ require_relative 'dashboard/rack_support'
 require_relative 'dashboard/shutdown'
 require_relative 'dashboard/middleware'
 require_relative 'dashboard/publisher'
+require_relative 'dashboard/proxy'
 
 module Citri
   module Dashboard
