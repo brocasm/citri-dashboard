@@ -24,7 +24,21 @@ module Citri
       # callers may read it, the engine only ever sees the registered block.
       attr_reader :recorder
 
-      def initialize(app, engine, build_root: DEFAULT_BUILD_ROOT, **recorder_options)
+      def initialize(app, engine, allowed_host: nil, build_root: DEFAULT_BUILD_ROOT, **recorder_options)
+        # One extra IP literal (e.g. a private Netbird address) beside the
+        # loopback default. Rejected early: hostnames, CIDR, wildcards, ports
+        # and unspecified addresses are not routable Host authorities.
+        if allowed_host
+          ip = begin
+               IPAddr.new(allowed_host.to_s)
+             rescue IPAddr::InvalidAddressError, ArgumentError
+               raise ArgumentError, "citri-dashboard: allowed_host must be an IP literal, got #{allowed_host.inspect}"
+             end
+          raise ArgumentError, "citri-dashboard: allowed_host must be a specific address, not #{ip}" if ip.to_s == '0.0.0.0' || ip.to_s == '::'
+          # Exact Host authorities accepted beside loopback: the IP literal, and
+          # its bracketed IPv6 form. Port variants are handled by local_authority?.
+          @allowed_hosts = ip.ipv6? ? ["#{ip}", "[#{ip}]"] : ["#{ip}"]
+        end
         @app = app
         @recorder = Recorder.new(engine, **recorder_options)
         @build_root = build_root
@@ -36,8 +50,13 @@ module Citri
         return @app.call(env) unless route_for(path)
 
         unless local_authority?(env['HTTP_HOST'])
-          message = 'citri-dashboard: requests to this endpoint are only served on a loopback Host ' \
-                    '(e.g. "http://127.0.0.1" or "http://localhost")'
+          message = if @allowed_hosts
+                    'citri-dashboard: requests to this endpoint are only served on the loopback or ' \
+                    "#{@allowed_hosts[0]} Host (optional port)"
+                  else
+                    'citri-dashboard: requests to this endpoint are only served on a loopback Host ' \
+                      '(e.g. "http://127.0.0.1" or "http://localhost")'
+                  end
           return [400, { 'content-type' => 'text/plain' }, ["#{message}\n"]]
         end
 
@@ -184,22 +203,33 @@ module Citri
         {}
       end
 
-      # Same rule as Citri::Server.local_authority? (reimplemented locally, no
-      # citri dependency): loopback name/IPv6 with an optional valid port.
-      def local_authority?(value)
-        match = /\A(?:([0-9.]+|localhost\.?)|\[([0-9a-f]*:[0-9a-f:.]*)\])(?::([0-9]{1,5}))?\z/i.match(value.to_s.b)
-        return false unless match
-
-        name, ipv6, port = match.captures
-        (!port || port.to_i.between?(1, 65535)) && loopback?(name || ipv6)
-      end
-
       def loopback?(host)
         return true if /\Alocalhost\.?\z/i.match?(host)
 
         IPAddr.new(host).native.loopback?
       rescue IPAddr::InvalidAddressError
         false
+      end
+
+      # Same rule as Citri::Server.local_authority? (reimplemented locally, no
+      # citri dependency): loopback name/IPv6 with an optional valid port, or —
+      # when allowed_host was configured — exactly that IP literal (IPv6
+      # optionally bracketed) with an optional valid port.
+      def local_authority?(value)
+        host = value.to_s.b
+        return false if host.empty?
+
+        match = /\A(?:([0-9.]+|localhost\.?)|\[([0-9a-f]*:[0-9a-f:.]*)\])(?::([0-9]{1,5}))?\z/i.match(host)
+        return true if match && valid_port?(match.captures[2]) && loopback?(match.captures[0] || match.captures[1])
+        return false if @allowed_hosts.nil?
+        return true if @allowed_hosts.include?(host)
+
+        match = /\A(.*?):([0-9]{1,5})\z/.match(host)
+        !match.nil? && match[2].to_i.between?(1, 65535) && @allowed_hosts.include?(match[1])
+      end
+
+      def valid_port?(port)
+        port.nil? || port.to_i.between?(1, 65535)
       end
     end
   end

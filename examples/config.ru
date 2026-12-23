@@ -19,4 +19,7 @@ require 'citri/dashboard'
 engine = Citri::Engine.new # adjust to your engine setup (citri >= 0.1.4)
 
 use Citri::Dashboard::Middleware, engine
+# Default: loopback Host only. To also serve over a private VPN IP (Netbird),
+# pin one extra address instead of weakening the check:
+#   use Citri::Dashboard::Middleware, engine, allowed_host: '100.144.33.185'
 run Citri::Server.app(engine, host: '127.0.0.1')

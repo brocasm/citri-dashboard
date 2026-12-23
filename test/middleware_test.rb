@@ -303,4 +303,44 @@ class MiddlewareTest < Minitest::Test
     # No file writes/deletes: the committed index.html is byte-identical after serving.
     assert_equal committed, File.binread(index)
   end
+
+  def test_allowed_host_accepts_configured_ip_and_loopback
+    mw = Middleware.new(@inner, @engine, allowed_host: '100.144.33.185', build_root: @build_root)
+    ['/metrics', '/metrics/stream', '/monitor/'].each do |path|
+      ['100.144.33.185', '100.144.33.185:8787', '127.0.0.1:8787', 'localhost'].each do |host|
+        assert_equal 200, mw.call(env_for(path, host: host))[0], "#{path} with Host #{host}"
+      end
+    end
+  end
+
+  def test_allowed_host_rejects_everything_else
+    mw = Middleware.new(@inner, @engine, allowed_host: '100.144.33.185', build_root: @build_root)
+    ['/metrics', '/metrics/stream', '/monitor/'].each do |path|
+      ['evil.example', '100.144.33.186', '100.144.33.185.evil.example',
+       '100.144.33.185:0', '100.144.33.185:99999', nil].each do |host|
+        assert_equal 400, mw.call(env_for(path, host: host))[0], "#{path} with Host #{host.inspect}"
+      end
+    end
+  end
+
+  def test_default_middleware_still_rejects_non_loopback_host
+    ['/metrics', '/metrics/stream', '/monitor/'].each do |path|
+      assert_equal 400, @middleware.call(env_for(path, host: '100.144.33.185:8787'))[0]
+    end
+  end
+
+  def test_allowed_host_supports_ipv6
+    mw = Middleware.new(@inner, @engine, allowed_host: 'fd00::1', build_root: @build_root)
+    assert_equal 200, mw.call(env_for('/metrics', host: 'fd00::1'))[0]
+    assert_equal 200, mw.call(env_for('/metrics', host: '[fd00::1]:8787'))[0]
+    assert_equal 400, mw.call(env_for('/metrics', host: '[fd00::2]:8787'))[0]
+  end
+
+  def test_allowed_host_rejects_invalid_values_early
+    ['0.0.0.0', '::', '*', '100.144.33.185:8787', 'example.org', ''].each do |value|
+      assert_raises(ArgumentError) do
+        Middleware.new(@inner, @engine, allowed_host: value, build_root: @build_root)
+      end
+    end
+  end
 end

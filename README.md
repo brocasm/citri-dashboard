@@ -35,7 +35,7 @@ require 'citri/dashboard'
 
 engine = Citri::Engine.new # your engine (citri >= 0.1.4)
 
-use Citri::Dashboard::Middleware, engine
+use Citri::Dashboard::Middleware, engine # add allowed_host: '100.144.33.185' to serve a private Netbird IP
 run Citri::Server.app(engine, host: '127.0.0.1')
 ```
 
@@ -52,7 +52,11 @@ observer updates only take a mutex, bump a version and broadcast.
 | `/monitor`, `/monitor/*` | GET, HEAD, OPTIONS | Static files from `build_root:` (default `lib/citri/dashboard/build`); immutable assets under `/monitor/_app/immutable/` get `cache-control: public, max-age=31536000, immutable`, everything else `no-cache`. |
 
 Only loopback `Host` values (`localhost`, `127.0.0.1`, `::1`, optional port)
-are served on these routes; anything else gets 400. Requests to other paths
+are served on these routes; anything else gets 400. To expose the routes on a
+private network interface (e.g. a Netbird VPN IP), pass one extra IP literal:
+`use Citri::Dashboard::Middleware, engine, allowed_host: '100.144.33.185'`
+then `100.144.33.185[:port]` (and loopback) are accepted; anything else still
+gets 400. Requests to other paths
 pass through to the inner app.
 
 ### Wire schema (summary)
