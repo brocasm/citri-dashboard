@@ -15,3 +15,5 @@
 - Visual browser verification: light/dark themes + busy/generating state.
 - Never fabricate `cache_session` / cold-cache keyless values; upstream hook
   requested separately.
+- `.planning/` is versioned only on the `dev` branch; `main` excludes it via
+  `.gitignore` + `git rm -r --cached .planning` so delivery branches stay clean.
