@@ -3,7 +3,7 @@
   import { Tabs } from 'bits-ui';
   import { createLive } from '#lib/live.svelte.js';
   import { currentTheme, setTheme, dropsEnabled, setDrops } from '#lib/prefs.js';
-  import { EM_DASH, TRANSPORT_LABELS, phaseLabel, timeLabel } from '#lib/derive.js';
+  import { EM_DASH, STATE_VARIANT, TRANSPORT_LABELS, phaseLabel, timeLabel } from '#lib/derive.js';
   import LiveView from '#lib/LiveView.svelte';
   import RequestsView from '#lib/RequestsView.svelte';
   import StatsView from '#lib/StatsView.svelte';
@@ -42,6 +42,8 @@
 
   const transportLabel = $derived(TRANSPORT_LABELS[live.status] || TRANSPORT_LABELS.connecting);
   const badgeVariant = $derived(BADGE_VARIANT[live.status] || 'secondary');
+  const stateValue = $derived(live.snapshot?.live.state || EM_DASH);
+  const stateBadge = $derived(STATE_VARIANT[live.snapshot?.live.state] || 'secondary');
   const footerText = $derived(FOOTER_TEXT[live.status] || FOOTER_TEXT.connecting);
   const updatedLabel = $derived(live.updatedAt === null ? EM_DASH : timeLabel(live.updatedAt / 1000));
   const phaseAnnouncement = $derived.by(() => {
@@ -62,7 +64,10 @@
     <button type="button" class="ui-btn" aria-label="Toggle light/dark theme" onclick={toggleTheme}>
       Theme
     </button>
-    <span class={`badge ${badgeVariant}`}>{transportLabel}</span>
+    <div class="head-badges">
+      <span class={`badge ${badgeVariant}`}>{transportLabel}</span>
+      <span class={`badge ${stateBadge}`}>{stateValue}</span>
+    </div>
   </header>
 
   <!-- The single sr-only live region (connection + phase); visual badges carry
