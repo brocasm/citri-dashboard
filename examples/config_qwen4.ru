@@ -28,5 +28,6 @@ engine = Citri::Launcher.load_engine('Qwen4/RX7900XTX').new(
   cache_size: Integer(ENV.fetch('CITRI_CACHE_MIB', '6144'))
 )
 warn "REAL_ENGINE_READY model=#{engine.model_id} ctx=#{engine.context_size}"
-use Citri::Dashboard::Middleware, engine, allowed_host: ENV.fetch('CITRI_ALLOWED_HOST', 'your-ip-or-hostname,your-fqdn')
+use Citri::Dashboard::Middleware, engine, allowed_host: ENV.fetch('CITRI_ALLOWED_HOST', 'your-ip-or-hostname,your-fqdn'),
+    mode: ENV.fetch('CITRI_MODE', 'production')
 run Citri::Server.app(engine, host: nil)

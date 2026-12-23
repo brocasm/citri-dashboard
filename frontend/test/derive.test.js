@@ -6,7 +6,7 @@ import {
   fmt, fmtInt, fmtCount, agg, timeLabel, finishVariant, finishLabel,
   prefillInfo, prefillTiming, elapsedAnchor, decodeInfo, contextInfo, pct, totalsView, draftsView,
   finishCounts, statsRow, mapRequestRow, filterRequests, searchRequests,
-  progressbarAttrs, phaseLabel, tweenDuration, ramInfo, TRANSPORT_LABELS,
+  progressbarAttrs, phaseLabel, tweenDuration, ramInfo, updateBadge, infoValue, TRANSPORT_LABELS,
   STATE_VARIANT, FINISH_VARIANT,
   EM_DASH, PLACEHOLDER_ROW_MESSAGES
 } from '../src/lib/derive.js';
@@ -378,4 +378,26 @@ test('ramInfo: kB → GiB (1 decimal) / MiB (int), percent 1 decimal', () => {
   assert.equal(ramInfo({ total_kb: 0, available_kb: 0, process_rss_kb: null }).percent, EM_DASH);
   assert.equal(ramInfo({ total_kb: 1048576, available_kb: null, process_rss_kb: null }).process, EM_DASH);
   assert.equal(ramInfo({ total_kb: NaN, available_kb: Infinity, process_rss_kb: 'x' }).total, EM_DASH);
+});
+
+test('updateBadge: available → warning, up-to-date → success, unknown → secondary', () => {
+  assert.deepEqual(updateBadge({ available: true, latest: 'abc', checked_at: 1 }),
+    { variant: 'warning', label: 'update available' });
+  assert.deepEqual(updateBadge({ available: false, latest: 'abc', checked_at: 1 }),
+    { variant: 'success', label: 'up to date' });
+  assert.deepEqual(updateBadge({ available: null, latest: null, checked_at: null }),
+    { variant: 'secondary', label: 'unknown' });
+  assert.deepEqual(updateBadge(null), { variant: 'secondary', label: 'unknown' });
+  assert.deepEqual(updateBadge(undefined), { variant: 'secondary', label: 'unknown' });
+  assert.deepEqual(updateBadge({}), { variant: 'secondary', label: 'unknown' });
+  assert.deepEqual(updateBadge({ available: 'yes' }), { variant: 'secondary', label: 'unknown' });
+});
+
+test('infoValue: non-empty strings pass through, everything else → —', () => {
+  assert.equal(infoValue('0.1.4'), '0.1.4');
+  assert.equal(infoValue('production'), 'production');
+  assert.equal(infoValue(''), EM_DASH);
+  assert.equal(infoValue(null), EM_DASH);
+  assert.equal(infoValue(undefined), EM_DASH);
+  assert.equal(infoValue(42), EM_DASH);
 });
