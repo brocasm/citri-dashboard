@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 # Production config.ru (citri-qwen4.service → run_citri.sh qwen4 production).
-# Serves the Qwen4/RX7900XTX engine on 0.0.0.0:8080 with the citri-dashboard
+# Serves the Qwen4/RX7900XTX engine on 0.0.0.0:8080 with the citri-server
 # middleware mounted on the same port (/metrics, /metrics/stream, /monitor).
 #
 # The engine is a Vulkan backend (RX 7900 XTX); no ROCm/HIP setup is needed.

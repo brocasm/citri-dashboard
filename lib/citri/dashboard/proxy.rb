@@ -64,10 +64,10 @@ module Citri
         begin
           uri = URI.parse(publisher_url.to_s)
         rescue URI::InvalidURIError
-          raise ArgumentError, "citri-dashboard: CITRI_PUBLISHER_URL must be an http(s) URL, got #{publisher_url.inspect}"
+          raise ArgumentError, "citri-server: CITRI_PUBLISHER_URL must be an http(s) URL, got #{publisher_url.inspect}"
         end
         unless uri.host && !uri.host.empty? && %w[http https].include?(uri.scheme)
-          raise ArgumentError, "citri-dashboard: CITRI_PUBLISHER_URL must be an http(s) URL, got #{publisher_url.inspect}"
+          raise ArgumentError, "citri-server: CITRI_PUBLISHER_URL must be an http(s) URL, got #{publisher_url.inspect}"
         end
         @upstream_host = uri.host
         @upstream_port = uri.port
@@ -95,10 +95,10 @@ module Citri
         # Host guard applies to every dashboard route, including unknown ones.
         unless local_authority?(env['HTTP_HOST'])
           message = if @allowed_hosts
-                    'citri-dashboard: requests to this endpoint are only served on the loopback or ' \
+                    'citri-server: requests to this endpoint are only served on the loopback or ' \
                     "#{@allowed_hosts.uniq.join(', ')} Host (optional port)"
                   else
-                    'citri-dashboard: requests to this endpoint are only served on a loopback Host ' \
+                    'citri-server: requests to this endpoint are only served on a loopback Host ' \
                       '(e.g. "http://127.0.0.1" or "http://localhost")'
                   end
           return [400, { 'content-type' => 'text/plain' }, ["#{message}\n"]]
@@ -135,7 +135,7 @@ module Citri
         return daemon_unavailable if reply.nil?
 
         unless reply['ok'] == true
-          warn("citri-dashboard: control status daemon reply code=#{reply['code'].inspect}")
+          warn("citri-server: control status daemon reply code=#{reply['code'].inspect}")
           return daemon_unavailable
         end
 
@@ -256,7 +256,7 @@ module Citri
         end
 
         if code == 'bad_token'
-          warn("citri-dashboard: control token rejected by daemon (code=bad_token)")
+          warn("citri-server: control token rejected by daemon (code=bad_token)")
           return json_response(503, { error: 'control token rejected' }, 'no-store')
         end
 
@@ -328,7 +328,7 @@ module Citri
           request = Net::HTTP::Get.new(upstream_path)
           response = http.request(request)
         rescue StandardError => e # connect refused/timeout/reset, invalid response, SSL...
-          warn("citri-dashboard: /metrics upstream error: #{e.class}: #{e.message}")
+          warn("citri-server: /metrics upstream error: #{e.class}: #{e.message}")
           return json_response(503, { error: 'engine unavailable' }, 'no-store')
         end
 
@@ -376,7 +376,7 @@ module Citri
               end
             end
           rescue StandardError => e # connect refused/timeout/read timeout/reset...
-            warn("citri-dashboard: /metrics/stream upstream error: #{e.class}: #{e.message}")
+            warn("citri-server: /metrics/stream upstream error: #{e.class}: #{e.message}")
             nil # write nothing: EventSource retries
           ensure
             if http

@@ -1,10 +1,10 @@
-# citri-dashboard
+# citri-server
 
 Rack middleware for [Citri](https://github.com/kazuho/citri) (>= 0.1.4) that
 observes a running engine and serves live metrics and a monitoring dashboard.
 
 Citri serves an LLM engine (e.g. Qwen4 on the Radeon RX 7900 XTX, a Vulkan
-backend) over an OpenAI-compatible HTTP API plus a chat UI. `citri-dashboard`
+backend) over an OpenAI-compatible HTTP API plus a chat UI. `citri-server`
 sits in front of that server: it registers one observer on the engine, records
 every request, and exposes the results as JSON, SSE and a static SvelteKit
 dashboard — all on the same port as the API.
@@ -75,7 +75,7 @@ citri-control serve
 ## Installation
 
 ```ruby
-gem 'citri-dashboard'
+gem 'citri-server'
 ```
 
 Requires Ruby >= 3.2 and `rack ~> 3.0`.
