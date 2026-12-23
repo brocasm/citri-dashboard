@@ -3,13 +3,14 @@
 # Serves the Qwen4/RX7900XTX engine on 0.0.0.0:8080 with the citri-dashboard
 # middleware mounted on the same port (/metrics, /metrics/stream, /monitor).
 #
+# The engine is a Vulkan backend (RX 7900 XTX); no ROCm/HIP setup is needed.
+#
 # Engine parameters come from the environment (see run_citri_qwen4.sh):
 #   CITRI_MODEL, CITRI_CTX, CITRI_REASONING, CITRI_DRAFT (empty = no drafter),
 #   CITRI_CACHE_MIB, CITRI_ALLOWED_HOST.
 #
 # allowed_host pins the exact Netbird authorities for the dashboard routes;
 # everything else passes through to Citri::Server.app untouched.
-ENV['ROCM_PATH'] ||= '/opt/rocm'
 require 'citri'
 require 'citri/launcher'
 require 'citri/server'

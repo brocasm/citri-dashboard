@@ -3,10 +3,11 @@
 Rack middleware for [Citri](https://github.com/kazuho/citri) (>= 0.1.4) that
 observes a running engine and serves live metrics and a monitoring dashboard.
 
-Citri serves an LLM engine (e.g. Qwen4 on ROCm) over an OpenAI-compatible HTTP
-API plus a chat UI. `citri-dashboard` sits in front of that server: it registers
-one observer on the engine, records every request, and exposes the results as
-JSON, SSE and a static SvelteKit dashboard — all on the same port as the API.
+Citri serves an LLM engine (e.g. Qwen4 on the Radeon RX 7900 XTX, a Vulkan
+backend) over an OpenAI-compatible HTTP API plus a chat UI. `citri-dashboard`
+sits in front of that server: it registers one observer on the engine, records
+every request, and exposes the results as JSON, SSE and a static SvelteKit
+dashboard — all on the same port as the API.
 
 ## What it serves
 
