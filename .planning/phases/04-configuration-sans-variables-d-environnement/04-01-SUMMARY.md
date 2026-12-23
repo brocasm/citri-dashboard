@@ -15,10 +15,29 @@ docker run --rm -v "$PWD":/src -w /src ruby:3.3 bash -lc \
   "gem install 'minitest:5.25.5' rake rack rackup webrick --no-document -q && rake test"
 ```
 
-Result: **exit 0 — 192 runs, 1511 assertions, 0 failures, 0 errors, 0 skips**
+Result: **exit 0 — 193 runs, 1515 assertions, 0 failures, 0 errors, 0 skips**
 
 (Plan expected "165 baseline + ~15 new" per wave; the merged Waves 1+2+… tree
-reports 192 runs total. Suite is fully green.)
+reports 193 runs total after the review-fix additions. Suite is fully green —
+verified twice in a row on `phase4-review-fixes` for determinism.)
+
+## 1a. Review fixes (04-REVIEW.md: APPROVE, 3 MINOR) applied on `phase4-review-fixes`
+
+- **InfoTest environmental failure (MINOR, confirmed reproducible)**: on a
+  directory checkout whose root has `.git`, `Recorder#local_head(:dashboard)`
+  resolved the real checkout and compared its HEAD to the fake remote sha →
+  `available: true`, failing `assert_nil entry[:available]`. Fixed
+  test-side only: one `define_singleton_method(:local_head) { nil }` stub on
+  the recorder instance (same injection style as `http_get`/`wall_clock` in
+  the file). `recorder.rb` production behavior unchanged.
+- **MINOR-2** (`test/no_env_test.rb`): allowlist tightened from substring
+  match to exact-line regex `ENV\[['"](?:SUDO_USER|USER)['"]\]` in
+  `control.rb`; template gate now anchored `line.match?(/^Environment=/)`.
+- **MINOR-3** (`lib/citri/dashboard/control.rb`): conf value rejection regex
+  widened from `/['\n]/` to `/['\r\n]/` (bash and Ruby disagree on a lone
+  `\r`); new test `test_install_rejects_values_with_carriage_return` (written
+  red-first, then green).
+- Suite re-run: 192→193 runs, 1511→1515 assertions, 0 failures (twice).
 
 ## 2. Static gates (W3-T1 step 2)
 

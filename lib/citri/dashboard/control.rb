@@ -753,7 +753,7 @@ module Citri
                         'CITRI_CONTROL_TOKEN_FILE' => values[:token_file],
                         'CITRI_CONTROL_AUDIT_LOG' => values[:audit_log] }
         conf_values.each do |key, val|
-          if val.to_s.match?(/['\n]/)
+          if val.to_s.match?(/['\r\n]/)
             raise Error, "conf value for #{key} contains a quote or newline - cannot be written safely"
           end
         end
