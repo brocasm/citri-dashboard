@@ -47,10 +47,19 @@ class SseTest < Minitest::Test
   ID = 'chatcmpl-dddddddddddddddddddddddd'
 
   def setup
+    # Every SSE subscription installs global INT/TERM traps; isolate and restore
+    # them so no trap leaks across tests. Never send a real signal from unit tests.
+    @saved_int = Signal.trap('INT', 'DEFAULT')
+    @saved_term = Signal.trap('TERM', 'DEFAULT')
     @engine = FakeEngine.new(model_id: 'TestModel', context_size: 4096)
     @calls = []
     @inner = build_recording_app(@calls)
     @middleware = Middleware.new(@inner, @engine)
+  end
+
+  def teardown
+    Signal.trap('INT', @saved_int)
+    Signal.trap('TERM', @saved_term)
   end
 
   def env_for(path, method: 'GET', host: '127.0.0.1:8080', query: nil)
@@ -247,6 +256,67 @@ class SseTest < Minitest::Test
     refute thread.alive?
     assert_nil thread.value # body exited without raising
     assert_equal 0, recorder.subscriber_count
+  end
+
+  def test_body_exits_on_recorder_close
+    middleware = Middleware.new(@inner, @engine, keepalive_interval: 15.0)
+    stream = ::FakeStream.new
+    body = middleware.call(env_for('/metrics/stream'))[2]
+    thread = Thread.new { body.call(stream) }
+
+    deadline = Time.now + 2
+    loop do
+      break if stream.writes.any? || Time.now > deadline
+
+      sleep 0.01
+    end
+    refute_empty stream.writes, 'body never wrote the initial frame'
+    middleware.recorder.close
+    assert thread.join(1), 'body did not exit within 1s of close'
+    assert_nil thread.value
+    assert stream.closed?
+    assert_equal 0, middleware.recorder.subscriber_count
+  end
+
+  def test_body_exit_is_not_a_keepalive_timeout
+    middleware = Middleware.new(@inner, @engine, keepalive_interval: 15.0)
+    stream = ::FakeStream.new
+    body = middleware.call(env_for('/metrics/stream'))[2]
+    thread = Thread.new { body.call(stream) }
+
+    deadline = Time.now + 2
+    loop do
+      break if stream.writes.any? || Time.now > deadline
+
+      sleep 0.01
+    end
+    middleware.recorder.close
+    assert thread.join(1), 'body did not exit within 1s of close'
+    # keepalive is 15s away: exiting at all proves the shutdown flag, not a timeout.
+    refute_includes stream.writes, ": keepalive\n\n"
+    assert_equal ["retry: 2000\n\n"], stream.writes.reject { |w| w.start_with?('event: snapshot') }
+  end
+
+  def test_body_started_after_close_writes_nothing_and_releases_slot
+    middleware = Middleware.new(@inner, @engine, keepalive_interval: 15.0)
+    body = middleware.call(env_for('/metrics/stream'))[2]
+    middleware.recorder.close
+    stream = ::FakeStream.new
+
+    thread = Thread.new { body.call(stream) }
+    assert thread.join(1), 'post-close body did not exit within 1s'
+    assert_nil thread.value
+    assert_empty stream.writes
+    assert stream.closed?
+    assert_equal 0, middleware.recorder.subscriber_count
+  end
+
+  def test_stream_request_after_close_returns_503
+    middleware = Middleware.new(@inner, @engine)
+    middleware.recorder.close
+    status, _headers, body = middleware.call(env_for('/metrics/stream'))
+    assert_equal 503, status
+    assert_equal({ 'error' => 'too many subscribers' }, JSON.parse(read_body(body)))
   end
 
   def test_stream_default_snapshot_ignores_query_params

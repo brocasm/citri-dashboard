@@ -52,6 +52,7 @@ module Citri
         @last_prompt_tokens = 0
         @version = 0
         @subscribers = 0
+        @closing = false
         @engine_info = read_engine_info(engine)
 
         engine.observe { |event, fields| record(event, fields) }
@@ -67,20 +68,30 @@ module Citri
 
       def wait(seen_version, timeout = nil)
         @lock.synchronize do
-          return @version if @version != seen_version
+          return @version if @closing || @version != seen_version
 
-          @cv.wait(@lock, timeout) if timeout
+          @cv.wait(@lock, timeout) if timeout && !@closing
           @version
         end
       end
 
       def reserve_subscriber
         @lock.synchronize do
-          return false if @subscribers >= @max_subscribers
+          return false if @closing || @subscribers >= @max_subscribers
 
           @subscribers += 1
           true
         end
+      end
+
+      # Shutdown handshake: sets the closing flag and wakes every blocked
+      # #wait (and every SSE body loop checking #closing?). Idempotent.
+      def close
+        @lock.synchronize { @closing = true; @cv.broadcast }
+      end
+
+      def closing?
+        @lock.synchronize { @closing }
       end
 
       def release_subscriber

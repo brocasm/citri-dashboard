@@ -695,4 +695,33 @@ class RecorderTest < Minitest::Test
       assert_equal({ total_kb: 16_384_000, available_kb: nil, process_rss_kb: 777 }, rec.snapshot[:system])
     end
   end
+
+  def test_close_flag_is_idempotent
+    rec = Recorder.new(FakeEngine.new)
+    assert_equal false, rec.closing?
+    rec.close
+    assert_equal true, rec.closing?
+    rec.close
+    assert_equal true, rec.closing?
+  end
+
+  def test_close_wakes_blocked_wait_without_clock_advance
+    rec = Recorder.new(FakeEngine.new)
+    result = Queue.new
+    waiter = Thread.new { result << rec.wait(rec.version, 30) }
+    sleep 0.1
+    rec.close
+    assert waiter.join(1), 'blocked wait did not wake within 1s of close'
+    assert_equal rec.version, result.pop
+  end
+
+  def test_reserve_subscriber_refused_after_close_and_record_still_safe
+    rec = Recorder.new(FakeEngine.new)
+    assert_equal true, rec.reserve_subscriber
+    rec.release_subscriber
+    rec.close
+    assert_equal false, rec.reserve_subscriber
+    rec.record(:start, { id: 'x', prompt_tokens: 1 }) # must not raise after close
+    assert_equal true, rec.closing?
+  end
 end

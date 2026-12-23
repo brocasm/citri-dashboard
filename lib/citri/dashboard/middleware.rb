@@ -57,6 +57,8 @@ module Citri
         @recorder = Recorder.new(engine, **recorder_options)
         @build_root = build_root
         @files = Rack::Files.new(build_root)
+        @traps_installed = false
+        @trap_mutex = Mutex.new
       end
 
       def call(env)
@@ -86,6 +88,44 @@ module Citri
       def route_for(path)
         path == '/metrics' || path == '/metrics/stream' ||
           path == '/monitor' || path == '/monitor/' || path.start_with?('/monitor/')
+      end
+
+      # First SSE subscription: chain INT/TERM so Recorder#close wakes the SSE
+      # bodies before WEBrick joins request threads. Trap blocks may not take
+      # mutexes (ThreadError), so they only hand off to a thread; the thread
+      # closes the recorder, then chains the previous handler.
+      def install_shutdown_traps
+        @trap_mutex.synchronize do
+          return if @traps_installed
+
+          @traps_installed = true
+          install_chained_trap(:INT)
+          install_chained_trap(:TERM)
+        end
+      end
+
+      def install_chained_trap(sig)
+        # The assignment completes before any signal can arrive, so the block
+        # sees the previous handler; the trap block itself only spawns a thread
+        # (mutexes raise ThreadError in trap context).
+        previous = Signal.trap(sig) do
+          Thread.new { shutdown_and_chain(sig, previous) }
+        end
+      end
+
+      def shutdown_and_chain(sig, previous)
+        @recorder.close
+        if previous.respond_to?(:call)
+          previous.call(sig)
+        elsif %w[DEFAULT SYSTEM_DEFAULT].include?(previous.to_s) && sig == :INT
+          Signal.trap(:INT, 'DEFAULT')
+          Process.kill(:INT, Process.pid)
+        elsif %w[DEFAULT SYSTEM_DEFAULT].include?(previous.to_s) && sig == :TERM
+          # No callable prior handler: route through INT so rackup's INT
+          # handler runs; if none exists, the DEFAULT INT path terminates.
+          Process.kill(:INT, Process.pid)
+        end
+        # previous == 'IGNORE': leave it ignored.
       end
 
       def json_response(status, payload, cache_control)
@@ -124,6 +164,7 @@ module Citri
         unless @recorder.reserve_subscriber
           return json_response(503, { error: 'too many subscribers' }, 'no-store')
         end
+        install_shutdown_traps
 
         recorder = @recorder
         keepalive = recorder.keepalive_interval
@@ -145,10 +186,14 @@ module Citri
             stream.flush if stream.respond_to?(:flush)
             last_write = recorder.monotonic
           end
-          write_frame.call("retry: 2000\n\n")
-          write_frame.call("event: snapshot\ndata: #{JSON.generate(recorder.snapshot)}\n\n")
+          unless recorder.closing?
+            write_frame.call("retry: 2000\n\n")
+            write_frame.call("event: snapshot\ndata: #{JSON.generate(recorder.snapshot)}\n\n")
+          end
 
           loop do
+            break if recorder.closing?
+
             current = recorder.version
             now = recorder.monotonic
             if current != seen && now >= last_write + min_interval
