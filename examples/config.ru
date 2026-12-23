@@ -20,9 +20,9 @@ engine = Citri::Engine.new # adjust to your engine setup (citri >= 0.1.4)
 
 use Citri::Dashboard::Middleware, engine
 # Default: loopback Host only. To also serve over a private VPN IP or hostname
-# (Netbird), pin a comma-separated list of exact authorities instead of
+# pin a comma-separated list of exact authorities instead of
 # weakening the check — each entry an IP literal or an exact DNS FQDN
 # (no wildcards, ports, CIDR or schemes):
 #   use Citri::Dashboard::Middleware, engine,
-#       allowed_host: '100.144.33.185,cachyos-ia.netbird.grevire'
+#       allowed_host: 'your-ip-or-hostname,your-fqdn'
 run Citri::Server.app(engine, host: '127.0.0.1')

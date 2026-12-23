@@ -51,9 +51,19 @@ blocks it: observer updates only take a mutex, bump a version and broadcast.
 
 ### Full production example
 
-`examples/config_prod.ru` is the config used on cachyos-ia: it loads a
-concrete engine via the launcher, mounts the dashboard on the same port as the
-API, and pins the Netbird hosts:
+`examples/config_prod.ru` is the production-style config used in deployment:
+it loads a concrete engine via the launcher, mounts the dashboard on the same
+port as the API, and pins the allowed Host authorities (placeholders here —
+set the real ones via `CITRI_ALLOWED_HOST`):
+
+To switch engines, use a dedicated `.ru` per engine and point the launcher
+script at it — `examples/config_muse.ru` does the same for
+`MuseGlimmer15/RX7900XTX` (its preset `meta:int4` brings its own DFlash
+drafter and mmproj, so draft/vision default to ON; `CITRI_MODEL` can be a
+local GGUF path to bypass the Hub). `examples/run_citri.sh` wraps the
+launch: `ENGINE=qwen4|muse`, `MODE=production|development` (normal
+`gem install` vs. build-from-local-repo + `gem install --local`), and the
+usual `CITRI_*` variables.
 
 ```ruby
 ENV['ROCM_PATH'] ||= '/opt/rocm'
@@ -70,7 +80,7 @@ engine = Citri::Launcher.load_engine('Qwen4/RX7900XTX').new(
 )
 
 use Citri::Dashboard::Middleware, engine,
-    allowed_host: '100.144.33.185,cachyos-ia.netbird.grevire'
+    allowed_host: 'your-ip-or-hostname,your-fqdn'
 run Citri::Server.app(engine, host: nil)
 ```
 
@@ -95,11 +105,11 @@ export them:
 | Variable | Default | Meaning |
 |----------|---------|---------|
 | `CITRI_MODEL` | Qwen4 GGUF path | Model file passed to the engine. |
-| `CITRI_DRAFT` | DFlash2 draft GGUF | Draft model; set empty to disable speculative decoding. |
+| `CITRI_DRAFT` | DFlash2 draft GGUF | Draft model; `false` or empty disables speculative decoding. On Muse, unset takes the preset's DFlash drafter (ON). |
 | `CITRI_CTX` | `262144` | Context size in tokens. |
 | `CITRI_REASONING` | `high` | Reasoning mode. |
 | `CITRI_CACHE_MIB` | `512` | Engine cache size in MiB. |
-| `CITRI_ALLOWED_HOST` | `100.144.33.185,cachyos-ia.netbird.grevire` | Dashboard Host authorities. |
+| `CITRI_ALLOWED_HOST` | `your-ip-or-hostname,your-fqdn` | Dashboard Host authorities; set the real values on your deployment. |
 
 ### Routes and query parameters
 
