@@ -50,6 +50,18 @@ test('LiveView RAM label renamed (D-7)', () => {
   assert.doesNotMatch(liveView, /Server \+ Dashboard RAM/);
 });
 
+test('ControlsView: daemon down disables all action buttons (E-16)', () => {
+  // Source assertion: each enablement derivation must include the daemonDown gate.
+  for (const name of ['startEnabled', 'stopEnabled', 'restartEnabled']) {
+    const m = controlsView.match(new RegExp(`const ${name} = \\$derived\\(([^;]+?)\\);`));
+    assert.ok(m, `${name} derivation must exist`);
+    assert.match(m[1], /!daemonDown/, `${name} must gate on !daemonDown (daemon down disables it)`);
+  }
+  // The offline banner must not claim the daemon is operational.
+  assert.doesNotMatch(controlsView, /control daemon and this tab are operational/);
+  assert.match(controlsView, /control daemon is unreachable/);
+});
+
 test('controls.svelte.js holds no module-scope $state', () => {
   // Every $state() must sit inside the createControls() factory.
   assert.match(controlsSvelte, /export function createControls\(\)/);

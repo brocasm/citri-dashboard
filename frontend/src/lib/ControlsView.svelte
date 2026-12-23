@@ -23,12 +23,13 @@
 
   const unitFor = (name) => (name === 'muse' ? 'citri-muse.service' : 'citri-qwen4.service');
 
-  // Enablement per §3.6: stopped → Start only; running → Stop/Restart/selector;
+  // Enablement per §3.6 / E-16: daemon down (daemonDown) → ALL actions disabled;
+  // stopped → Start only; running → Stop/Restart/selector;
   // starting/stopping → all disabled; unknown → Start enabled, rest disabled.
-  const startEnabled = $derived(!busy && (state === 'stopped' || state === 'unknown'));
-  const stopEnabled = $derived(!busy && state === 'running');
-  const restartEnabled = $derived(!busy && state === 'running');
-  const selectEnabled = $derived(!busy && (state === 'running' || state === 'stopped' || state === 'unknown'));
+  const startEnabled = $derived(!busy && !daemonDown && (state === 'stopped' || state === 'unknown'));
+  const stopEnabled = $derived(!busy && !daemonDown && state === 'running');
+  const restartEnabled = $derived(!busy && !daemonDown && state === 'running');
+  const selectEnabled = $derived(!busy && !daemonDown && (state === 'running' || state === 'stopped' || state === 'unknown'));
 
   const lastActionLine = $derived.by(() => {
     const row = recent[0];
@@ -85,7 +86,7 @@
     <div class="state-banner" style="margin-bottom:12px;" role="status">
       <span class="badge danger big-badge">engine offline</span>
       <span class="badge success big-badge">dashboard live</span>
-      <span class="state-detail">Citri engine is not reachable. Metrics and request streams are stale; the control daemon and this tab are operational — start the engine from here.</span>
+      <span class="state-detail">Citri engine is not reachable. Metrics and request streams are stale; the dashboard stays live, but the control daemon is unreachable — engine actions are disabled until the daemon is back.</span>
     </div>
   {/if}
 
