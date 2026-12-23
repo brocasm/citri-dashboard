@@ -413,9 +413,8 @@ class ControlTemplatesTest < Minitest::Test
     assert_includes text, 'RuntimeDirectoryMode=0750'
     assert_includes text, 'StateDirectory=citri-control'
     assert_includes text, 'StateDirectoryMode=0750'
-    assert_includes text, 'Environment=CITRI_CONTROL_SOCKET=/run/citri-control/control.sock'
-    assert_includes text, 'Environment=CITRI_CONTROL_TOKEN_FILE=%{token_file}'
-    assert_includes text, 'Environment=CITRI_CONTROL_AUDIT_LOG=%{audit_log}'
+    # Phase 4: zero Environment= lines — the daemon reads the conf file itself.
+    refute_match(/^Environment=/m, text)
     assert_includes text, 'ExecStart=/usr/bin/bash %{dir}/examples/run_control.sh'
     assert_includes text, 'Restart=always'
     assert_includes text, 'RestartSec=3'
@@ -471,12 +470,13 @@ class ControlInstallerTest < Minitest::Test
     qwen4 = File.read(unit_path('citri-qwen4.service'))
     assert_includes qwen4, 'User=kirosbr'
     assert_includes qwen4, 'WorkingDirectory=/home/kirosbr/citri-dashboard-live'
-    assert_includes qwen4, 'Environment=DASHBOARD_DIR=/home/kirosbr/citri-dashboard-live'
-    assert_includes qwen4, 'CITRI_ALLOWED_HOST=100.144.33.185,cachyos-ia.netbird.grevire'
+    assert_includes qwen4, 'ExecStart=/usr/bin/bash /home/kirosbr/citri-dashboard-live/examples/run_citri.sh qwen4 production'
+    refute_match(/^Environment=/m, qwen4)
     refute_includes qwen4, '%{'
- muse = File.read(unit_path('citri-muse.service'))
- assert_includes muse, 'Environment=DASHBOARD_DIR=/home/kirosbr/citri-dashboard-live'
- refute_includes muse, '%{'
+    muse = File.read(unit_path('citri-muse.service'))
+    assert_includes muse, 'ExecStart=/usr/bin/bash /home/kirosbr/citri-dashboard-live/examples/run_citri.sh muse production'
+    refute_match(/^Environment=/m, muse)
+    refute_includes muse, '%{'
     control_unit = File.read(unit_path('citri-control.service'))
     refute_includes control_unit, '%{'
     refute_match(/^NoNewPrivileges=yes/, control_unit)

@@ -1,18 +1,29 @@
 #!/usr/bin/env bash
 # Launch the dashboard process (separate from the engine) via rackup + webrick.
 # Serves /monitor*, forwards /metrics + /metrics/stream to the engine-side
-# Publisher (CITRI_PUBLISHER_URL), and owns /control/* (Wave 4).
+# Publisher, and owns /control/*. The dashboard never imports citri or holds
+# a Recorder: it survives engine stop/start.
 #
-# Port: PORT (or CITRI_DASHBOARD_PORT), default 8082.
-# The engine keeps 8080; the dashboard never imports citri or holds a Recorder.
+# DIR derives from BASH_SOURCE (this checkout's root). Configuration comes
+# from ~/.config/citri-control/install.conf (written by
+# `sudo citri-control install`); publisher_url, control paths and
+# allowed_host are read from it by examples/config_dashboard.ru. Nothing is
+# forwarded from the environment.
 set -euo pipefail
 
 # User-installed gems (systemd PATH often omits their bin dir).
 PATH="$(ruby -e 'print Gem.user_dir')/bin:$PATH"
 export PATH
 
-HOST="${HOST:-0.0.0.0}"
-PORT="${PORT:-${CITRI_DASHBOARD_PORT:-8082}}"
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-echo "launching: rackup -s webrick -o $HOST -p $PORT examples/config_dashboard.ru (publisher=${CITRI_PUBLISHER_URL:-http://127.0.0.1:8080})"
-exec rackup -s webrick -o "$HOST" -p "$PORT" examples/config_dashboard.ru
+CONF="$HOME/.config/citri-control/install.conf"
+[[ -r "$CONF" ]] || { echo "missing $CONF - run: sudo citri-control install --allowed-host <hosts>" >&2; exit 1; }
+
+source "$CONF"
+[[ "${CITRI_DIR:-}" == "$DIR" ]] || {
+  echo "install.conf CITRI_DIR=$CITRI_DIR but this checkout is $DIR - re-run citri-control install" >&2
+  exit 1
+}
+
+exec rackup -s webrick -o 0.0.0.0 -p 8082 "$DIR/examples/config_dashboard.ru"

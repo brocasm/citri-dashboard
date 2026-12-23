@@ -10,10 +10,6 @@ Type=simple
 User=%{user}
 Group=%{user}
 WorkingDirectory=%{dir}
-Environment=CITRI_PUBLISHER_URL=http://127.0.0.1:8080
-Environment=CITRI_CONTROL_SOCKET=/run/citri-control/control.sock
-Environment=CITRI_CONTROL_TOKEN_FILE=%{token_file}
-Environment=CITRI_ALLOWED_HOST=%{allowed_host}
 ExecStart=/usr/bin/bash %{dir}/examples/run_dashboard.sh
 # No Requires=/BindsTo=/PartOf= on engine units: the dashboard must stay up
 # while the engine stops/restarts. Wants= only orders startup; a missing
