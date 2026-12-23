@@ -90,12 +90,14 @@ export function prefillInfo(live) {
   };
 }
 
-// WIP card: elapsed + prefill ETA, prefill only; — otherwise (no fabrication).
+// WIP card: elapsed in any busy state (prefill and decode), ETA prefill-only;
+// — otherwise (no fabrication). tok_s stays null during decode by design.
 export function prefillTiming(live) {
-  if (!live || live.state !== 'prefill') return { elapsed: EM_DASH, eta: EM_DASH };
+  if (!live || !live.busy) return { elapsed: EM_DASH, eta: EM_DASH };
   const elapsed = isNum(live.elapsed_s) ? `${fmt(live.elapsed_s, 1)} s` : EM_DASH;
   const tokS = live.tok_s;
-  const remaining = isNum(live.prompt_total) && isNum(live.prompt_processed)
+  const remaining = live.state === 'prefill'
+    && isNum(live.prompt_total) && isNum(live.prompt_processed)
     ? live.prompt_total - live.prompt_processed
     : null;
   const eta = isNum(tokS) && tokS > 0 && remaining !== null && remaining > 0
@@ -105,11 +107,11 @@ export function prefillTiming(live) {
 }
 
 // Anchor for client-side ticking of elapsed between SSE snapshots:
-// { base: elapsed_s, at: wall-ms } when prefill with finite elapsed_s, else
+// { base: elapsed_s, at: wall-ms } when busy with finite elapsed_s, else
 // null (no fabrication — caller renders EM_DASH). Pure: caller passes Date.now()
 // in; no clock dependency inside the mapping.
 export function elapsedAnchor(live) {
-  if (!live || live.state !== 'prefill' || !isNum(live.elapsed_s)) return null;
+  if (!live || !live.busy || !isNum(live.elapsed_s)) return null;
   return { base: live.elapsed_s, at: Date.now() };
 }
 
