@@ -16,8 +16,9 @@ WorkingDirectory=%{dir}
 # a system path; systemd boots with a clean env (no GEM vars), and /run is a
 # fresh tmpfs every boot — state all three explicitly.
 RuntimeDirectory=citri-control
+# P5 hotfix 6: GEM_HOME only — GEM_PATH unset makes rubygems fall back to
+# GEM_HOME + the system gem dir (an engine gem needs the system rake).
 Environment=GEM_HOME=%{gem_home}
-Environment=GEM_PATH=%{gem_home}
 ExecStart=%{ruby_bin} %{bin_path} serve
 Restart=always
 RestartSec=3
