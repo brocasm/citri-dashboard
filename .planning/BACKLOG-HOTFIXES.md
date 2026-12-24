@@ -14,6 +14,7 @@ Règle PO (2026-12-24) : **un seul enfant coding-local à la fois** ; toute dema
 - Attendu: commit `feat(conf): CITRI_PORT conf key + generic --set KEY=VALUE CLI override`.
 
 ### HF11 — Rename `CITRI_BEARER_TOKEN` → `CITRI_API_KEY` + `install.conf` → `server.conf`
+- **TRUVE HF11 (abort propre)**: bug latent `parse_options` stocke les flags avec dash (`opts["api-key"]`) mais `install_cmd` lit `opts["api_key"]` → `--api-key TOK` CLI silencieusement ignoré (install générait toujours une clé fraîche). Corriger le lookup (ou normaliser les dashes) + test CLI niveau, sinon le rename embarque un flag mort. Worktree `wt-p5-hotfix11` propre réutilisable (baseline re-confirmée 278/1798).
 - Terminologie IA standard. Header `Authorization: Bearer …` inchangé. `CITRI_CONTROL_TOKEN_FILE` reste « token » (socket interne).
 - Migration prod au déploiement: `mv install.conf server.conf` + clé renommée dedans (valeur bonsai reportée).
 
