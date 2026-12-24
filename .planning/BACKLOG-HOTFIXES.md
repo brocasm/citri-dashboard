@@ -32,6 +32,16 @@ Règle PO (2026-12-24) : **un seul enfant coding-local à la fois** ; toute dema
 - **TRUVE HF14 (abort propre)**: worktree vierge supprimé, rien appliqué.
 - Page Controls: toggles `CITRI_BUSY_STRICT` + `CITRI_AUTO_SWITCH`. Changement à chaud (endpoint `/control/settings` GET/PUT, état mutable runtime) + sauvegarde dans le fichier conf.
 
+### HF18 — WIP panel: rename pieces→tokens + phase color citron
+- **Demande PO** (screenshot): (1) label decode dit "pieces" au lieu de "tokens" (LiveView L160); (2) couleur citron n'a pas de différence visible entre thinking et writing.
+- **Cause**:
+  1. `suffix={` pieces / ${EM_DASH}`}` → devrait être "tokens".
+  2. `phaseColor` mappe thinking→warning, writing→success, mais Citron utilise `--citron-juice: var(--juice)` (jaune #FFD447) et `--citron-juice-dark: var(--warning)` hardcodé — la phaseColor n'est pas appliquée visuellement.
+- **Fix**:
+  1. Renommer "pieces" en "tokens" dans le suffix decode.
+  2. Appliquer phaseColor au Citron (juice/peel) ou ajouter des couleurs distinctes par phase.
+- **Attendu**: commit atomique `fix(ui): WIP panel pieces→tokens and phase color distinction`.
+
 ### HF17 — Queue/pending requests tracking (routeur ou upstream)
 - **Demande PO** (screenshot live): afficher le nombre de requêtes en attente dans la queue sur la page Live.
 - **État actuel**: citri ne tracke qu'un' requête active (`@active`, state idle/decode). Pas de queue/pending exposé.
