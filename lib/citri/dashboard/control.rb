@@ -496,12 +496,12 @@ module Citri
               run the monolith: unified router + control daemon (default); paths from the conf.
               port precedence: --port/--set CLI > CITRI_PORT conf > 8080 default.
               --set KEY=VALUE (repeatable) overrides ANY conf key for this invocation;
-              a key repeated via --set: last wins. Valid keys: the 7 required + the 5
+              a key repeated via --set: last wins. Valid keys: the 7 required + the 6
               optional conf keys (see README).
           install [--user U] [--dir D] [--allowed-host H] [--conf P] [--root R]
               [--service systemd|openrc] [--autoup b1,b2] [--api-key TOK] [--port N]
             render the controller unit/script, provision the daemon token,
-            generate the api key when absent (P5-D16), write the 12-key conf
+            generate the api key when absent (P5-D16), write the 13-key conf
           remove [--root R]           delete the controller unit; keep token and conf
       USAGE
 
@@ -737,7 +737,7 @@ module Citri
           File.open(File.join(dir, "engine-#{backend}.log"), 'a')
         }
         Router::Supervisor.new(
-          catalog: Router::Catalog.discover(conf.fetch('CITRI_DIR')),
+          catalog: Router::Catalog.discover(Config.config_dir(conf)),
           spawn: spawn, kill: kill, reap: reap, log_io: log_io,
           sleep: ->(s) { sleep(s) }, clock: -> { Time.now.to_i }
         )
@@ -782,7 +782,7 @@ module Citri
                                      token_path: paths[:token_path], logger: $stderr)
         session = Citri::Router::Session.new(token: conf.fetch('CITRI_API_KEY', '').to_s,
                                              clock: -> { Time.now.to_i })
-        catalog = Citri::Router::Catalog.discover(conf.fetch('CITRI_DIR'))
+        catalog = Citri::Router::Catalog.discover(Config.config_dir(conf))
         persist = if conf_path
                   ->(flags) {
                     Config.set_key(conf_path, 'CITRI_BUSY_STRICT', flags[:busy_strict] ? 'true' : 'false')
@@ -1039,16 +1039,15 @@ module Citri
         end
         # Dir.home(user) raises for unknown users (containers); fall back to
         # ~ so a test prefix or an out-of-band token path still works.
-        token_file ||= begin
-          File.join(Dir.home(user), '.config', 'citri-control', 'token')
+        # cfg-dir hotfix: home is resolved once; defaults live in
+        # ~/.config/citri-server (server.conf, token, config_*.ru).
+        home = begin
+          Dir.home(user)
         rescue ArgumentError
-          File.join(Dir.home, '.config', 'citri-control', 'token')
+          Dir.home
         end
-        conf_path ||= begin
-          File.join(Dir.home(user), '.config', 'citri-control', 'server.conf')
-        rescue ArgumentError
-          File.join(Dir.home, '.config', 'citri-control', 'server.conf')
-        end
+        token_file ||= File.join(Config.default_dir(home), 'token')
+        conf_path ||= File.join(Config.default_dir(home), 'server.conf')
         values = { user: user, dir: dir, allowed_host: allowed_host, socket: socket,
                    token_file: token_file, audit_log: audit_log }
 
@@ -1116,7 +1115,8 @@ module Citri
                         'CITRI_API_KEY' => key_value,
                         'CITRI_BUSY_STRICT' => '',
                         'CITRI_AUTO_SWITCH' => '',
-                        'CITRI_PORT' => port.to_s }
+                        'CITRI_PORT' => port.to_s,
+                        'CITRI_CONFIG_DIR' => Config.default_dir(home) }
         conf_values.each do |key, val|
           if val.to_s.match?(/['\r\n]/)
             raise Error, "conf value for #{key} contains a quote or newline - cannot be written safely"
@@ -1128,13 +1128,28 @@ module Citri
           # CITRI_CONTROL_TOKEN_FILE is the daemon token's path, never the value;
           # CITRI_API_KEY is the one inline credential (P5-D7/R-21).
         HEADER
-        # 12 keys in generated-file order: the 7 required, then the 5 optional
+        # 13 keys in generated-file order: the 7 required, then the 6 optional
         # (W3-T1 order matters — Config::KEYS + Config::OPTIONAL).
         (Config::KEYS + Config::OPTIONAL).each { |key| conf_text << "#{key}='#{conf_values.fetch(key)}'\n" }
         FileUtils.mkdir_p(File.dirname(conf_path))
         File.write(conf_path, conf_text)
         File.chmod(0o644, conf_path)
         best_effort_chown(conf_path, user)
+
+        # cfg-dir hotfix: seed the config dir with the stock examples/config_*.ru
+        # templates — copy-only, NEVER clobber an existing (prod-edited) .ru.
+        config_dir = Config.config_dir(conf_values)
+        templates = Dir[File.join(dir, 'examples', 'config_*.ru')].sort
+        unless templates.empty?
+          FileUtils.mkdir_p(config_dir)
+          templates.each do |src|
+            dest = File.join(config_dir, File.basename(src))
+            unless File.exist?(dest)
+              FileUtils.cp(src, dest)
+              File.chmod(0o644, dest)
+            end
+          end
+        end
 
         puts "citri-control installed: #{unit_name} (#{service})."
         puts "  enable + start it with your init system (#{service}), then open the dashboard"

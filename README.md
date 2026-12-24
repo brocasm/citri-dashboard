@@ -46,7 +46,7 @@ security boundary either way.
 `--port N` beats the conf's `CITRI_PORT`, which beats the 8080 default:
 
 ```sh
-CITRI_PORT='8081'          # in ~/.config/citri-control/server.conf
+CITRI_PORT='8081'          # in ~/.config/citri-server/server.conf
 citri-control serve                      # listens on 8081
 citri-control serve --port 9090          # CLI wins: listens on 9090
 ```
@@ -58,8 +58,8 @@ generated conf instead.
 
 **Per-invocation overrides (`--set`):** `citri-control serve --set KEY=VALUE`
 (repeatable) overrides ANY conf key for that one invocation — all 7 required
-keys plus the 5 optional ones (`CITRI_AUTOUP_BACKENDS`, `CITRI_API_KEY`,
-`CITRI_BUSY_STRICT`, `CITRI_AUTO_SWITCH`, `CITRI_PORT`). Precedence:
+keys plus the 6 optional ones (`CITRI_AUTOUP_BACKENDS`, `CITRI_API_KEY`,
+`CITRI_BUSY_STRICT`, `CITRI_AUTO_SWITCH`, `CITRI_PORT`, `CITRI_CONFIG_DIR`). Precedence:
 `--set`/`--port` CLI > conf file > defaults. An unknown key errors and lists
 the valid ones; a key given twice via `--set` — the last one wins.
 
@@ -74,8 +74,8 @@ citri-control serve --set CITRI_BUSY_STRICT=true --set CITRI_CONTROL_SOCKET=/run
   the port is up, in a background thread (slow weight loads never delay the
   port); unknown names warn and are skipped, never a boot failure.
 - `examples/run_dashboard.sh` is a compatibility wrapper that execs
-  `citri-control serve` (no second public port); `examples/config_dashboard.ru`
-  remains for manual debugging only.
+  `citri-control serve` (no second public port); `config_dashboard.ru` in the
+  config dir remains for manual debugging only.
 - `examples/run_citri.sh <engine> <mode>` is kept for manual single-engine
   debugging outside the monolith.
 
@@ -95,7 +95,7 @@ straight to the router supervisor; nothing calls `systemctl` or `sudo`.
 sudo citri-control install --user deploy \
   --allowed-host 203.0.113.10,gpu-box.example.com \
   --dir /home/deploy/citri-server-live \
-  --conf /home/deploy/.config/citri-control/server.conf \
+  --conf /home/deploy/.config/citri-server/server.conf \
   --service systemd --autoup qwen4,muse
 
 # Run it by hand (development) — paths come from the install conf:
@@ -181,9 +181,17 @@ own DFlash drafter and mmproj, so draft/vision default to ON).
 Without `allowed_host:`, only loopback `Host` values (`localhost`, `127.0.0.1`,
 `::1`, optional port) are served on dashboard routes; anything else gets 400.
 
-### Install configuration (`~/.config/citri-control/server.conf`)
+### Install configuration (`~/.config/citri-server/`)
 
-`citri-control install` writes one conf file: seven required keys, then five
+All productive configuration lives in `~/.config/citri-server/` — OUTSIDE the
+repo checkout — so a plain `git pull` never modifies or clobbers it:
+`server.conf`, the daemon `token` (0600), and one `config_*.ru` per backend
+(`examples/config_*.ru` in the repo stay the stock templates; the installer
+copies them here, never overwriting an edited `.ru`). Runtime config discovery
+reads the `.ru` from this dir, not from `CITRI_DIR/examples`. Optional override:
+`CITRI_CONFIG_DIR` in the conf points elsewhere.
+
+`citri-control install` writes one conf file: seven required keys, then six
 optional ones:
 
 ```sh
@@ -192,13 +200,14 @@ CITRI_DIR='/home/deploy/citri-server-live'
 CITRI_ALLOWED_HOST='203.0.113.10,gpu-box.example.com'
 CITRI_PUBLISHER_URL='http://127.0.0.1:8080'
 CITRI_CONTROL_SOCKET='/run/citri-control/control.sock'
-CITRI_CONTROL_TOKEN_FILE='/home/deploy/.config/citri-control/token'
+CITRI_CONTROL_TOKEN_FILE='/home/deploy/.config/citri-server/token'
 CITRI_CONTROL_AUDIT_LOG='/var/lib/citri-control/audit.jsonl'
 CITRI_AUTOUP_BACKENDS='qwen4,muse'   # optional: engines to start at boot
 CITRI_API_KEY='...'                  # optional: the ONE inline credential
 CITRI_BUSY_STRICT=''                 # optional: strict busy handling
 CITRI_AUTO_SWITCH=''                 # optional
 CITRI_PORT='8081'                    # optional: listen port (default 8080)
+CITRI_CONFIG_DIR='...'               # optional: config dir (default ~/.config/citri-server)
 ```
 
 | Key | Required | Meaning |
@@ -215,6 +224,7 @@ CITRI_PORT='8081'                    # optional: listen port (default 8080)
 | `CITRI_BUSY_STRICT` | no | `true` = strict busy handling on `/v1/*`. |
 | `CITRI_AUTO_SWITCH` | no | Reserved. |
 | `CITRI_PORT` | no | Listen port (integer 1-65535); default 8080. CLI `--port`/`--set CITRI_PORT=` overrides it. |
+| `CITRI_CONFIG_DIR` | no | Config dir holding `server.conf`, `token`, `config_*.ru`; default `~/.config/citri-server`. |
 
 - **Who writes it:** `citri-control install` only (root, mode 0644). To change
   an installation value, re-run `install` with the new option.
@@ -224,8 +234,24 @@ CITRI_PORT='8081'                    # optional: listen port (default 8080)
   through `Citri::Dashboard::Config.load`. A missing conf, or one whose
   `CITRI_DIR` does not match the checkout, stops startup loudly with the remedy.
 - Engine parameters are not in the conf and not in the environment: they are
-  literals in `examples/config_*.ru` (model, draft, mmproj, context size,
-  reasoning, cache, mode). Edit the `.ru` to change them.
+  literals in the config dir's `config_*.ru` (model, draft, mmproj, context
+  size, reasoning, cache, mode). Edit the `.ru` to change them.
+
+### Migrating from `~/.config/citri-control` (pre cfg-dir installs)
+
+Older installs put the conf under `~/.config/citri-control/`. Re-running
+`citri-control install` after the update would regenerate the token and the API
+key instead, so migrate by hand:
+
+```sh
+mkdir -p ~/.config/citri-server
+mv ~/.config/citri-control/server.conf ~/.config/citri-control/token ~/.config/citri-server/
+cp -n <checkout>/examples/config_*.ru ~/.config/citri-server/  # copy-only: never clobbers prod-edited .ru
+# then in ~/.config/citri-server/server.conf update:
+#   CITRI_CONTROL_TOKEN_FILE='<home>/.config/citri-server/token'
+#   CITRI_CONFIG_DIR='<home>/.config/citri-server'
+sudo systemctl restart citri-server
+```
 
 ### Routes and query parameters
 

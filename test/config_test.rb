@@ -10,8 +10,9 @@ require 'stringio'
 class ConfigReaderTest < Minitest::Test
   SEVEN = %w[CITRI_USER CITRI_DIR CITRI_ALLOWED_HOST CITRI_PUBLISHER_URL
              CITRI_CONTROL_SOCKET CITRI_CONTROL_TOKEN_FILE CITRI_CONTROL_AUDIT_LOG].freeze
-  # Phase 5 W3-T1 + P5 hotfix 10: the five optional keys, in generated-file order.
-  OPTIONAL = %w[CITRI_AUTOUP_BACKENDS CITRI_API_KEY CITRI_BUSY_STRICT CITRI_AUTO_SWITCH CITRI_PORT].freeze
+  # Phase 5 W3-T1 + P5 hotfix 10 + cfg-dir: the six optional keys, in generated-file order.
+  # Hotfix cfg-dir: CITRI_CONFIG_DIR appended last (order minimizes churn).
+  OPTIONAL = %w[CITRI_AUTOUP_BACKENDS CITRI_API_KEY CITRI_BUSY_STRICT CITRI_AUTO_SWITCH CITRI_PORT CITRI_CONFIG_DIR].freeze
 
   def setup
     @dir = Dir.mktmpdir('citri-config-test')
@@ -37,7 +38,7 @@ class ConfigReaderTest < Minitest::Test
       CITRI_ALLOWED_HOST='203.0.113.10,gpu-box.example.com'
       CITRI_PUBLISHER_URL='http://127.0.0.1:8080'
       CITRI_CONTROL_SOCKET='/run/citri-control/control.sock'
-      CITRI_CONTROL_TOKEN_FILE='/home/deploy/.config/citri-control/token'
+      CITRI_CONTROL_TOKEN_FILE='/home/deploy/.config/citri-server/token'
       CITRI_CONTROL_AUDIT_LOG='/var/lib/citri-control/audit.jsonl'
     CONF
   end
@@ -52,7 +53,7 @@ class ConfigReaderTest < Minitest::Test
     assert_equal '203.0.113.10,gpu-box.example.com', values['CITRI_ALLOWED_HOST']
     assert_equal 'http://127.0.0.1:8080', values['CITRI_PUBLISHER_URL']
     assert_equal '/run/citri-control/control.sock', values['CITRI_CONTROL_SOCKET']
-    assert_equal '/home/deploy/.config/citri-control/token', values['CITRI_CONTROL_TOKEN_FILE']
+    assert_equal '/home/deploy/.config/citri-server/token', values['CITRI_CONTROL_TOKEN_FILE']
     assert_equal '/var/lib/citri-control/audit.jsonl', values['CITRI_CONTROL_AUDIT_LOG']
     assert values.values.all?(String)
   end
@@ -74,14 +75,15 @@ class ConfigReaderTest < Minitest::Test
     end
   end
 
-  # Phase 5 W3-T1 + P5 hotfix 10: the 7 required keys + the 5 optional ones, in file order.
-  def test_load_parses_generated_conf_into_seven_plus_five_optional_keys
+  # Phase 5 W3-T1 + P5 hotfix 10 + cfg-dir: the 7 required + 6 optional keys, in file order.
+  def test_load_parses_generated_conf_into_seven_plus_six_optional_keys
     conf = write_conf(full_conf + <<~CONF)
       CITRI_AUTOUP_BACKENDS='qwen4,muse'
       CITRI_API_KEY='tok-aaaa-1234'
       CITRI_BUSY_STRICT='true'
       CITRI_AUTO_SWITCH='true'
       CITRI_PORT='8081'
+      CITRI_CONFIG_DIR='/home/deploy/.config/citri-server'
     CONF
     values = Citri::Dashboard::Config.load(conf)
 
@@ -91,6 +93,7 @@ class ConfigReaderTest < Minitest::Test
     assert_equal 'true', values['CITRI_BUSY_STRICT']
     assert_equal 'true', values['CITRI_AUTO_SWITCH']
     assert_equal '8081', values['CITRI_PORT']
+    assert_equal '/home/deploy/.config/citri-server', values['CITRI_CONFIG_DIR']
   end
 
   # A Phase-4 conf WITHOUT the optional keys loads: each yields '' (consumers
@@ -157,7 +160,7 @@ class ConfigReaderTest < Minitest::Test
       CITRI_ALLOWED_HOST='203.0.113.10,gpu-box.example.com'
       CITRI_PUBLISHER_URL='http://127.0.0.1:8080'
       CITRI_CONTROL_SOCKET='/run/citri-control/control.sock'
-      CITRI_CONTROL_TOKEN_FILE='/home/deploy/.config/citri-control/token'
+      CITRI_CONTROL_TOKEN_FILE='/home/deploy/.config/citri-server/token'
       CITRI_CONTROL_AUDIT_LOG='/var/lib/citri-control/audit.jsonl'
     CONF
     values = Citri::Dashboard::Config.load(conf)
@@ -209,9 +212,31 @@ class ConfigReaderTest < Minitest::Test
     assert_match(/citri-control install/, err.message)
   end
 
-  def test_default_path_is_the_fixed_home_config_location
-    assert_equal File.join(Dir.home, '.config', 'citri-control', 'server.conf'),
+  # cfg-dir hotfix: productive config lives in ~/.config/citri-server so a
+  # plain `git pull` never touches it.
+  def test_default_dir_and_default_path_are_home_citri_server
+    assert_equal File.join(Dir.home, '.config', 'citri-server'),
+                 Citri::Dashboard::Config.default_dir
+    assert_equal File.join(Dir.home, '.config', 'citri-server', 'server.conf'),
                  Citri::Dashboard::Config.default_path
+  end
+
+  # config_dir: an explicit non-empty CITRI_CONFIG_DIR wins; empty or absent
+  # falls back to the default dir.
+  def test_config_dir_prefers_explicit_key_and_falls_back_to_default
+    assert_equal '/cfg/elsewhere',
+                 Citri::Dashboard::Config.config_dir('CITRI_CONFIG_DIR' => '/cfg/elsewhere')
+    assert_equal Citri::Dashboard::Config.default_dir, Citri::Dashboard::Config.config_dir({})
+    assert_equal Citri::Dashboard::Config.default_dir,
+                 Citri::Dashboard::Config.config_dir('CITRI_CONFIG_DIR' => '')
+  end
+
+  # The generated conf names its own config dir.
+  def test_generated_conf_names_its_config_dir
+    conf = File.join(@dir, 'server.conf')
+    install_with_conf(conf)
+    values = Citri::Dashboard::Config.load(conf)
+    assert_equal Citri::Dashboard::Config.default_dir, values['CITRI_CONFIG_DIR']
   end
 
   def test_content_is_never_evaluated
@@ -251,8 +276,8 @@ class ConfigReaderTest < Minitest::Test
     end
   end
 
-  # W3-T2 + P5 hotfix 10: bash source and Ruby also agree on every optional key.
-  def test_bash_source_and_ruby_load_agree_on_all_twelve_keys
+  # W3-T2 + P5 hotfix 10 + cfg-dir: bash source and Ruby also agree on every optional key.
+  def test_bash_source_and_ruby_load_agree_on_all_thirteen_keys
     conf = File.join(@dir, 'server.conf')
     install_with_conf(conf)
     values = Citri::Dashboard::Config.load(conf)

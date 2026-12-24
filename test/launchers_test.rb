@@ -53,7 +53,7 @@ class LaunchersTest < Minitest::Test
 
   # Case 13: conf with a foreign CITRI_DIR -> exit 1, re-run install remedy.
   def test_run_citri_with_foreign_citri_dir_exits_1_with_rerun_remedy
-    conf_dir = File.join(@tmp, '.config', 'citri-control')
+    conf_dir = File.join(@tmp, '.config', 'citri-server')
     FileUtils.mkdir_p(conf_dir)
     File.write(File.join(conf_dir, 'server.conf'),
                "CITRI_DIR='/somewhere/else'\n")

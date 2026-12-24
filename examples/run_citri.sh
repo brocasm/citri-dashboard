@@ -9,7 +9,7 @@
 # What this script derives (nothing from the environment):
 #   DIR         = this checkout's root (from BASH_SOURCE)
 #   BACKEND_DIR = parent directory, where engine repos live in development mode
-# Configuration comes from one file: ~/.config/citri-control/server.conf
+# Configuration comes from one file: ~/.config/citri-server/server.conf
 # (written by `citri-control install`). Engine parameters (model, draft,
 # mmproj, ctx, reasoning, cache, mode) are literals in the matching
 # examples/config_<engine>.ru — edit the .ru, not this script.
@@ -34,7 +34,7 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BACKEND_DIR="$(dirname "$DIR")"
 
 # 3. Conf preflight: missing conf fails loudly with the remedy.
-CONF="$HOME/.config/citri-control/server.conf"
+CONF="$HOME/.config/citri-server/server.conf"
 [[ -r "$CONF" ]] || { echo "missing $CONF - run: citri-control install --allowed-host <hosts>" >&2; exit 1; }
 
 # 4. Hard equality check: the conf must point at this checkout.

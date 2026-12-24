@@ -21,14 +21,17 @@ module Citri
             .reject { |s| s.strip.empty? }.uniq
       end
 
-      # Hash[backend => {ru:, models:}] from examples/config_*.ru (sorted,
-      # deterministic). config_dashboard.ru is skipped by name; a backend with
+      # Hash[backend => {ru:, models:}] from the config dir's config_*.ru
+      # (sorted, deterministic). cfg-dir hotfix: `dir` is the productive config
+      # dir (~/.config/citri-server or CITRI_CONFIG_DIR) — the .ru files live
+      # at its ROOT, not in an examples/ subdir. config_dashboard.ru is skipped
+      # by name; a backend with
       # nil models is warned once and stays startable by name (P5-D2). A
       # duplicate alias across two files is fatal, naming both (P5-D3).
       def self.discover(dir)
         catalog = {}
         owner = {}
-        Dir.glob(File.join(dir, 'examples', 'config_*.ru')).sort.each do |ru|
+        Dir.glob(File.join(dir, 'config_*.ru')).sort.each do |ru|
           name = File.basename(ru, '.ru').sub('config_', '')
           next if name == 'dashboard'
 

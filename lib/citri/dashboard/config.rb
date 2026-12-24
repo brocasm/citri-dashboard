@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Conf-file reader (Phase 4, R-12): the installation conf written by
-# `citri-control install` to ~/.config/citri-control/server.conf. The conf is
+# `citri-control install` to ~/.config/citri-server/server.conf. The conf is
 # root-written, holds no secrets (CITRI_CONTROL_TOKEN_FILE is a path, never the
 # token), and is parsed here WITHOUT evaluation: no eval, no YAML, no
 # Shellwords — a strict line regex over seven known keys. Bash consumers `source`
@@ -24,13 +24,32 @@ module Citri
       # CITRI_CONTROL_TOKEN_FILE (a path, never the value).
       # P5 hotfix 10: CITRI_PORT — the listen port (integer 1-65535); empty or
       # absent = the 8080 default. CLI --port/--set override it.
-      OPTIONAL = %w[CITRI_AUTOUP_BACKENDS CITRI_API_KEY CITRI_BUSY_STRICT CITRI_AUTO_SWITCH CITRI_PORT].freeze
+      # cfg-dir hotfix: CITRI_CONFIG_DIR — the productive config dir holding
+      # server.conf, the token and the config_*.ru backend templates; empty or
+      # absent = default_dir (~/.config/citri-server). Appended LAST so the
+      # generated-file order of the earlier keys does not churn.
+      OPTIONAL = %w[CITRI_AUTOUP_BACKENDS CITRI_API_KEY CITRI_BUSY_STRICT CITRI_AUTO_SWITCH CITRI_PORT CITRI_CONFIG_DIR].freeze
       OPTIONAL_KEYS = OPTIONAL
 
       class Error < StandardError; end
 
+      # cfg-dir hotfix: productive config lives OUTSIDE the repo checkout so a
+      # plain `git pull` never modifies or clobbers it. Repo `examples/` stays
+      # the stock template/base directory.
+      def self.default_dir(home = Dir.home)
+        File.join(home, '.config', 'citri-server')
+      end
+
       def self.default_path
-        File.join(Dir.home, '.config', 'citri-control', 'server.conf')
+        File.join(default_dir, 'server.conf')
+      end
+
+      # The config dir for a parsed conf: explicit non-empty CITRI_CONFIG_DIR
+      # wins, else the default dir. Runtime config discovery (Catalog) reads
+      # config_*.ru from HERE, never from CITRI_DIR/examples.
+      def self.config_dir(conf)
+        dir = conf['CITRI_CONFIG_DIR'].to_s
+        dir.empty? ? default_dir : dir
       end
 
       # Parse the conf at `path` (default: `default_path`) into a

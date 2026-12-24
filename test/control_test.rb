@@ -826,7 +826,7 @@ class ControlInstallerTest < Minitest::Test
   REQUIRED_KEYS = %w[CITRI_USER CITRI_DIR CITRI_ALLOWED_HOST CITRI_PUBLISHER_URL
                      CITRI_CONTROL_SOCKET CITRI_CONTROL_TOKEN_FILE CITRI_CONTROL_AUDIT_LOG
                      CITRI_AUTOUP_BACKENDS CITRI_API_KEY CITRI_BUSY_STRICT CITRI_AUTO_SWITCH
-                     CITRI_PORT].freeze
+                     CITRI_PORT CITRI_CONFIG_DIR].freeze
 
   def setup
     @dir = Dir.mktmpdir('citri-install-test')
@@ -875,9 +875,9 @@ class ControlInstallerTest < Minitest::Test
     refute_includes text, '%{'
   end
 
-  # --- W3-T2 + P5 hotfix 10: conf with the 12 keys, in order ---
+  # --- W3-T2 + P5 hotfix 10 + cfg-dir: conf with the 13 keys, in order ---
 
-  def test_install_writes_conf_with_twelve_keys_in_order
+  def test_install_writes_conf_with_thirteen_keys_in_order
     conf = File.join(@dir, 'server.conf')
     install(conf_path: conf)
 
@@ -895,6 +895,46 @@ class ControlInstallerTest < Minitest::Test
     assert_equal '', values['CITRI_BUSY_STRICT']
     assert_equal '', values['CITRI_AUTO_SWITCH']
     assert_equal '', values['CITRI_PORT']
+    # cfg-dir: the generated conf names its own config dir.
+    assert_equal Citri::Dashboard::Config.default_dir, values['CITRI_CONFIG_DIR']
+  end
+
+  # cfg-dir hotfix guard: the generated conf must name the RESOLVED install
+  # user's config dir, not the process's Dir.home (root under sudo --user
+  # deploy). 'nobody' exists in the container with home /nonexistent; explicit
+  # token/conf paths isolate writes into @tmp.
+  def test_generated_conf_names_resolved_user_home_config_dir
+    conf = File.join(@dir, 'server.conf')
+    install(user: 'nobody', token_file: File.join(@dir, 'token'), conf_path: conf)
+    assert_includes File.read(conf),
+                    "CITRI_CONFIG_DIR='/nonexistent/.config/citri-server'"
+  end
+
+  # cfg-dir hotfix: the installer copies examples/config_*.ru into the config
+  # dir as stock templates — and NEVER overwrites an existing (prod-edited) .ru.
+  def test_install_copies_example_ru_templates_without_clobbering_edits
+    cfg = File.join(@dir, 'cfg')
+    src = File.join(@dir, 'checkout')
+    FileUtils.mkdir_p(File.join(src, 'examples'))
+    FileUtils.mkdir_p(cfg)
+    File.write(File.join(src, 'examples', 'config_qwen4.ru'), "MODELS = ['q']\n")
+    File.write(File.join(src, 'examples', 'config_muse.ru'), "MODELS = ['m']\n")
+    File.write(File.join(src, 'examples', 'config_dashboard.ru'), "run -> lambda {}\n")
+    File.write(File.join(cfg, 'config_qwen4.ru'), "# edited in prod\nMODELS = ['q-edited']\n")
+    original = Citri::Dashboard::Config.method(:default_dir)
+    Citri::Dashboard::Config.define_singleton_method(:default_dir) { |_home = Dir.home| cfg }
+    begin
+      install(dir: src, conf_path: File.join(@dir, 'server.conf'))
+    ensure
+      Citri::Dashboard::Config.define_singleton_method(:default_dir, original)
+    end
+    # missing templates copied, readable
+    assert_equal "MODELS = ['m']\n", File.read(File.join(cfg, 'config_muse.ru'))
+    assert File.file?(File.join(cfg, 'config_dashboard.ru'))
+    assert_equal 0o644, File.stat(File.join(cfg, 'config_muse.ru')).mode & 0o7777
+    # the prod-edited file survives untouched
+    assert_equal "# edited in prod\nMODELS = ['q-edited']\n",
+                 File.read(File.join(cfg, 'config_qwen4.ru'))
   end
 
   # P5-D16: the api key is GENERATED when absent (32 hex chars =

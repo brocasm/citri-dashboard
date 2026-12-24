@@ -49,26 +49,24 @@ class RouterCatalogTest < Minitest::Test
     assert_nil Citri::Router::Catalog.models_in(path)
   end
 
+  # cfg-dir hotfix: discover reads config_*.ru from the dir root (the config
+  # dir ~/.config/citri-server), NOT from an examples/ subdir.
   def test_discover_maps_backends_with_models_and_skips_dashboard
     root = Dir.mktmpdir
-    FileUtils.mkdir_p(File.join(root, 'examples'))
-    File.write(File.join(root, 'examples', 'config_qwen4.ru'),
-               "MODELS = ['q1', 'q2']\n")
-    File.write(File.join(root, 'examples', 'config_muse.ru'),
-               "MODELS = ['m1']\n")
-    File.write(File.join(root, 'examples', 'config_dashboard.ru'), "run -> lambda {}\n")
+    File.write(File.join(root, 'config_qwen4.ru'), "MODELS = ['q1', 'q2']\n")
+    File.write(File.join(root, 'config_muse.ru'), "MODELS = ['m1']\n")
+    File.write(File.join(root, 'config_dashboard.ru'), "run -> lambda {}\n")
     catalog = nil
     quiet { catalog = Citri::Router::Catalog.discover(root) }
-    assert_equal({ 'qwen4' => { ru: File.join(root, 'examples', 'config_qwen4.ru'), models: ['q1', 'q2'] },
-                   'muse' => { ru: File.join(root, 'examples', 'config_muse.ru'), models: ['m1'] } },
+    assert_equal({ 'qwen4' => { ru: File.join(root, 'config_qwen4.ru'), models: ['q1', 'q2'] },
+                   'muse' => { ru: File.join(root, 'config_muse.ru'), models: ['m1'] } },
                  catalog)
   end
 
   def test_discover_raises_naming_both_files_on_duplicate_alias
     root = Dir.mktmpdir
-    FileUtils.mkdir_p(File.join(root, 'examples'))
-    File.write(File.join(root, 'examples', 'config_a.ru'), "MODELS = ['dup']\n")
-    File.write(File.join(root, 'examples', 'config_b.ru'), "MODELS = ['dup']\n")
+    File.write(File.join(root, 'config_a.ru'), "MODELS = ['dup']\n")
+    File.write(File.join(root, 'config_b.ru'), "MODELS = ['dup']\n")
     err = assert_raises(Citri::Router::Catalog::Error) do
       quiet { Citri::Router::Catalog.discover(root) }
     end
