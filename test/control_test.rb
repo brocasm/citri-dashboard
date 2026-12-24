@@ -473,6 +473,16 @@ class ControlServeMonolithTest < Minitest::Test
         @calls << ['start', name]
       end
     end
+
+    # Router contract (hotfix 7): mounted -> [name, entry] for the ready
+    # engine, or nil. Only the RAW supervisor answers this — the runner does
+    # not proxy it.
+    def mounted
+      name, state = @states.find { |_name, state| state == 'ready' }
+      return nil unless name
+
+      [name, { state: state, port: 9911, models: [] }]
+    end
   end
 
   def setup
@@ -571,6 +581,29 @@ class ControlServeMonolithTest < Minitest::Test
     assert_equal 0, code
     wait_until { fake.calls.include?(['start', 'qwen4']) }
     assert_equal [['start', 'qwen4']], fake.calls
+  end
+
+  # P5 hotfix 7 (cachyos-ia prod crash): serve wraps the production supervisor
+  # in a SupervisorRunner for the daemon, but build_router received the WRAPPER.
+  # Every /v1/chat/completions then died with NoMethodError: undefined method
+  # 'mounted' for an instance of SupervisorRunner (HTTP 500). The router must
+  # get the RAW supervisor: a ready fake engine must route the request
+  # (503 engine unavailable — nothing listens on 9911 in the test container).
+  def test_serve_v1_chat_completions_reaches_raw_supervisor_mounted
+    fake = FakeSupervisor.new('qwen4' => 'ready')
+    runner = Citri::Dashboard::Control::SupervisorRunner.new(fake)
+    code, out, err = serve(supervisor: runner)
+    assert_equal 0, code, "serve must boot: #{err.string}"
+    port = out.string[/127\.0\.0\.1:(\d+)/, 1]&.to_i
+    refute_nil port, "no bound port printed: #{out.string.inspect}"
+
+    uri = URI.parse("http://127.0.0.1:#{port}/v1/chat/completions")
+    res = Net::HTTP.start(uri.host, uri.port) { |http| http.post(uri.request_uri,
+      JSON.generate({ 'model' => 'qwen4', 'messages' => [] }),
+      'Content-Type' => 'application/json', 'Authorization' => 'Bearer tok-aaaa-1234') }
+    assert_equal '503', res.code,
+                 "expected routed 503 engine unavailable, got #{res.code} #{res.body}"
+    assert_equal 'engine unavailable', JSON.parse(res.body)['error']
   end
 
   # An unknown name warns and is skipped; a known one still starts. Never a
