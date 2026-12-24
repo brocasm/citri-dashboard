@@ -32,11 +32,6 @@ Règle PO (2026-12-24) : **un seul enfant coding-local à la fois** ; toute dema
 - **TRUVE HF14 (abort propre)**: worktree vierge supprimé, rien appliqué.
 - Page Controls: toggles `CITRI_BUSY_STRICT` + `CITRI_AUTO_SWITCH`. Changement à chaud (endpoint `/control/settings` GET/PUT, état mutable runtime) + sauvegarde dans le fichier conf.
 
-### HF20 — Optionnel: redirection / → /monitor
-- **Question PO**: switch vers :8080/monitor + :8080/#monitor (bonnes pratiques moteurs inférence) ou garder /monitor.
-- **Décision PM**: garder /monitor — hash routing incompatible avec SvelteKit statique (routeur path-based), /monitor déjà validé bout en bout, pas de consensus chez les moteurs (llama.cpp racine, ollama pas de WebUI).
-- **Option retenue (arbitrage PO)**: redirection `/` → `/monitor` côté middleware backend (3 lignes) pour que la racine mène au dashboard. Pas de hash routing.
-
 ### HF19 — Stats: abréviations Mio/Kio/Bio/Tio partout
 - **Demande PO** (screenshot Cumulative Tokens): les chiffres des statistiques doivent être en Mio/Kio/Bio/Tio, pas en pleins chiffres.
 - **État actuel**: `fmtCount` existe (M/K) mais `prefilled`/`cached`/`decoded` utilisent `fmtInt` (pleins chiffres). `total` utilise déjà `fmtCount`.
