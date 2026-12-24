@@ -700,7 +700,10 @@ class ControlInstallerTest < Minitest::Test
     text = nil
     begin
       Encoding.default_external = Encoding::US_ASCII
-      text = Citri::Dashboard::Control.render_template('citri-server.service', user: 'x', dir: '/tmp/live')
+      text = Citri::Dashboard::Control.render_template('citri-server.service',
+                                                       user: 'x', dir: '/tmp/live',
+                                                       gem_home: '/g', bin_path: '/g/bin/citri-control',
+                                                       ruby_bin: '/usr/bin/ruby')
     ensure
       Encoding.default_external = original
     end
@@ -760,23 +763,41 @@ class ControlInstallerTest < Minitest::Test
   def test_install_renders_only_the_controller_unit_and_no_sudoers
     install(service: 'systemd')
 
-    unit = File.read(unit_path('citri-server.service', service: 'systemd'))
-    assert_includes unit, 'ExecStart=/usr/bin/citri-control serve'
-    refute_match(/^Environment=/m, unit)
-    refute_includes unit, '%{'
-
     # no engine units, no old control unit, no sudoers — anywhere
     assert_empty Dir[File.join(@dir, 'etc', '**', '*')].select { |p|
       File.basename(p).match?(/citri-qwen4|citri-muse|citri-control\.|sudoers/)
     }, 'engine/control/sudoers files must not be rendered any more'
   end
 
+  # P5 hotfix 4 regression (cachyos-ia prod): the gem is installed user-local
+  # and systemd boots with a clean env, so a bare /usr/bin/citri-control
+  # ExecStart does not exist and no GEM env is present. The rendered unit must
+  # carry the real ruby + binstub paths, the GEM env, and a RuntimeDirectory
+  # so /run/citri-control exists after every boot.
+  def test_install_renders_systemd_unit_with_real_paths_gem_env_and_runtime_directory
+    install(service: 'systemd')
+
+    unit = File.read(unit_path('citri-server.service', service: 'systemd'))
+    assert_includes unit, 'RuntimeDirectory=citri-control'
+    assert_match(/^Environment=GEM_HOME=\S+$/, unit)
+    assert_match(/^Environment=GEM_PATH=\S+$/, unit)
+    assert_match(/^ExecStart=\S*ruby \S+\/bin\/citri-control serve$/, unit)
+    refute_includes unit, 'ExecStart=/usr/bin/citri-control serve'
+    refute_includes unit, '%{'
+  end
+
   def test_install_renders_openrc_script_when_service_openrc
     install(service: 'openrc')
 
     script = File.read(unit_path('citri-server', service: 'openrc'))
-    assert_includes script, 'command="/usr/bin/citri-control"'
-    assert_includes script, 'command_args="serve"'
+    # P5 hotfix 4: same class of bug as the systemd unit — real ruby + binstub
+    # paths, GEM env exported, and the /run runtime dir recreated at boot.
+    assert_match(/^command="\S*ruby"$/, script)
+    assert_match(%r{^command_args="\S+/bin/citri-control serve"$}, script)
+    assert_match(/^export GEM_HOME="\S+"$/, script)
+    assert_match(/^export GEM_PATH="\S+"$/, script)
+    assert_includes script, 'checkpath'
+    assert_includes script, '/run/citri-control'
     assert_includes script, 'user="kirosbr"'
     assert_includes script, 'directory="/home/kirosbr/citri-dashboard-live"'
     refute_includes script, '%{'

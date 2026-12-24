@@ -11,6 +11,7 @@ require 'tmpdir'
 require 'fileutils'
 require 'openssl'
 require 'tempfile'
+require 'rbconfig'
 require 'citri/router'
 require 'rackup'
 require 'rackup/handler/webrick'
@@ -919,6 +920,17 @@ module Citri
         end
         values = { user: user, dir: dir, allowed_host: allowed_host, socket: socket,
                    token_file: token_file, audit_log: audit_log }
+
+        # P5 hotfix 4 (cachyos-ia prod): derive the real gem location at
+        # install time. The gem can be user-local (~/.local/share/gem/ruby/3.4),
+        # so there is no /usr/bin/citri-control binstub, and systemd runs the
+        # unit with a clean env — no GEM vars. In tests the gem is not
+        # installed, so the spec lookup is nil and Gem.dir keeps it stable.
+        spec = Gem.loaded_specs['citri-server']
+        gem_base = spec ? File.dirname(File.dirname(spec.full_gem_path)) : Gem.dir
+        values[:gem_home] = gem_base
+        values[:bin_path] = File.join(gem_base, 'bin', 'citri-control')
+        values[:ruby_bin] = RbConfig.ruby
 
         # Bearer token (P5-D16): preserved when already present (option or
         # existing conf), generated when absent — printed exactly once.
