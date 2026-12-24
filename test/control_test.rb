@@ -693,6 +693,21 @@ class ControlInstallerTest < Minitest::Test
     end
   end
 
+  # P5 hotfix 3 regression: the templates carry a UTF-8 em-dash; rendering
+  # under a clean env (US-ASCII default_external) must not raise.
+  def test_render_template_reads_utf8_template_under_ascii_default_external
+    original = Encoding.default_external
+    text = nil
+    begin
+      Encoding.default_external = Encoding::US_ASCII
+      text = Citri::Dashboard::Control.render_template('citri-server.service', user: 'x', dir: '/tmp/live')
+    ensure
+      Encoding.default_external = original
+    end
+    assert_includes text, '—'
+    refute_includes text, '%{'
+  end
+
   # --- W3-T2: conf with the 11 keys, in order ---
 
   def test_install_writes_conf_with_eleven_keys_in_order
