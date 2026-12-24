@@ -92,3 +92,16 @@ test('ControlsView toggles read the settings flags and write through controls', 
   // The component loads the flags on mount (PUT then re-read lives in the core).
   assert.match(controlsView, /controls\.loadSettings\(\)/);
 });
+
+// --- HF15: per-backend engine table (IP/port/requests/uptime) ---------------
+test('ControlsView renders a per-backend table with IP, port, requests, uptime columns', () => {
+  assert.match(controlsView, /aria-label="Backend details"/);
+  for (const header of ['Backend', 'IP', 'Port', 'Requests', 'Uptime', 'State']) {
+    assert.match(controlsView, new RegExp(`<th>${header}</th>`), `missing column ${header}`);
+  }
+  // Rows come from the status payload backends; IP is the constant child bind.
+  assert.match(controlsView, /\{#each backends as b/);
+  assert.match(controlsView, /127\.0\.0\.1/);
+  assert.match(controlsView, /b\.requests/);
+  assert.match(controlsView, /fmtUptime/);
+});

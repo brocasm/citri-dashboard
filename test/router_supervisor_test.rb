@@ -139,6 +139,25 @@ class RouterSupervisorTest < Minitest::Test
     assert_equal 'ready', @supervisor.status('qwen4')[:state]
   end
 
+  # HF15: the ready transition stamps started_at (clock injected); uptime is
+  # derived by consumers, the supervisor only records the timestamp.
+  def test_ready_transition_stamps_started_at
+    @supervisor.start('qwen4')
+    started_at = @supervisor.status('qwen4')[:started_at]
+    assert_kind_of Numeric, started_at, 'ready engines carry started_at (uptime anchor)'
+  end
+
+  def test_count_request_increments_per_backend_and_survives_restart
+    @supervisor.start('qwen4')
+    @supervisor.count_request('qwen4')
+    @supervisor.count_request('qwen4')
+    assert_equal 2, @supervisor.status('qwen4')[:requests]
+    @supervisor.start('muse')
+    @supervisor.count_request('muse')
+    assert_equal 1, @supervisor.status('muse')[:requests]
+    assert_equal 2, @supervisor.status('qwen4')[:requests]
+  end
+
   def test_stop_sends_term_to_child_pid_and_marks_stopped
     @supervisor.start('qwen4')
     st = @supervisor.status('qwen4')

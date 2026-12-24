@@ -62,8 +62,11 @@ module Citri
             return { ok: false, code: 'busy', error: 'engine busy' }
           end
 
+          # HF15: requests counts requests routed to this backend; started_at
+          # is stamped when the engine becomes ready (uptime anchor).
           @engines[backend] = { ru: entry[:ru], models: entry[:models], pid: nil, port: nil,
-                                state: 'starting', attempts: 0, log: +'' }
+                                state: 'starting', attempts: 0, log: +'',
+                                requests: 0, started_at: nil }
         end
 
         spawn_with_retry(backend, deadline)
@@ -127,6 +130,16 @@ module Citri
       # Full table copy: {backend => entry-dup}.
       def statuses
         @mutex.synchronize { @engines.transform_values(&:dup) }
+      end
+
+      # HF15: count one completion request routed to `backend` (router calls
+      # this at forward time — honest "requests routed to this backend").
+      # Never raises on an unknown backend: the counter is best-effort.
+      def count_request(backend)
+        @mutex.synchronize do
+          entry = @engines[backend]
+          entry[:requests] = (entry[:requests] || 0) + 1 if entry
+        end
       end
 
       # Backend currently mounted (ready), for /v1/* fallback routing.
@@ -196,6 +209,7 @@ module Citri
             @mutex.synchronize do
               entry[:state] = 'ready'
               entry[:code] = nil
+              entry[:started_at] = @clock.call # HF15: uptime anchor
             end
             return result
           end

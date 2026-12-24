@@ -12,10 +12,14 @@ class RouterTest < Minitest::Test
     'qwen4' => { ru: 'examples/config_qwen4.ru', models: ['qwen3-32b'] }
   }.freeze
 
-  # Supervisor stand-in: backend => entry, mounted = first ready.
+  # Supervisor stand-in: backend => entry, mounted = first ready. `counted`
+  # records backends routed through count_request (HF15).
   class FakeSupervisor
+    attr_reader :counted
+
     def initialize(engines = {})
       @engines = engines
+      @counted = []
     end
 
     def status(backend)
@@ -25,6 +29,14 @@ class RouterTest < Minitest::Test
 
     def mounted
       @engines.find { |_name, entry| entry[:state] == 'ready' }
+    end
+
+    def statuses
+      @engines.transform_values(&:dup)
+    end
+
+    def count_request(backend)
+      @counted << backend
     end
   end
 
@@ -283,6 +295,60 @@ class RouterTest < Minitest::Test
     server = build_server(supervisor: supervisor, forwarder: forwarder)
     server.call(env_for('/v1/chat/completions', method: 'POST', body: '{"model":"ghost"}'))
     assert_equal 9130, forwarder.calls.fetch(0)[:port]
+  end
+
+  # --- HF15: per-backend counter + enriched /control/status payload ---
+
+  def test_routed_completion_counts_requests_for_its_backend
+    supervisor = FakeSupervisor.new(
+      'qwen4' => { state: 'ready', port: 9130, models: ['qwen3-32b'] },
+      'muse' => { state: 'ready', port: 9123, models: ['muse'] }
+    )
+    server = build_server(supervisor: supervisor)
+    server.call(env_for('/v1/chat/completions', method: 'POST', body: '{"model":"muse","messages":[]}'))
+    assert_equal ['muse'], supervisor.counted
+  end
+
+  def test_fallback_completion_counts_for_the_serving_backend
+    supervisor = FakeSupervisor.new('qwen4' => { state: 'ready', port: 9130, models: ['qwen3-32b'] })
+    server = build_server(supervisor: supervisor)
+    server.call(env_for('/v1/chat/completions', method: 'POST', body: '{"model":"ghost","messages":[]}'))
+    assert_equal ['qwen4'], supervisor.counted
+  end
+
+  def test_control_status_enriches_backends_with_port_requests_uptime
+    bridge = ->(_action, _backend, _confirm) do
+      { ok: true, action: 'status',
+        backends: [{ 'backend' => 'qwen4', 'unit' => 'citri-qwen4.service', 'state' => 'active', 'active' => true },
+                   { 'backend' => 'muse', 'unit' => 'citri-muse.service', 'state' => 'inactive', 'active' => false }] }
+    end
+    supervisor = FakeSupervisor.new(
+      'qwen4' => { state: 'ready', port: 9130, started_at: Time.now.to_i - 60, requests: 5 },
+      'muse' => { state: 'stopped', port: nil, started_at: nil, requests: 2 }
+    )
+    server = build_server(supervisor: supervisor, control: bridge)
+    status, _headers, body = server.call(env_for('/control/status'))
+    assert_equal 200, status
+    parsed = JSON.parse(read_body(body))
+    qwen4 = parsed['backends'].find { |b| b['backend'] == 'qwen4' }
+    muse = parsed['backends'].find { |b| b['backend'] == 'muse' }
+    assert_equal 9130, qwen4['port']
+    assert_equal '127.0.0.1', qwen4['ip']
+    assert_equal 5, qwen4['requests']
+    assert_equal 60, qwen4['uptime']
+    assert_nil muse['port']
+    assert_equal 2, muse['requests']
+    assert_nil muse['uptime'], 'no started_at => no uptime, never fabricated'
+  end
+
+  def test_control_status_without_supervisor_table_is_unchanged
+    bridge = ->(_action, _backend, _confirm) { { ok: true, action: 'status', backends: [] } }
+    supervisor = FakeSupervisor.new
+    def supervisor.statuses; raise 'not implemented'; end
+    server = build_server(supervisor: supervisor, control: bridge)
+    status, _headers, body = server.call(env_for('/control/status'))
+    assert_equal 200, status
+    assert_equal({ 'ok' => true, 'action' => 'status', 'backends' => [] }, JSON.parse(read_body(body)))
   end
 
   def test_unknown_model_without_mounted_engine_is_503
