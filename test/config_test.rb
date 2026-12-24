@@ -201,8 +201,7 @@ class ConfigReaderTest < Minitest::Test
       Citri::Dashboard::Control.install(
         user: 'kirosbr', dir: '/home/kirosbr/citri-dashboard-live',
         allowed_host: '100.144.33.185,cachyos-ia.netbird.grevire',
-        root: @dir, token_file: File.join(@dir, 'token'),
-        conf_path: conf_path, sudoers_validator: ->(_text) { true }
+        root: @dir, token_file: File.join(@dir, 'token'), conf_path: conf_path
       )
     ensure
       $stdout = orig
@@ -215,6 +214,19 @@ class ConfigReaderTest < Minitest::Test
     values = Citri::Dashboard::Config.load(conf)
 
     SEVEN.each do |key|
+      out, _err, status = Open3.capture3('bash', '-c', 'source "$1"; printf %s "${!2}"', '_', conf, key)
+      assert status.success?, "bash source failed for #{key}: #{_err}"
+      assert_equal values[key], out, "bash and Ruby disagree on #{key}"
+    end
+  end
+
+  # W3-T2: bash source and Ruby also agree on the four optional keys.
+  def test_bash_source_and_ruby_load_agree_on_all_eleven_keys
+    conf = File.join(@dir, 'install.conf')
+    install_with_conf(conf)
+    values = Citri::Dashboard::Config.load(conf)
+
+    (SEVEN + OPTIONAL).each do |key|
       out, _err, status = Open3.capture3('bash', '-c', 'source "$1"; printf %s "${!2}"', '_', conf, key)
       assert status.success?, "bash source failed for #{key}: #{_err}"
       assert_equal values[key], out, "bash and Ruby disagree on #{key}"

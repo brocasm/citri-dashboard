@@ -34,7 +34,7 @@ module Citri
       def self.load(path = nil)
         path ||= default_path
         unless File.file?(path)
-          raise Error, "missing #{path} - run: sudo citri-control install --allowed-host <hosts>"
+          raise Error, "missing #{path} - run: citri-control install --allowed-host <hosts>"
         end
 
         values = {}
