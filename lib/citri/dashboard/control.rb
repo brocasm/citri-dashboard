@@ -546,12 +546,7 @@ module Citri
                     token_path: conf.fetch('CITRI_CONTROL_TOKEN_FILE'),
                     audit_path: conf.fetch('CITRI_CONTROL_AUDIT_LOG') }
           supervisor ||= supervisor_factory&.call(conf) ||
-                        SupervisorRunner.new(Router::Supervisor.new(
-                          catalog: Catalog.discover(conf.fetch('CITRI_DIR')),
-                          spawn: ->(*) { raise 'no engine spawner wired' }, kill: ->(*) {},
-                          reap: ->(*) { false }, log_io: nil, sleep: ->(s) { sleep(s) },
-                          clock: -> { Time.now.to_i }
-                        ))
+                        SupervisorRunner.new(production_supervisor(conf))
           runner = supervisor.is_a?(SupervisorRunner) ? supervisor : SupervisorRunner.new(supervisor)
           daemon = daemon_factory&.call(paths, runner, stderr) ||
                    Daemon.new(socket_path: paths[:socket_path], token_path: paths[:token_path],
@@ -603,6 +598,54 @@ module Citri
         Rackup::Handler::WEBrick.run(server, Host: '127.0.0.1', Port: port) do |webrick|
           yield webrick, port
         end
+      end
+
+      # P5 hotfix: the production supervisor wiring (was an untested stub that
+      # crashed serve with NameError and could not spawn). Real OS lambdas,
+      # matching the contracts the supervisor tests fake:
+      # @spawn.call(argv, io) -> pid, @kill.call(pid, sig),
+      # @reap.call(pid) -> true once reaped (probe AND reaper-block),
+      # @log_io.call(backend) -> append-only log io.
+      def self.production_supervisor(conf)
+        # Under systemd with user-local gems `rackup` is not on PATH: resolve
+        # the real binstub and substitute it for engine_argv's argv[0].
+        rackup_bin = (Gem.bin_path('rack', 'rackup') rescue 'rackup')
+        spawn = lambda do |argv, io|
+          argv = [rackup_bin, *argv[1..]] if argv[0] == 'rackup'
+          Process.spawn(*argv, out: io, err: io)
+        end
+        kill = ->(pid, sig) {
+          begin
+            Process.kill(sig, pid)
+          rescue Errno::ESRCH
+            nil # already gone: the reaper thread (or a prior reap) won
+          end
+        }
+        # One lambda, two usages (P5-D13): child_dead?'s non-blocking probe
+        # and the reaper thread's blocking wait. The Supervisor contract is
+        # "reap.call(pid) == true once the child died"; a live pid must
+        # therefore answer false WITHOUT blocking the probe. ECHILD means
+        # "already reaped" (the probe or a previous reap won the race), so it
+        # must report true or the reaper thread raises. Verified on ruby:3.3.
+        reap = ->(pid) {
+          begin
+            Process.waitpid2(pid, Process::WNOHANG) ? true : false
+          rescue Errno::ECHILD
+            true
+          rescue Errno::ESRCH
+            true # never our child or fully gone: dead for our purposes
+          end
+        }
+        log_io = ->(backend) {
+          dir = File.join(conf.fetch('CITRI_DIR'), 'logs')
+          FileUtils.mkdir_p(dir)
+          File.open(File.join(dir, "engine-#{backend}.log"), 'a')
+        }
+        Router::Supervisor.new(
+          catalog: Router::Catalog.discover(conf.fetch('CITRI_DIR')),
+          spawn: spawn, kill: kill, reap: reap, log_io: log_io,
+          sleep: ->(s) { sleep(s) }, clock: -> { Time.now.to_i }
+        )
       end
 
       # Start the HTTP server on a background thread; returns the running
