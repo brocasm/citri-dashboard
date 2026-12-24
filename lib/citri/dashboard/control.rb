@@ -28,6 +28,10 @@ module Citri
       MUTATING = %w[start stop restart switch].freeze
       CONFIRM_REQUIRED = %w[stop restart switch].freeze
       MAX_LINE = 4096
+      # P5 hotfix 8: the wall-clock budgets must cover a full engine boot
+      # (40-60 s observed in prod). One constant so the daemon ActionGuard
+      # and the DaemonBridge read deadline never disagree.
+      ACTION_TIMEOUT = 300
       # Supervisor codes are part of the daemon vocabulary (W3-T2): the
       # SupervisorRunner adapter carries them through on failed actions.
       CODES = %w[invalid_request invalid_action invalid_backend bad_token busy timeout
@@ -46,7 +50,7 @@ module Citri
 
       class Daemon
         def initialize(socket_path:, token_path:, audit_path:, runner: nil,
-                     logger: $stderr, guard: 25)
+                     logger: $stderr, guard: ACTION_TIMEOUT)
           @socket_path = socket_path
           @token_path = token_path
           @audit_path = audit_path
@@ -850,7 +854,7 @@ module Citri
       # ponytail: a socket hop per control request; the direct SupervisorRunner
       # path is the upgrade when the hop ever matters.
       class DaemonBridge
-        def initialize(socket_path:, token_path:, logger: $stderr, action_timeout: 30)
+        def initialize(socket_path:, token_path:, logger: $stderr, action_timeout: ACTION_TIMEOUT)
           @socket_path = socket_path
           @token_path = token_path
           @logger = logger
@@ -861,8 +865,10 @@ module Citri
           request = { 'action' => action, 'token' => read_token }
           request['backend'] = backend if backend.is_a?(String)
           request['confirm'] = confirm unless confirm.nil?
-          reply = exchange(request)
-          return { 'ok' => false, 'code' => 'unknown_error' } if reply.nil?
+          reply, timed_out = exchange(request)
+          # P5 hotfix 8: a read deadline is reported as `timeout`, never the
+          # generic `unknown_error` that masked the cause in prod.
+          return { 'ok' => false, 'code' => timed_out ? 'timeout' : 'unknown_error' } if reply.nil?
 
           reply
         end
@@ -876,6 +882,7 @@ module Citri
         end
 
         def exchange(request)
+          timed_out = false
           conn = UNIXSocket.new(@socket_path)
           conn.write("#{JSON.generate(request)}\n")
           deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + @action_timeout
@@ -891,9 +898,11 @@ module Citri
           raise DaemonBridgeError, 'daemon reply timed out' unless line.end_with?("\n")
 
           parsed = JSON.parse(line.chomp)
-          parsed.is_a?(Hash) ? parsed : nil
-        rescue DaemonBridgeError, SystemCallError, IOError, EOFError, JSON::ParserError
-          nil
+          [parsed.is_a?(Hash) ? parsed : nil, false]
+        rescue DaemonBridgeError => e
+          [nil, e.message.end_with?('timed out')]
+        rescue SystemCallError, IOError, EOFError, JSON::ParserError
+          [nil, false]
         ensure
           conn&.close
         end

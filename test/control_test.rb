@@ -79,6 +79,18 @@ module ControlTestHelpers
       apply(*args)
     end
   end
+  # P5 hotfix 8: runner whose apply blocks for `seconds` (simulated slow boot).
+  class SleepingRunner < FakeRunner
+    def initialize(seconds:)
+      super()
+      @seconds = seconds
+    end
+
+    def apply(action, unit)
+      sleep(@seconds)
+      super
+    end
+  end
 end
 
 class ControlDaemonTest < Minitest::Test
@@ -280,6 +292,85 @@ class ControlDaemonTest < Minitest::Test
       daemon.stop
       thread&.kill
       client&.kill
+    end
+  end
+
+  # P5 hotfix 8 (prod, screenshot PO): a slow engine boot (~35 s simulated)
+  # must answer ok instead of failing at the old wall-clock limits.
+  def test_slow_start_past_30s_answers_ok
+    socket2 = File.join(@dir, 'slow-start.sock')
+    daemon = Citri::Dashboard::Control::Daemon.new(
+      socket_path: socket2, token_path: @token_path,
+      audit_path: @audit_path, runner: SleepingRunner.new(seconds: 35),
+      logger: @logger
+    )
+    thread = daemon.serve_thread
+    begin
+      reply = nil
+      Thread.new do
+        UNIXSocket.open(socket2) do |sock|
+          sock.write(JSON.generate({ 'action' => 'start', 'backend' => 'qwen4', 'token' => TOKEN }))
+          sock.write("\n")
+          reply = JSON.parse(sock.gets)
+        end
+      end.join(60)
+      assert_equal true, reply['ok']
+      assert_nil reply['code']
+    ensure
+      daemon.stop
+      thread&.kill
+    end
+  end
+
+  # P5 hotfix 8: a supervisor code (engine_exited) must reach the bridge
+  # caller unchanged — no generic code masks it.
+  def test_engine_exited_code_reaches_bridge_caller_unchanged
+    socket2 = File.join(@dir, 'engine-exited.sock')
+    runner = FakeRunner.new
+    runner.apply_results = { ['start', 'citri-qwen4.service'] => ['code=engine_exited', '', runner.status_fail(1)] }
+    daemon = Citri::Dashboard::Control::Daemon.new(
+      socket_path: socket2, token_path: @token_path,
+      audit_path: @audit_path, runner: runner, logger: @logger
+    )
+    thread = daemon.serve_thread
+    begin
+      bridge = Citri::Dashboard::Control::DaemonBridge.new(
+        socket_path: socket2, token_path: @token_path, logger: @logger
+      )
+      reply = bridge.call('start', 'qwen4')
+      assert_equal false, reply['ok']
+      assert_equal 'engine_exited', reply['code']
+    ensure
+      daemon.stop
+      thread&.kill
+    end
+  end
+
+  # P5 hotfix 8: a real bridge read timeout must report `timeout`, not the
+  # generic `unknown_error` that masked the cause in prod. Default is 300 s;
+  # injected here so the test stays fast — same code path.
+  def test_bridge_read_timeout_reports_timeout_code
+    socket2 = File.join(@dir, 'bridge-timeout.sock')
+    bridge = Citri::Dashboard::Control::DaemonBridge.new(
+      socket_path: socket2, token_path: @token_path,
+      logger: @logger, action_timeout: 0.2
+    )
+    server = UNIXServer.new(socket2)
+    held = Queue.new
+    server_thread = Thread.new do
+      conn = server.accept
+      held.push(conn)
+      sleep 30 # hold the connection open: the daemon never replies
+    end
+    begin
+      reply = bridge.call('start', 'qwen4')
+      assert_equal false, reply['ok']
+      assert_equal 'timeout', reply['code']
+    ensure
+      server_thread&.kill
+      server.close
+      conn = (held.pop(true) rescue nil)
+      conn&.close
     end
   end
 
