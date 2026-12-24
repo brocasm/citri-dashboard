@@ -24,6 +24,7 @@ progress:
 |------|------|---------|
 | 2026-12-23 | 261223-eei | Clean dashboard shutdown with active SSE subscribers (`dcefb24`, 77 runs / 1009 assertions green; PO gate pending: deploy + live verification) |
 | 2026-12-24 | 261224-hf14-settings | HF14 settings busy_strict + auto_switch hot-toggle with conf persistence (`d1b88e5`, 310 runs / 1949 assertions green; auto_switch behavioral, toggles UI; PO gate: live deploy) |
+| 2026-12-24 | q-hf15 | HF15 controls IP/port/requests/uptime per engine (`30b587d`, 322 runs / 1998 assertions green; option b enrichissement direct Router::Server, table frontend) |
 
 ## Phase 3 — CI Release Automation (Planned 2026-12-23)
 - ROADMAP Phase 3 added (R-07..R-11): CI builds frontend+gem at release; GitHub Releases artifact primary, RubyGems optional later.
