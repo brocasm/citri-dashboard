@@ -23,9 +23,16 @@ module Citri
       JSON_CONTENT_TYPE = /\Aapplication\/json\b/
       # Action body limit, same as the dashboard proxy (02-PLAN §3.5).
       MAX_ACTION_BODY = 1024
+      # Settings body limit (HF14): same order as the action limit.
+      MAX_SETTINGS_BODY = 1024
+      # HF14: hot-mutable runtime flags. busy_strict gates cross-model 409s;
+      # auto_switch makes /v1/chat/completions switch to the requested engine
+      # instead of falling back to the mounted one.
+      attr_accessor :busy_strict, :auto_switch
 
       def initialize(catalog:, supervisor:, dashboard:, forwarder: nil, control: nil,
-                     allowed_host: nil, busy_strict: false, session: nil,
+                     allowed_host: nil, busy_strict: false, auto_switch: false,
+                     session: nil, settings_persist: nil,
                      engine_host: '127.0.0.1')
         init_allowed_hosts(allowed_host)
         @catalog = catalog
@@ -35,7 +42,11 @@ module Citri
         # W2-T4: /control/* is served by this injected handler (daemon bridge /
         # SupervisorRunner in production), never delegated to the dashboard app.
         @control = control
+        # settings_persist is the injected conf writer (nil = no persistence,
+        # tests); PUT /control/settings flips the flags and calls it.
         @busy_strict = busy_strict
+        @auto_switch = auto_switch
+        @settings_persist = settings_persist
         # nil -> permissive allow-all hook (tests, T2 contract). Production
         # wiring passes a Session built from the conf (05-PLAN W2-T3); the token
         # is never read from ENV inside lib/ (Phase 4 no-env gate).
@@ -59,7 +70,8 @@ module Citri
         return relay_metrics(env, path) if path == '/metrics' || path == '/metrics/stream'
         return models_json if path == '/v1/models'
         return completions(env) if path == '/v1/chat/completions'
-        return control_route(env, path) if path == '/control/status' || path == '/control/action'
+        return control_route(env, path) if path == '/control/status' || path == '/control/action' ||
+                                           path == '/control/settings'
         not_found
       end
 
@@ -93,6 +105,9 @@ module Citri
         if path == '/control/action' && !JSON_CONTENT_TYPE.match?(env['CONTENT_TYPE'].to_s)
           return unsupported_media_type
         end
+        if path == '/control/settings'
+          return settings_route(env)
+        end
         return json(503, { error: 'control unavailable' }) if @control.nil?
 
         if path == '/control/status'
@@ -117,6 +132,48 @@ module Citri
           reply = @control.call(parsed['action'], parsed['backend'], parsed['confirm'])
         end
         control_reply(reply)
+      end
+
+      # HF14 /control/settings: GET reads the runtime flags, PUT flips them
+      # hot (runtime) and persists through the injected writer. Auth rides the
+      # session hook like every other route; a JSON content type is required
+      # on PUT (same CSRF rule as /control/action, P5-D7).
+      def settings_route(env)
+        case env['REQUEST_METHOD'].to_s
+        when 'GET', 'HEAD'
+          return json(200, { busy_strict: @busy_strict, auto_switch: @auto_switch })
+        when 'PUT'
+          return unsupported_media_type unless JSON_CONTENT_TYPE.match?(env['CONTENT_TYPE'].to_s)
+
+          body = read_body(env['rack.input'])
+          return json(413, { error: 'body too large' }) if body.bytesize > MAX_SETTINGS_BODY
+          parsed = begin
+            JSON.parse(body)
+          rescue JSON::ParserError
+            nil
+          end
+          return json(400, { error: 'body must be a JSON object' }) unless parsed.is_a?(Hash)
+
+          busy = parsed['busy_strict']
+          auto = parsed['auto_switch']
+          return json(400, { error: 'invalid settings', code: 'invalid_settings' }) unless
+            (busy.nil? || [true, false].include?(busy)) && (auto.nil? || [true, false].include?(auto))
+
+          @busy_strict = busy if !busy.nil?
+          @auto_switch = auto if !auto.nil?
+          flags = { busy_strict: @busy_strict, auto_switch: @auto_switch }
+          if @settings_persist
+            begin
+              @settings_persist.call(flags)
+            rescue StandardError => e
+              warn("citri-server: settings persistence failed: #{e.message}")
+              return json(500, { error: 'conf write failed', code: 'conf_write_failed' })
+            end
+          end
+          json(200, flags)
+        else
+          [405, { 'content-type' => 'text/plain', 'allow' => 'GET, HEAD, PUT' }, ["Method Not Allowed\n"]]
+        end
       end
 
       # Daemon reply -> HTTP status (02-PLAN §3.5 mapping, kept by W2-T4).
@@ -173,6 +230,20 @@ module Citri
         target = backend && @supervisor.status(backend)
         if target && target[:state] == 'ready' && target[:port]
           return forward_to(target[:port], body, env)
+        end
+
+        # HF14 auto_switch: the requested model has its own engine but it is
+        # not ready — switch to it (stop others, start it) and serve from the
+        # switched engine. Off (default): the mounted engine keeps serving.
+        if @auto_switch && backend && backend != mounted&.first
+          reply = @supervisor.public_send(:switch, backend)
+          if reply.is_a?(Hash) && reply[:ok] == true
+            switched = @supervisor.status(backend)
+            if switched && switched[:state] == 'ready' && switched[:port]
+              return forward_to(switched[:port], body, env)
+            end
+          end
+          warn("citri-server: auto_switch to #{backend.inspect} failed (#{reply.is_a?(Hash) ? reply[:code] : 'no reply'}); serving from mounted engine")
         end
 
         warn("citri-server: model #{model.inspect} not routed; served by mounted engine") unless

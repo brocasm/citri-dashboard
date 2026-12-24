@@ -570,7 +570,7 @@ module Citri
           # it (hotfix 2 pattern: the runner is a wrapper, not the supervisor).
           # The factory branch already yields a raw supervisor; runner.supervisor
           # unwraps the prod fallback, same object either way.
-          server ||= build_router(conf, runner.supervisor, paths, handler: handler)
+          server ||= build_router(conf, runner.supervisor, paths, handler: handler, conf_path: opts['conf'])
           # Autoup (W3-T3): computed BEFORE any thread so the closure captures
           # the local; started in a thread after the listener is up, so a slow
           # weight load never delays the port. Empty/absent = nothing.
@@ -770,7 +770,10 @@ module Citri
 
       # The router app wired from the conf. The api key is read HERE and
       # passed as a parameter — never ENV inside lib/ (Phase-4 NoEnvTest gate).
-      def self.build_router(conf, supervisor, paths, handler: nil)
+      # HF14: conf_path feeds the settings writer — PUT /control/settings
+      # flips the runtime flags and rewrites the conf key in place (clean
+      # Config::Error refusal when the process lacks write rights).
+      def self.build_router(conf, supervisor, paths, handler: nil, conf_path: nil)
         dashboard = Citri::Dashboard::Proxy.new(
           publisher_url: conf.fetch('CITRI_PUBLISHER_URL'),
           allowed_host: conf.fetch('CITRI_ALLOWED_HOST')
@@ -780,10 +783,18 @@ module Citri
         session = Citri::Router::Session.new(token: conf.fetch('CITRI_API_KEY', '').to_s,
                                              clock: -> { Time.now.to_i })
         catalog = Citri::Router::Catalog.discover(conf.fetch('CITRI_DIR'))
+        persist = if conf_path
+                  ->(flags) {
+                    Config.set_key(conf_path, 'CITRI_BUSY_STRICT', flags[:busy_strict] ? 'true' : 'false')
+                    Config.set_key(conf_path, 'CITRI_AUTO_SWITCH', flags[:auto_switch] ? 'true' : 'false')
+                  }
+        end
         Citri::Router::Server.new(catalog: catalog, supervisor: supervisor, dashboard: dashboard,
-                                  control: handler, session: session,
-                                  allowed_host: conf.fetch('CITRI_ALLOWED_HOST'),
-                                   busy_strict: conf.fetch('CITRI_BUSY_STRICT', 'false').to_s == 'true')
+                                   control: handler, session: session,
+                                   allowed_host: conf.fetch('CITRI_ALLOWED_HOST'),
+                                   busy_strict: conf.fetch('CITRI_BUSY_STRICT', 'false').to_s == 'true',
+                                   auto_switch: Config.truthy?(conf.fetch('CITRI_AUTO_SWITCH', '')),
+                                   settings_persist: persist)
       end
 
       # Runner adapter (Phase 5, W2-T4; W3-T2): the daemon keeps its protocol

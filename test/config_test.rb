@@ -272,4 +272,50 @@ class ConfigReaderTest < Minitest::Test
     refute_includes File.read(conf), token
     assert_equal File.join(@dir, 'token'), Citri::Dashboard::Config.load(conf)['CITRI_CONTROL_TOKEN_FILE']
   end
+
+  # --- HF14: hot settings writer (PUT /control/settings persistence) ---
+
+  def test_set_key_replaces_existing_line_in_place_with_single_quotes
+    conf = write_conf(full_conf + "CITRI_BUSY_STRICT='false'\nCITRI_AUTO_SWITCH=''\n")
+
+    Citri::Dashboard::Config.set_key(conf, 'CITRI_BUSY_STRICT', 'true')
+
+    body = File.read(conf)
+    assert_includes body, "CITRI_BUSY_STRICT='true'"
+    lines = body.lines
+    # replaced in place: the BUSY_STRICT line keeps its original position,
+    # nothing reordered, nothing re-quoted, no duplicate.
+    assert_equal "CITRI_BUSY_STRICT='true'", lines.fetch(lines.index { |l| l.include?('CITRI_BUSY_STRICT') }).chomp
+    assert_equal 1, lines.count { |l| l.include?('CITRI_BUSY_STRICT=') }
+    assert_includes body, "CITRI_AUTO_SWITCH=''"
+    assert_equal 'true', Citri::Dashboard::Config.load(conf)['CITRI_BUSY_STRICT']
+  end
+
+  def test_set_key_inserts_missing_key_after_last_existing_key
+    conf = write_conf(full_conf)
+
+    Citri::Dashboard::Config.set_key(conf, 'CITRI_AUTO_SWITCH', 'true')
+
+    body = File.read(conf)
+    lines = body.lines
+    inserted_at = lines.index { |l| l.include?('CITRI_AUTO_SWITCH=') }
+    last_key_at = lines.index { |l| l.include?('CITRI_CONTROL_AUDIT_LOG=') }
+    assert inserted_at
+    assert_equal last_key_at + 1, inserted_at, 'inserted right after the last key line'
+    assert_equal "CITRI_AUTO_SWITCH='true'", lines.fetch(inserted_at).chomp
+    assert_equal 'true', Citri::Dashboard::Config.load(conf)['CITRI_AUTO_SWITCH']
+  end
+
+  def test_set_key_refuses_cleanly_when_the_conf_cannot_be_written
+    # Root ignores file chmod, so the refusal is exercised through an
+    # unwritable location: the same rescue maps EACCES/EISDIR/ENOENT to a
+    # clean Config::Error — never a silent crash, never a partial write.
+    missing = File.join(@dir, 'no-dir', 'server.conf')
+
+    err = assert_raises(Citri::Dashboard::Config::Error) do
+      Citri::Dashboard::Config.set_key(missing, 'CITRI_BUSY_STRICT', 'true')
+    end
+    assert_match(/cannot write|missing/i, err.message)
+    assert_empty Dir.glob(File.join(@dir, '**', '*.tmp*'))
+  end
 end

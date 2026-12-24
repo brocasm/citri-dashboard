@@ -28,6 +28,40 @@ class RouterTest < Minitest::Test
     end
   end
 
+  # Supervisor stand-in for auto_switch (HF14 behavioral): switch() records
+  # the backend and really mounts it (others stopped) so the router's
+  # post-switch status read sees a ready engine with its port.
+  class SwitchRecordingSupervisor
+    attr_reader :switches
+
+    def initialize(engines, ports)
+      @engines = engines
+      @ports = ports # backend => port it gets when switched to
+      @switches = []
+    end
+
+    def status(backend)
+      entry = @engines[backend]
+      entry&.dup
+    end
+
+    def mounted
+      @engines.find { |_name, entry| entry[:state] == 'ready' }
+    end
+
+    def switch(backend)
+      @switches << backend
+      @engines.each_value do |entry|
+        entry[:state] = 'stopped'
+        entry[:port] = nil
+      end
+      entry = @engines[backend]
+      entry[:state] = 'ready'
+      entry[:port] = @ports.fetch(backend)
+      { ok: true, code: nil }
+    end
+  end
+
   # Forwarder stand-in: records (host, port, path, method, body, stream).
   class FakeForwarder
     attr_reader :calls
@@ -228,6 +262,87 @@ class RouterTest < Minitest::Test
     assert_equal 409, status
     assert_equal({ 'error' => 'busy', 'code' => 'busy' }, JSON.parse(read_body(body)))
     assert_empty forwarder.calls, 'busy must stop nothing and forward nothing'
+  end
+
+  # --- HF14: /control/settings (GET state, PUT hot-toggle + persistence) ---
+
+  def test_control_settings_get_returns_flags
+    server = build_server(busy_strict: true)
+    status, _headers, body = server.call(env_for('/control/settings'))
+    assert_equal 200, status
+    assert_equal({ 'busy_strict' => true, 'auto_switch' => false }, JSON.parse(read_body(body)))
+  end
+
+  def test_control_settings_put_changes_flags_hot_and_persists
+    persisted = []
+    server = build_server(settings_persist: ->(flags) { persisted << flags })
+    status, _headers, body = server.call(env_for('/control/settings', method: 'PUT',
+                                                 body: '{"busy_strict":true,"auto_switch":true}'))
+    assert_equal 200, status
+    parsed = JSON.parse(read_body(body))
+    assert_equal true, parsed['busy_strict']
+    assert_equal true, parsed['auto_switch']
+    # runtime applied: a follow-up GET reflects the new values
+    _s, _h, body2 = server.call(env_for('/control/settings'))
+    assert_equal({ 'busy_strict' => true, 'auto_switch' => true }, JSON.parse(read_body(body2)))
+    assert_equal([{ busy_strict: true, auto_switch: true }], persisted)
+  end
+
+  def test_control_settings_put_without_json_is_415
+    server = build_server
+    env = env_for('/control/settings', method: 'PUT', body: 'busy_strict=true')
+    env['CONTENT_TYPE'] = 'text/plain'
+    status, _headers, body = server.call(env)
+    assert_equal 415, status
+    assert_equal({ 'error' => 'unsupported media type', 'code' => 'unsupported_media_type' },
+                 JSON.parse(read_body(body)))
+  end
+
+  def test_control_settings_persistence_refusal_maps_to_500
+    server = build_server(settings_persist: ->(_flags) { raise Citri::Dashboard::Config::Error, 'no write permission' })
+    status, _headers, body = server.call(env_for('/control/settings', method: 'PUT',
+                                                 body: '{"busy_strict":true}'))
+    assert_equal 500, status
+    assert_equal 'conf write failed', JSON.parse(read_body(body))['error']
+  end
+
+  def test_control_settings_unauthenticated_is_401
+    server = build_server(session: ->(_env) { false })
+    %w[GET PUT].each do |method|
+      status, = server.call(env_for('/control/settings', method: method, body: '{}'))
+      assert_equal 401, status, method
+    end
+  end
+
+  # --- HF14: auto_switch reroutes requests behaviorally ---
+
+  def test_auto_switch_routes_request_to_requested_engine
+    forwarder = FakeForwarder.new
+    supervisor = SwitchRecordingSupervisor.new(
+      { 'qwen4' => { state: 'ready', port: 9130, models: ['qwen3-32b'] },
+        'muse' => { state: 'stopped', port: nil, models: ['muse'] } },
+      { 'muse' => 9123 }
+    )
+    server = build_server(supervisor: supervisor, forwarder: forwarder, auto_switch: true)
+    status, = server.call(env_for('/v1/chat/completions', method: 'POST', body: '{"model":"muse"}'))
+    assert_equal 200, status
+    assert_equal ['muse'], supervisor.switches, 'auto_switch must switch to the requested engine'
+    call = forwarder.calls.fetch(0)
+    assert_equal 9123, call[:port], 'request must be served by the switched engine'
+  end
+
+  def test_auto_switch_off_keeps_fallback_routing
+    forwarder = FakeForwarder.new
+    supervisor = SwitchRecordingSupervisor.new(
+      { 'qwen4' => { state: 'ready', port: 9130, models: ['qwen3-32b'] },
+        'muse' => { state: 'stopped', port: nil, models: ['muse'] } },
+      { 'muse' => 9123 }
+    )
+    server = build_server(supervisor: supervisor, forwarder: forwarder, auto_switch: false)
+    status, = server.call(env_for('/v1/chat/completions', method: 'POST', body: '{"model":"muse"}'))
+    assert_equal 200, status
+    assert_empty supervisor.switches, 'auto_switch off must not switch engines'
+    assert_equal 9130, forwarder.calls.fetch(0)[:port], 'mounted engine serves the fallback'
   end
 
   # --- /metrics + /metrics/stream relay to the active engine port ---
