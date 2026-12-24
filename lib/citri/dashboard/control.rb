@@ -560,7 +560,7 @@ module Citri
           autoup = conf.fetch('CITRI_AUTOUP_BACKENDS', '').to_s.split(',').map(&:strip).reject(&:empty?)
           autoup_thread = nil
           unless autoup.empty?
-            sup = supervisor.respond_to?(:autoup!) ? supervisor : supervisor.public_method(:supervisor).call
+            sup = supervisor.respond_to?(:autoup!) ? supervisor : supervisor.supervisor
             names = autoup
             log = stderr
             autoup_thread = Thread.new { sup.autoup!(names, logger: log) }
@@ -700,6 +700,10 @@ module Citri
         def initialize(supervisor)
           @supervisor = supervisor
         end
+
+        # Exposed so serve's autoup branch can reach the real supervisor
+        # (P5 hotfix2: production serve passes a SupervisorRunner here).
+        attr_reader :supervisor
 
         def is_active(unit)
           state_of(@supervisor.status(backend_of(unit)))

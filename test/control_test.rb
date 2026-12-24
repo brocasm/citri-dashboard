@@ -559,6 +559,20 @@ class ControlServeMonolithTest < Minitest::Test
     assert_equal [['start', 'qwen4'], ['start', 'muse']], @supervisor.calls
   end
 
+  # P5 hotfix2 (production crash): in prod the supervisor is a
+  # SupervisorRunner adapter (control.rb serve wraps production_supervisor),
+  # which does not respond to autoup! and must be unwrapped to the inner
+  # supervisor. Regression test: no NameError, inner supervisor gets autoup!.
+  def test_serve_autoup_unwraps_supervisor_runner_adapter
+    fake = FakeSupervisor.new
+    File.write(@conf, "CITRI_AUTOUP_BACKENDS='qwen4'\n", mode: 'a')
+    runner = Citri::Dashboard::Control::SupervisorRunner.new(fake)
+    code, = serve(supervisor: runner)
+    assert_equal 0, code
+    wait_until { fake.calls.include?(['start', 'qwen4']) }
+    assert_equal [['start', 'qwen4']], fake.calls
+  end
+
   # An unknown name warns and is skipped; a known one still starts. Never a
   # boot failure (serve still exited 0).
   def test_serve_autoup_unknown_backend_warns_and_skips
