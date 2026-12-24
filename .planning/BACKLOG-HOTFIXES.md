@@ -19,6 +19,7 @@ Règle PO (2026-12-24) : **un seul enfant coding-local à la fois** ; toute dema
 - Migration prod au déploiement: `mv install.conf server.conf` + clé renommée dedans (valeur bonsai reportée).
 
 ### HF12 — Header badges: alignement droite + parité avec badge carte
+- **TRUVE HF12 (abort propre)**: approche RED→GREEN fonctionnelle avant annulation: `phaseBadge()`/`phaseVariant()` ajoutés à derive.js comme source unique, header = copie du badge carte, CSS `.head > .ui-btn { margin-left: auto }`, 85/85 tests JS verts, build OK, Ruby 278/1798. Ne restait que la validation visuelle. Worktree supprimé, branche deleted — rejouer depuis zéro avec cette approche.
 - Badge header (stateValue/STATE_VARIANT) ≠ badge carte (phaseBadge, `live.busy ? warning : success`). Doivent être copies (même variante + même texte).
 - Badges header non poussés à droite: `.head` flex sans justify-content, Theme button sans `margin-left: auto`.
 
