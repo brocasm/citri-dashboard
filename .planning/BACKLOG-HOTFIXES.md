@@ -32,6 +32,16 @@ Règle PO (2026-12-24) : **un seul enfant coding-local à la fois** ; toute dema
 - **TRUVE HF14 (abort propre)**: worktree vierge supprimé, rien appliqué.
 - Page Controls: toggles `CITRI_BUSY_STRICT` + `CITRI_AUTO_SWITCH`. Changement à chaud (endpoint `/control/settings` GET/PUT, état mutable runtime) + sauvegarde dans le fichier conf.
 
+### HF21 — Cookbook installation multi-distro (fedora/ubuntu/alpine) + mock engine
+- **Demande PO**: cookbook testant le flux d'installation citri-server sur d'autres containers Linux (fedora, ubuntu, alpine) + adapter scripts selon distribution. Avec mock engine/serveur d'inférence pour simuler le passage.
+- **Base**: cookbook actuel `.planning/phases/05-routeur-unifie/05-CONTAINER-COOKBOOK.md` (ruby:3.4 + archlinux:base, séquence prouvée).
+- **Points à creuser**:
+  - Fedora/Ubuntu: images avec ruby préinstallé (`ruby:3.3`/`ruby:3.4` sont debian-based = proche ubuntu; fedora = `fedora` + `dnf install ruby`). Différences gem native extensions (gcc/make presence).
+  - Alpine: `apk add ruby` — musl vs glibc, extensions natives (nokogiri etc. si dépendances), user-local gem path.
+  - Mock engine: faux backend OpenAI (rack simple ou script ruby) qui répond /v1/models + /v1/chat/completions + /metrics — pour valider le flux complet sans GPU ni vrai moteur.
+  - systemd: pas de systemd dans containers — garder test render par grep + test serve manuel.
+- **Attendu**: cookbook étendu avec matrice d'images (ruby:3.3, ruby:3.4, fedora, ubuntu, alpine), script mock engine, adaptation scripts selon distro, validation par run réel de chaque image.
+
 ### HF19 — Stats: abréviations Mio/Kio/Bio/Tio partout
 - **Demande PO** (screenshot Cumulative Tokens): les chiffres des statistiques doivent être en Mio/Kio/Bio/Tio, pas en pleins chiffres.
 - **État actuel**: `fmtCount` existe (M/K) mais `prefilled`/`cached`/`decoded` utilisent `fmtInt` (pleins chiffres). `total` utilise déjà `fmtCount`.
