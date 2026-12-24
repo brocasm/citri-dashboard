@@ -10,7 +10,7 @@ sketch: null
 autonomous: false
 user_setup:
 - "PO: auth design is frozen by the PO (2026-12-24): Bearer everywhere (R-21 maintained) + session cookie for the dashboard. G1 is a review of the implemented cookie flow before the Wave 3 merge - no open arbitration"
-  - "PO: cachyos-ia deployment + real smoke tests at Wave 4 (root, systemd/openrc, GPU, Netbird) - no agent SSH, no agent deploy"
+  - "PO: gpu-box deployment + real smoke tests at Wave 4 (root, systemd/openrc, GPU, Netbird) - no agent SSH, no agent deploy"
   - "PO: open and merge the PR of each wave branch into `dev` (PM never pushes/merges)"
 files_modified:
   - lib/citri/router/catalog.rb (new)
@@ -87,7 +87,7 @@ Mapped to the roadmap requirements:
 **Success criteria (all must pass before the phase is "verified").**
 
 1. `rake test` in Docker `ruby:3.3` is green with ≥ 230 runs and 0 failures (baseline: **193 runs / 1515 assertions**, measured 2026-12-24).
-2. W4 smoke on `cachyos-ia`: single port 8080 answers `/monitor`, `/control/status`, `/metrics`, `/v1/models` **once authenticated** (cookie from the login route, or the Bearer header for `/v1/*`).
+2. W4 smoke on `gpu-box`: single port 8080 answers `/monitor`, `/control/status`, `/metrics`, `/v1/models` **once authenticated** (cookie from the login route, or the Bearer header for `/v1/*`).
 3. Order matters: `/v1/models` returns the catalog union **before** any engine is loaded (proves read-only parsing); then a `stream:true` completion reproduces the engine's frames byte-for-byte; then `TERM` to the router leaves no child.
 4. An engine whose `.gguf` is missing surfaces `engine_exited` with the log tail within 5 s (not a 600 s timeout).
 5. Phase-4 install.conf (7 keys, no Phase-5 key) still boots: `citri-control serve` with `CITRI_AUTOUP_BACKENDS` absent starts zero engines and answers `/control/status`.
@@ -442,7 +442,7 @@ plus the installer's token generation (P5-D16). PO answers before the wave is me
 
 ---
 
-### Wave 4 — Deployment on cachyos-ia (PO gate) + verification sweep
+### Wave 4 — Deployment on gpu-box (PO gate) + verification sweep
 
 **Files:** `.planning/phases/05-routeur-unifie/05-VERIFICATION.md` (new, PM writes it),
 README final pass.
@@ -529,7 +529,7 @@ outputs, and the PO decides merge/release (PM never merges).
 | --- | --- | --- | --- |
 | **G1 — auth flow review** | end of Wave 3, before the merge | walk the implemented P5-D7 flow (login page → `HttpOnly` cookie → `/monitor` → SSE) and the generated bearer (P5-D16); PO decision of 2026-12-24 is already recorded (Bearer everywhere, no peer-address exemption) | yes: no merge of `feat/p5-routeur-3` until confirmed |
 | **G2 — PR/merge per wave** | after each wave | open the PR `feat/p5-routeur-<N>` → `dev` and merge it. The PM never pushes, never opens a PR, never merges, never runs `/gsd-ship` or `/gsd-complete-milestone` | yes |
-| **G3 — cachyos-ia deployment** | Wave 4 | run the W4-T1 runbook on the host (root, real systemd/openrc, GPU, Netbird); no agent SSH | yes |
+| **G3 — gpu-box deployment** | Wave 4 | run the W4-T1 runbook on the host (root, real systemd/openrc, GPU, Netbird); no agent SSH | yes |
 | **G4 — live smoke & acceptance** | Wave 4 | execute the 11 assertions of the W4-T1 runbook (auth block included: `401` without cookie, `302`+cookie at login, `200` on `/monitor`, SSE frames with the cookie) plus the `pgrep` checks, then accept or reject | yes |
 | **G5 — release / tag** | after G4 | tag and publish the gem; PM only reports | yes |
 

@@ -7,18 +7,18 @@ author: PM (no cluster access)
 executor: PO
 ---
 
-# Runbook déploiement Phase 5 — cachyos-ia
+# Runbook déploiement Phase 5 — gpu-box
 
 Prérequis : gem `citri-server` buildé depuis `dev` @ `9fd1f9f` ou plus récent (hotfixes 1-7).
-Commandes vérifiées en Docker PUIS exécutées pour de vrai sur cachyos-ia le 2026-12-24
+Commandes vérifiées en Docker PUIS exécutées pour de vrai sur gpu-box le 2026-12-24
 (validation complète : chat réel Qwen4 via citri, login/cookie, /monitor, SSE, union
 models, stop→0 orphelin, gguf manquant→failed). Voir « Corrections du déploiement réel » en bas.
 
 ## 0. Build + install du gem
 
 ```bash
-# Sur cachyos-ia, dans le checkout live
-cd /home/kirosbr/citri-server-live
+# Sur gpu-box, dans le checkout live
+cd /home/deploy/citri-server-live
 git pull origin dev            # ou checkout du tag
 # Build frontend (R-6 : node requis)
 cd frontend && npm ci && npm run build
@@ -40,9 +40,9 @@ gem install --local citri-server-*.gem --no-document
 sudo GEM_HOME=$HOME/.local/share/gem/ruby/3.4.0 \
      GEM_PATH=$HOME/.local/share/gem/ruby/3.4.0 \
      /usr/bin/ruby $HOME/.local/share/gem/ruby/3.4.0/bin/citri-control install \
-     --user kirosbr \
-     --allowed-host 100.144.33.185,cachyos-ia.netbird.grevire \
-     --dir /home/kirosbr/citri-server-live \
+     --user deploy \
+     --allowed-host 203.0.113.10,gpu-box.example.com \
+     --dir /home/deploy/citri-server-live \
      --conf $HOME/.config/citri-control/install.conf \
      --service systemd \
      --autoup qwen4
@@ -64,7 +64,7 @@ ss -tlnp | grep 8080
 
 ## 3. Smoke assertions (11 tests — copier-coller)
 
-Remplace `HOST` par `127.0.0.1` (loopback) ou `100.144.33.185` (NetBird).
+Remplace `HOST` par `127.0.0.1` (loopback) ou `203.0.113.10` (NetBird).
 
 ```bash
 T=$(grep -oP "(?<=CITRI_BEARER_TOKEN=')[^']*" ~/.config/citri-control/install.conf)

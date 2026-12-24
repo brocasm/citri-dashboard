@@ -5,7 +5,7 @@ Plan: [04-PLAN.md](04-PLAN.md)
 
 ## Why this phase exists
 
-Phase 2 was deployed on cachyos-ia with `DASHBOARD_DIR` passed through a
+Phase 2 was deployed on gpu-box with `DASHBOARD_DIR` passed through a
 systemd `Environment=` line. The generated units omitted it for the engine
 services, so `examples/run_citri.sh` fell back to
 `$HOME/citri-project/citri-dashboard` — a path that does not exist on the
@@ -38,7 +38,7 @@ Consequences the PO accepted:
 - Changing an engine parameter means editing a file on the host and restarting
   the unit (no `systemctl set-environment`, no drop-in).
 - Changing an installation value means re-running `citri-control install`.
-- The cachyos-ia redeploy is a **PO gate** (live systemd, real host): the plan
+- The gpu-box redeploy is a **PO gate** (live systemd, real host): the plan
   ends with a `checkpoint:human-verify` task, not executor work.
 
 ## Research decision (recorded, per the dispatch)

@@ -554,7 +554,7 @@ module Citri
                               audit_path: paths[:audit_path], runner: runner, logger: stderr)
           daemon_thread = Thread.new { daemon.serve_thread }
           wait_for_socket(paths[:socket_path], daemon_thread)
-          # P5 hotfix 7 (cachyos-ia prod crash): the daemon keeps the runner,
+          # P5 hotfix 7 (gpu-box prod crash): the daemon keeps the runner,
           # but the router needs the RAW supervisor — /v1/* calls mounted on
           # it (hotfix 2 pattern: the runner is a wrapper, not the supervisor).
           # The factory branch already yields a raw supervisor; runner.supervisor
@@ -938,7 +938,7 @@ module Citri
         values = { user: user, dir: dir, allowed_host: allowed_host, socket: socket,
                    token_file: token_file, audit_log: audit_log }
 
-        # P5 hotfix 4 (cachyos-ia prod): derive the real gem location at
+        # P5 hotfix 4 (gpu-box prod): derive the real gem location at
         # install time. The gem can be user-local (~/.local/share/gem/ruby/3.4),
         # so there is no /usr/bin/citri-control binstub, and systemd runs the
         # unit with a clean env — no GEM vars. In tests the gem is not

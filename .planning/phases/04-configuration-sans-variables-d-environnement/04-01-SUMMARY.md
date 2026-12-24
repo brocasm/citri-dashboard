@@ -4,7 +4,7 @@
 **Branch:** `phase4-w3-verify` (based on `dev` @ `ca629cc`, Waves 1+2 merged)
 **Task:** W3-T1 (full-suite verification and static gates). W3-T2 is a PO
 checkpoint (`checkpoint:human-verify`) — executor did NOT execute it; the
-checklist below is prepared for the PO on cachyos-ia.
+checklist below is prepared for the PO on gpu-box.
 
 ## 1. Docker suite (W3-T1 step 1)
 
@@ -114,24 +114,24 @@ gem_files=33
 
 None. No source changes were needed; no typos found. All gates passed as-is.
 
-## 4. W3-T2 — PO checklist (checkpoint:human-verify, cachyos-ia, host-side)
+## 4. W3-T2 — PO checklist (checkpoint:human-verify, gpu-box, host-side)
 
-**Executor stopped here; the PO performs these steps on cachyos-ia, in order,
+**Executor stopped here; the PO performs these steps on gpu-box, in order,
 and records outputs (journal excerpts for steps 7 and 10 go into
 `04-VERIFICATION.md`):**
 
-1. `cd /home/kirosbr/citri-project/citri-dashboard && git checkout dev && git pull`.
+1. `cd /home/deploy/citri-project/citri-dashboard && git checkout dev && git pull`.
 2. Reinstall the gem from the checkout (`gem build` + `gem install --local`,
    the Phase 3 flow) so `exe/citri-control` is the new build.
-3. `sudo citri-control install --allowed-host 100.144.33.185,cachyos-ia.netbird.grevire --dir /home/kirosbr/citri-project/citri-dashboard`.
+3. `sudo citri-control install --allowed-host 203.0.113.10,gpu-box.example.com --dir /home/deploy/citri-project/citri-dashboard`.
 4. `cat ~/.config/citri-control/install.conf` → seven keys, `0644`,
-   owner `kirosbr`; `ls -l ~/.config/citri-control/token` → `0600`.
+   owner `deploy`; `ls -l ~/.config/citri-control/token` → `0600`.
 5. `systemctl cat citri-qwen4.service citri-muse.service citri-dashboard.service citri-control.service | grep -c Environment=` → `0`.
 6. `sudo systemctl restart citri-control citri-dashboard && sudo systemctl restart citri-qwen4`,
    then `systemctl is-active` on all four → `active`.
 7. `journalctl -u citri-qwen4 -n 20` shows `REAL_ENGINE_READY`; no
    `model not found`, no `install.conf` error.
-8. `curl -fsS -o /dev/null -w '%{http_code}\n' -H 'Host: 100.144.33.185' http://127.0.0.1:8082/monitor` → `200`;
+8. `curl -fsS -o /dev/null -w '%{http_code}\n' -H 'Host: 203.0.113.10' http://127.0.0.1:8082/monitor` → `200`;
    `curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/metrics` → `200`.
 9. Browser: Controls tab starts/stops the engine; `/monitor` live data moves.
 10. Negative check (proves the phase's point): `sudo mv ~/.config/citri-control/install.conf{,.bak}` then

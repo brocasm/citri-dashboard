@@ -56,20 +56,24 @@ unprivileged service unit — the controller process itself. Engine control goes
 straight to the router supervisor; nothing calls `systemctl` or `sudo`.
 
 ```sh
-# Provision the token out of band (never commit it):
-install -m 600 /dev/null ~/.config/citri-control/token
-openssl rand -hex 32 > ~/.config/citri-control/token
-
 # Render the controller unit (systemd or openrc) + write the install conf
-# ~/.config/citri-control/install.conf (root, on the target host).
-# --autoup lists backends to start at boot; the bearer token is generated
-# and printed exactly once when absent.
-sudo citri-control install --allowed-host 100.144.33.185,cachyos-ia.netbird.grevire \
+# (root, on the target host). The bearer token is generated and printed
+# exactly once when absent — no manual token provisioning step.
+# The rendered unit derives the real ruby + binstub paths, exports GEM_HOME,
+# and creates the RuntimeDirectory for the control socket.
+sudo citri-control install --user deploy \
+  --allowed-host 203.0.113.10,gpu-box.example.com \
+  --dir /home/deploy/citri-server-live \
+  --conf /home/deploy/.config/citri-control/install.conf \
   --service systemd --autoup qwen4,muse
 
 # Run it by hand (development) — paths come from the install conf:
 citri-control serve
 ```
+
+`CITRI_ALLOWED_HOST` pins the accepted Host authorities (besides loopback)
+and `CITRI_BEARER_TOKEN` gates auth: loopback peers are exempt on `/v1/*`
+only; every other route requires the Bearer or the session cookie.
 
 - Socket: `/run/citri-control/control.sock` (mode 0600, `RuntimeDirectory`).
 - Audit log: `/var/lib/citri-control/audit.jsonl` (JSONL, one line per attempt,
@@ -152,12 +156,12 @@ Without `allowed_host:`, only loopback `Host` values (`localhost`, `127.0.0.1`,
 optional ones:
 
 ```sh
-CITRI_USER='kirosbr'
-CITRI_DIR='/home/kirosbr/citri-dashboard-live'
-CITRI_ALLOWED_HOST='100.144.33.185,cachyos-ia.netbird.grevire'
+CITRI_USER='deploy'
+CITRI_DIR='/home/deploy/citri-server-live'
+CITRI_ALLOWED_HOST='203.0.113.10,gpu-box.example.com'
 CITRI_PUBLISHER_URL='http://127.0.0.1:8080'
 CITRI_CONTROL_SOCKET='/run/citri-control/control.sock'
-CITRI_CONTROL_TOKEN_FILE='/home/kirosbr/.config/citri-control/token'
+CITRI_CONTROL_TOKEN_FILE='/home/deploy/.config/citri-control/token'
 CITRI_CONTROL_AUDIT_LOG='/var/lib/citri-control/audit.jsonl'
 CITRI_AUTOUP_BACKENDS='qwen4,muse'   # optional: engines to start at boot
 CITRI_BEARER_TOKEN='...'             # optional: the ONE inline credential
@@ -282,7 +286,7 @@ build` on `frontend/`, copies `frontend/build/.` into
 creates the GitHub Release with the asset `citri-server.gem`. Every push to
 `main` creates a release; there is no "merge without release".
 
-Production (cachyos-ia) keeps building from source in the `live` checkout —
+Production (gpu-box) keeps building from source in the `live` checkout —
 `git pull` no longer brings the build, so run the frontend build before
 `gem build` (Node >= 20.19 required on cachyos; R-6):
 

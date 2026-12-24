@@ -14,7 +14,7 @@ user_setup:
   - Gitea repo secret RELEASE_TOKEN (token with write:repository on Grevire/citri-server)
   - Gitea repo secret GH_MIRROR_TOKEN (GitHub PAT, contents: write on brocasm/citri-server)
   - Gitea Actions runner labeled ubuntu-latest must exist (verify on first dev PR)
-  - cachyos-ia deploy step must run the frontend build before `gem build` (see R-6)
+  - gpu-box deploy step must run the frontend build before `gem build` (see R-6)
 files_modified:
   - .gitignore
   - lib/citri/dashboard/build/** (untracked, 25 tracked files deleted from index)
@@ -40,7 +40,7 @@ nothing in this file may start before that.
 - Gitea Actions is enabled on gitea.grevire.dev.
 - Merge on `main` IS the publish authorization: a PO merge produces a public
   release. Accepted consequence, stated explicitly.
-- cachyos-ia production keeps `gem build` + `gem install --local` from the
+- gpu-box production keeps `gem build` + `gem install --local` from the
   `live` checkout (see R-6 — this constrains Wave 1).
 
 ## 1. Goal & success criteria
@@ -77,7 +77,7 @@ Success criteria (all verified by the PO checklist in §9):
 | Build dir untracked | Fresh checkouts have no build; `/monitor` 404 until built, and the Ruby contract tests need the build present (see §6). CI builds it before running Ruby tests. |
 | Bump commit on `main` | Deliberate exception to "main is never committed directly": the only direct commit to `main` is the bot's `chore(release)` commit, guarded by `[skip ci]`. |
 | GitHub Releases primary, RubyGems optional later | Release workflow keeps the publish step isolated so adding `gem push` later is one step + one secret. |
-| cachyos-ia keeps local `gem build` | Requires a frontend build step on cachyos before `gem build` once the build dir is untracked — R-6, PO checkpoint before the untrack lands on `main`. |
+| gpu-box keeps local `gem build` | Requires a frontend build step on cachyos before `gem build` once the build dir is untracked — R-6, PO checkpoint before the untrack lands on `main`. |
 
 ## 3. Repo facts (verified, read-only)
 
@@ -246,7 +246,7 @@ Files: `README.md` only. Edits:
    bump → commit `chore(release): vX.Y.Z [skip ci]` → tag `vX.Y.Z` → mirror
    main+tag to GitHub; GitHub Actions on tag builds frontend, packages gem, and
    creates the GitHub Release asset `citri-server.gem`; every push to `main`
-   creates a release. Also add a "Production (cachyos-ia)" paragraph with the
+   creates a release. Also add a "Production (gpu-box)" paragraph with the
    from-source recipe used there:
    ```sh
    cd citri-server            # live branch checkout
@@ -537,14 +537,14 @@ is deleted before `gem build`.
 - **R-5 Partial release / recovery.** Documented per row in §6; the golden rule:
   never re-run the bump workflow after a tag exists — push the missing ref
   manually instead.
-- **R-6 cachyos-ia production vs untracked build (PO decision needed before the
+- **R-6 gpu-box production vs untracked build (PO decision needed before the
   untrack reaches `main`).** PO confirmed production keeps `gem build` +
   `gem install --local` from the `live` checkout. Once
   `lib/citri/dashboard/build/` is untracked, a `git pull` on `live` removes
   those files from the working tree, and `gem build` would package a gem
   WITHOUT the dashboard (`/monitor` 404 in production). The cachyos deploy must
   therefore run the frontend build before `gem build` (Node >= 20.19 required on
-  cachyos), i.e. the "Production (cachyos-ia)" recipe in README Task 1.2.
+  cachyos), i.e. the "Production (gpu-box)" recipe in README Task 1.2.
   Alternative if cachyos has no Node: install the release artifact
   (`gem install https://github.com/brocasm/citri-server/releases/latest/download/citri-server.gem`).
   **PO checkpoint P2** before merging
@@ -579,7 +579,7 @@ is deleted before `gem build`.
 
 - **P1 — Secrets**: create Gitea repo secrets `RELEASE_TOKEN`, `GH_MIRROR_TOKEN`;
   confirm a Gitea Actions runner with label `ubuntu-latest` exists.
-- **P2 — cachyos deploy (R-6)**: update the cachyos-ia deploy step to run the
+- **P2 — cachyos deploy (R-6)**: update the gpu-box deploy step to run the
   frontend build before `gem build` (or switch to the release artifact) and
   confirm Node availability — before the untrack lands on `main`.
 - **P3 — First release run (R-11)**, in order:
@@ -628,7 +628,7 @@ is deleted before `gem build`.
 - The GitHub release tag trigger is the Gitea-pushed tag (no GitHub-side
   workflow on `main` needed).
 - Node >= 20.19 / 22.12 on the runners (Vite 8) via `setup-node 22`; Node
-  present on the host for local verification; Node available on cachyos-ia (R-6)
+  present on the host for local verification; Node available on gpu-box (R-6)
   or the PO chooses the release-artifact install.
 - RubyGems.org publication deferred (PO has no account); adding it later is one
   `gem push` step + one secret.

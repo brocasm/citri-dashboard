@@ -390,7 +390,7 @@ class ControlDaemonTest < Minitest::Test
   def test_serve_paths_ignores_env_and_reads_the_conf
     conf = File.join(@dir, 'install.conf')
     File.write(conf, <<~CONF)
-      CITRI_USER='kirosbr'
+      CITRI_USER='deploy'
       CITRI_DIR='/srv/citri'
       CITRI_ALLOWED_HOST='example.net'
       CITRI_PUBLISHER_URL='http://127.0.0.1:8080'
@@ -489,7 +489,7 @@ class ControlServeMonolithTest < Minitest::Test
     @dir = Dir.mktmpdir('citri-serve-test')
     @conf = File.join(@dir, 'install.conf')
     File.write(@conf, <<~CONF)
-      CITRI_USER='kirosbr'
+      CITRI_USER='deploy'
       CITRI_DIR='#{@dir}'
     CITRI_ALLOWED_HOST='127.0.0.1'
       CITRI_PUBLISHER_URL='http://127.0.0.1:8080'
@@ -583,7 +583,7 @@ class ControlServeMonolithTest < Minitest::Test
     assert_equal [['start', 'qwen4']], fake.calls
   end
 
-  # P5 hotfix 7 (cachyos-ia prod crash): serve wraps the production supervisor
+  # P5 hotfix 7 (gpu-box prod crash): serve wraps the production supervisor
   # in a SupervisorRunner for the daemon, but build_router received the WRAPPER.
   # Every /v1/chat/completions then died with NoMethodError: undefined method
   # 'mounted' for an instance of SupervisorRunner (HTTP 500). The router must
@@ -722,8 +722,8 @@ class ControlInstallerTest < Minitest::Test
 
   def install(args = {})
     defaults = {
-      user: 'kirosbr', dir: '/home/kirosbr/citri-dashboard-live',
-      allowed_host: '100.144.33.185,cachyos-ia.netbird.grevire',
+      user: 'deploy', dir: '/home/deploy/citri-server-live',
+      allowed_host: '203.0.113.10,gpu-box.example.com',
       root: @dir, token_file: File.join(@dir, 'token'),
       conf_path: File.join(@dir, 'install.conf')
     }
@@ -764,9 +764,9 @@ class ControlInstallerTest < Minitest::Test
     assert_equal 0o644, File.stat(conf).mode & 0o7777
     values = Citri::Dashboard::Config.load(conf)
     assert_equal REQUIRED_KEYS, values.keys
-    assert_equal 'kirosbr', values['CITRI_USER']
-    assert_equal '/home/kirosbr/citri-dashboard-live', values['CITRI_DIR']
-    assert_equal '100.144.33.185,cachyos-ia.netbird.grevire', values['CITRI_ALLOWED_HOST']
+    assert_equal 'deploy', values['CITRI_USER']
+    assert_equal '/home/deploy/citri-server-live', values['CITRI_DIR']
+    assert_equal '203.0.113.10,gpu-box.example.com', values['CITRI_ALLOWED_HOST']
     assert_equal '/run/citri-control/control.sock', values['CITRI_CONTROL_SOCKET']
     assert_equal File.join(@dir, 'token'), values['CITRI_CONTROL_TOKEN_FILE']
     assert_equal '/var/lib/citri-control/audit.jsonl', values['CITRI_CONTROL_AUDIT_LOG']
@@ -813,12 +813,12 @@ class ControlInstallerTest < Minitest::Test
     }, 'engine/control/sudoers files must not be rendered any more'
   end
 
-  # P5 hotfix 4 regression (cachyos-ia prod): the gem is installed user-local
+  # P5 hotfix 4 regression (gpu-box prod): the gem is installed user-local
   # and systemd boots with a clean env, so a bare /usr/bin/citri-control
   # ExecStart does not exist. The rendered unit must carry the real ruby +
   # binstub paths, GEM_HOME, and a RuntimeDirectory so /run/citri-control
   # exists after every boot.
-  # P5 hotfix 6 (cachyos-ia prod): GEM_PATH must NOT be exported. An engine
+  # P5 hotfix 6 (gpu-box prod): GEM_PATH must NOT be exported. An engine
   # gem (citri-qwen4-rx7900xtx) needs rake at runtime; rake lives in the
   # SYSTEM gem dir. GEM_PATH=<user only> hides it -> Gem::MissingSpecError.
   # GEM_PATH unset means rubygems defaults to GEM_HOME + system dir, which
@@ -849,8 +849,8 @@ class ControlInstallerTest < Minitest::Test
     refute_match(/^export GEM_PATH=/, script)
     assert_includes script, 'checkpath'
     assert_includes script, '/run/citri-control'
-    assert_includes script, 'user="kirosbr"'
-    assert_includes script, 'directory="/home/kirosbr/citri-dashboard-live"'
+    assert_includes script, 'user="deploy"'
+    assert_includes script, 'directory="/home/deploy/citri-server-live"'
     refute_includes script, '%{'
     # systemd units stay absent under openrc
     refute File.exist?(unit_path('citri-server.service', service: 'systemd'))

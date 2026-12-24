@@ -215,7 +215,7 @@ est l'erreur à catcher côté enfant, et un enfant qui meurt avec ce code doit 
 retenté, pas rapporté comme `failed`.
 
 **Confiance : HIGH** sur le mécanisme ; **MEDIUM** sur les valeurs numériques
-(deadline readiness, backoff) → à calibrer sur `cachyos-ia` au verify.
+(deadline readiness, backoff) → à calibrer sur `gpu-box` au verify.
 
 ---
 

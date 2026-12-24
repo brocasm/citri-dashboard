@@ -22,7 +22,7 @@
     Mirrored to GitHub (`brocasm/citri-dashboard`) on `main` only.
   - `dev` = integration. All feature work branches from `dev`; work merges back
     to `dev`, then `dev` → `main` via PR when validated. `dev` is Gitea-only.
-  - `live` = deployment marker for cachyos-ia production. Points at a validated
+  - `live` = deployment marker for gpu-box production. Points at a validated
     `main` commit (fast-forward); cachyos pulls it to deploy. Gitea-only, never
     pushed to GitHub.
   - Feature branches: cut from `dev`, PR back to `dev` (merge/PR gates stay PO).

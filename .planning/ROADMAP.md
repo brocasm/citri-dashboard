@@ -12,7 +12,7 @@
 - [x] R-03: Split engine/dashboard processes — Publisher (engine-side, loopback) + proxy dashboard process; dashboard survives engine restart
 - [x] R-04: Control daemon — unix socket + token, sudoers-restricted systemctl; start/stop engine, hot-switch backend via per-backend systemd units (hardcoded .ru files in V1)
 - [x] R-05: Controls UI — new "Controls" tab: backend selector, Start/Stop/Restart, engine state, confirmation + audit log
-- [x] R-06: Deploy on cachyos-ia — second systemd service + control daemon, PO gate (deployed; UAT browser checks remain PO)
+- [x] R-06: Deploy on gpu-box — second systemd service + control daemon, PO gate (deployed; UAT browser checks remain PO)
 
 ### Phase 3: CI Release Automation (Completed ✅ 2026-12-24)
 

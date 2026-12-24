@@ -392,7 +392,7 @@ module Citri
       end
 
       # Process RSS without Process.getrusage, which is absent on some Ruby
-      # builds (production cachyos-ia Ruby 3.4 raises NoMethodError). Read /proc
+      # builds (production gpu-box Ruby 3.4 raises NoMethodError). Read /proc
       # directly: /proc/self/status VmRSS is already in kB; /proc/self/statm
       # resident pages need the page size; fall back to getrusage only where it
       # responds. Never fabricates: nil when every source is unavailable.

@@ -305,19 +305,19 @@ class MiddlewareTest < Minitest::Test
   end
 
   def test_allowed_host_accepts_configured_ip_and_loopback
-    mw = Middleware.new(@inner, @engine, allowed_host: '100.144.33.185', build_root: @build_root)
+    mw = Middleware.new(@inner, @engine, allowed_host: '203.0.113.10', build_root: @build_root)
     ['/metrics', '/metrics/stream', '/monitor/'].each do |path|
-      ['100.144.33.185', '100.144.33.185:8787', '127.0.0.1:8787', 'localhost'].each do |host|
+      ['203.0.113.10', '203.0.113.10:8787', '127.0.0.1:8787', 'localhost'].each do |host|
         assert_equal 200, mw.call(env_for(path, host: host))[0], "#{path} with Host #{host}"
       end
     end
   end
 
   def test_allowed_host_rejects_everything_else
-    mw = Middleware.new(@inner, @engine, allowed_host: '100.144.33.185', build_root: @build_root)
+    mw = Middleware.new(@inner, @engine, allowed_host: '203.0.113.10', build_root: @build_root)
     ['/metrics', '/metrics/stream', '/monitor/'].each do |path|
-      ['evil.example', '100.144.33.186', '100.144.33.185.evil.example',
-       '100.144.33.185:0', '100.144.33.185:99999', nil].each do |host|
+      ['evil.example', '203.0.113.11', '203.0.113.10.evil.example',
+       '203.0.113.10:0', '203.0.113.10:99999', nil].each do |host|
         assert_equal 400, mw.call(env_for(path, host: host))[0], "#{path} with Host #{host.inspect}"
       end
     end
@@ -325,7 +325,7 @@ class MiddlewareTest < Minitest::Test
 
   def test_default_middleware_still_rejects_non_loopback_host
     ['/metrics', '/metrics/stream', '/monitor/'].each do |path|
-      assert_equal 400, @middleware.call(env_for(path, host: '100.144.33.185:8787'))[0]
+      assert_equal 400, @middleware.call(env_for(path, host: '203.0.113.10:8787'))[0]
     end
   end
 
@@ -337,7 +337,7 @@ class MiddlewareTest < Minitest::Test
   end
 
   def test_allowed_host_rejects_invalid_values_early
-    ['0.0.0.0', '::', '*', '100.144.33.185:8787', ''].each do |value|
+    ['0.0.0.0', '::', '*', '203.0.113.10:8787', ''].each do |value|
       assert_raises(ArgumentError) do
         Middleware.new(@inner, @engine, allowed_host: value, build_root: @build_root)
       end
@@ -345,10 +345,10 @@ class MiddlewareTest < Minitest::Test
   end
 
   def test_allowed_host_accepts_bare_fqdn
-    mw = Middleware.new(@inner, @engine, allowed_host: 'cachyos-ia.netbird.grevire', build_root: @build_root)
+    mw = Middleware.new(@inner, @engine, allowed_host: 'gpu-box.example.com', build_root: @build_root)
     ['/metrics', '/metrics/stream', '/monitor/'].each do |path|
-      ['cachyos-ia.netbird.grevire', 'cachyos-ia.netbird.grevire:8787',
-       'CACHYOS-IA.NETBIRD.GREVIRE:8787'].each do |host|
+      ['gpu-box.example.com', 'gpu-box.example.com:8787',
+       'GPU-BOX.EXAMPLE.COM:8787'].each do |host|
         assert_equal 200, mw.call(env_for(path, host: host))[0], "#{path} with Host #{host}"
       end
     end
@@ -356,11 +356,11 @@ class MiddlewareTest < Minitest::Test
 
   def test_allowed_host_accepts_comma_separated_ip_and_fqdn
     mw = Middleware.new(@inner, @engine,
-                        allowed_host: '100.144.33.185,cachyos-ia.netbird.grevire',
+                        allowed_host: '203.0.113.10,gpu-box.example.com',
                         build_root: @build_root)
     ['/metrics', '/metrics/stream', '/monitor/'].each do |path|
-      ['100.144.33.185', '100.144.33.185:8787', 'cachyos-ia.netbird.grevire',
-       'cachyos-ia.netbird.grevire:8787', 'CACHYOS-IA.NETBIRD.GREVIRE:8787',
+      ['203.0.113.10', '203.0.113.10:8787', 'gpu-box.example.com',
+       'gpu-box.example.com:8787', 'GPU-BOX.EXAMPLE.COM:8787',
        '127.0.0.1:8787', 'localhost'].each do |host|
         assert_equal 200, mw.call(env_for(path, host: host))[0], "#{path} with Host #{host}"
       end
@@ -369,23 +369,23 @@ class MiddlewareTest < Minitest::Test
 
   def test_allowed_host_fqdn_list_rejects_lookalikes_and_bad_ports
     mw = Middleware.new(@inner, @engine,
-                        allowed_host: '100.144.33.185,cachyos-ia.netbird.grevire',
+                        allowed_host: '203.0.113.10,gpu-box.example.com',
                         build_root: @build_root)
     ['/metrics', '/metrics/stream', '/monitor/'].each do |path|
-      ['evil.example', '100.144.33.185.evil.example', 'cachyos-ia.netbird.grevire.evil.example',
-       '100.144.33.005', 'cachyos-ia.netbird.grevire:0', 'cachyos-ia.netbird.grevire:99999',
-       'cachyos-ia.netbird.grevire ', ' user@cachyos-ia.netbird.grevire', ':0', ':99999', nil].each do |host|
+      ['evil.example', '203.0.113.10.evil.example', 'gpu-box.example.com.evil.example',
+       '203.0.113.005', 'gpu-box.example.com:0', 'gpu-box.example.com:99999',
+       'gpu-box.example.com ', ' user@gpu-box.example.com', ':0', ':99999', nil].each do |host|
         assert_equal 400, mw.call(env_for(path, host: host))[0], "#{path} with Host #{host.inspect}"
       end
     end
   end
 
   def test_allowed_host_rejects_malformed_lists
-    ['*', '*.netbird.grevire', 'cachyos-ia.netbird.grevire:8787', '0.0.0.0', '::',
-     '100.144.33.185/24', '100.144.33.185,', ',cachyos-ia.netbird.grevire', '',
-     'http://cachyos-ia.netbird.grevire', 'host name', 'cache_host.netbird.grevire',
-     'cachyos-ia.netbird.grevire.',
-     '100.144.33.185,,cachyos-ia.netbird.grevire'].each do |value|
+    ['*', '*.netbird.example', 'gpu-box.example.com:8787', '0.0.0.0', '::',
+     '203.0.113.10/24', '203.0.113.10,', ',gpu-box.example.com', '',
+     'http://gpu-box.example.com', 'host name', 'cache_host.netbird.example',
+     'gpu-box.example.com.',
+     '203.0.113.10,,gpu-box.example.com'].each do |value|
       assert_raises(ArgumentError, "allowed_host #{value.inspect} should be rejected") do
         Middleware.new(@inner, @engine, allowed_host: value, build_root: @build_root)
       end
