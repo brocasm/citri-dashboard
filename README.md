@@ -35,7 +35,38 @@ process.
 
 | Surface | Port | Serves |
 |---------|------|--------|
-| Monolith (`citri-control serve`, default) | 8080 (`--port`) | OpenAI API + chat UI forwarded to the mounted engine, `/monitor*` static UI, `/metrics` + `/metrics/stream` (proxied or served), `/control/*` |
+| Monolith (`citri-control serve`, default) | 8080, or `CITRI_PORT` from the conf, or `--port` | OpenAI API + chat UI forwarded to the mounted engine, `/monitor*` static UI, `/metrics` + `/metrics/stream` (proxied or served), `/control/*` |
+
+**Bind address (P5 hotfix 9):** the server derives its bind address from
+`CITRI_ALLOWED_HOST` — `0.0.0.0` when at least one entry is non-loopback,
+`127.0.0.1` otherwise (loopback-only or absent). The Host guard stays the
+security boundary either way.
+
+**Listen port (P5 hotfix 10):** precedence is CLI > conf > default —
+`--port N` beats the conf's `CITRI_PORT`, which beats the 8080 default:
+
+```sh
+CITRI_PORT='8081'          # in ~/.config/citri-control/install.conf
+citri-control serve                      # listens on 8081
+citri-control serve --port 9090          # CLI wins: listens on 9090
+```
+
+`CITRI_PORT` must be an integer in 1-65535; anything else fails startup with
+a clear error. Service units stay conf-driven — no port flag in systemd/openrc
+templates; `citri-control install --port N` writes `CITRI_PORT` into the
+generated conf instead.
+
+**Per-invocation overrides (`--set`):** `citri-control serve --set KEY=VALUE`
+(repeatable) overrides ANY conf key for that one invocation — all 7 required
+keys plus the 5 optional ones (`CITRI_AUTOUP_BACKENDS`, `CITRI_BEARER_TOKEN`,
+`CITRI_BUSY_STRICT`, `CITRI_AUTO_SWITCH`, `CITRI_PORT`). Precedence:
+`--set`/`--port` CLI > conf file > defaults. An unknown key errors and lists
+the valid ones; a key given twice via `--set` — the last one wins.
+
+```sh
+citri-control serve --set CITRI_PORT=9090
+citri-control serve --set CITRI_BUSY_STRICT=true --set CITRI_CONTROL_SOCKET=/run/citri-dev/control.sock
+```
 
 - Engine down → `/metrics` answers `503 {"error":"engine unavailable"}` and
   `/monitor` keeps serving; the dashboard survives engine stop/start.
@@ -152,7 +183,7 @@ Without `allowed_host:`, only loopback `Host` values (`localhost`, `127.0.0.1`,
 
 ### Install configuration (`~/.config/citri-control/install.conf`)
 
-`citri-control install` writes one conf file: seven required keys, then four
+`citri-control install` writes one conf file: seven required keys, then five
 optional ones:
 
 ```sh
@@ -167,6 +198,7 @@ CITRI_AUTOUP_BACKENDS='qwen4,muse'   # optional: engines to start at boot
 CITRI_BEARER_TOKEN='...'             # optional: the ONE inline credential
 CITRI_BUSY_STRICT=''                 # optional: strict busy handling
 CITRI_AUTO_SWITCH=''                 # optional
+CITRI_PORT='8081'                    # optional: listen port (default 8080)
 ```
 
 | Key | Required | Meaning |
@@ -182,6 +214,7 @@ CITRI_AUTO_SWITCH=''                 # optional
 | `CITRI_BEARER_TOKEN` | no | Bearer token for every monolith route; empty = routes pass. |
 | `CITRI_BUSY_STRICT` | no | `true` = strict busy handling on `/v1/*`. |
 | `CITRI_AUTO_SWITCH` | no | Reserved. |
+| `CITRI_PORT` | no | Listen port (integer 1-65535); default 8080. CLI `--port`/`--set CITRI_PORT=` overrides it. |
 
 - **Who writes it:** `citri-control install` only (root, mode 0644). To change
   an installation value, re-run `install` with the new option.

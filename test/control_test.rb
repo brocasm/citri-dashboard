@@ -734,7 +734,8 @@ class ControlInstallerTest < Minitest::Test
 
   REQUIRED_KEYS = %w[CITRI_USER CITRI_DIR CITRI_ALLOWED_HOST CITRI_PUBLISHER_URL
                      CITRI_CONTROL_SOCKET CITRI_CONTROL_TOKEN_FILE CITRI_CONTROL_AUDIT_LOG
-                     CITRI_AUTOUP_BACKENDS CITRI_BEARER_TOKEN CITRI_BUSY_STRICT CITRI_AUTO_SWITCH].freeze
+                     CITRI_AUTOUP_BACKENDS CITRI_BEARER_TOKEN CITRI_BUSY_STRICT CITRI_AUTO_SWITCH
+                     CITRI_PORT].freeze
 
   def setup
     @dir = Dir.mktmpdir('citri-install-test')
@@ -783,9 +784,9 @@ class ControlInstallerTest < Minitest::Test
     refute_includes text, '%{'
   end
 
-  # --- W3-T2: conf with the 11 keys, in order ---
+  # --- W3-T2 + P5 hotfix 10: conf with the 12 keys, in order ---
 
-  def test_install_writes_conf_with_eleven_keys_in_order
+  def test_install_writes_conf_with_twelve_keys_in_order
     conf = File.join(@dir, 'install.conf')
     install(conf_path: conf)
 
@@ -802,6 +803,7 @@ class ControlInstallerTest < Minitest::Test
     assert_equal '', values['CITRI_AUTOUP_BACKENDS']
     assert_equal '', values['CITRI_BUSY_STRICT']
     assert_equal '', values['CITRI_AUTO_SWITCH']
+    assert_equal '', values['CITRI_PORT']
   end
 
   # P5-D16: the bearer token is GENERATED when absent (32 hex chars =
@@ -1125,5 +1127,251 @@ class ControlBindAddressTest < Minitest::Test
       handler.define_singleton_method(:run, original)
     end
     assert_equal '0.0.0.0', captured[:Host]
+  end
+end
+
+# P5 hotfix 10 (PO-validated): the listen port is conf-driven. CITRI_PORT is a
+# new OPTIONAL key; precedence is CLI (--port / --set) > conf > default 8080.
+# `serve --set KEY=VALUE` (repeatable) overrides ANY conf key (KEYS + OPTIONAL)
+# for the invocation; an unknown key errors listing the valid ones. A key given
+# twice via --set: last wins (documented arbitrage).
+class ControlHotfix10PortTest < Minitest::Test
+  include ControlTestHelpers
+
+  def setup
+    @dir = Dir.mktmpdir('citri-hf10-test')
+    @conf = File.join(@dir, 'install.conf')
+    File.write(@conf, <<~CONF)
+      CITRI_USER='deploy'
+      CITRI_DIR='#{@dir}'
+      CITRI_ALLOWED_HOST='127.0.0.1'
+      CITRI_PUBLISHER_URL='http://127.0.0.1:8080'
+      CITRI_CONTROL_SOCKET='#{@dir}/monolith.sock'
+      CITRI_CONTROL_TOKEN_FILE='#{@dir}/token'
+      CITRI_CONTROL_AUDIT_LOG='#{@dir}/audit.jsonl'
+      CITRI_BEARER_TOKEN='tok-aaaa-1234'
+    CONF
+    File.write(File.join(@dir, 'token'), TOKEN)
+    File.chmod(0o600, File.join(@dir, 'token'))
+    @supervisor = ControlServeMonolithTest::FakeSupervisor.new
+    @out = StringIO.new
+    @err = StringIO.new
+  end
+
+  def teardown
+    FileUtils.remove_entry(@dir) if @dir && File.directory?(@dir)
+  end
+
+  # Deterministic precedence seam: --set/--port CLI > conf > default 8080.
+  # (Blocking-mode serve would hang the suite; the resolved-port helper is the
+  # contract the ephemeral serve path consumes.)
+  def test_resolved_port_precedence_cli_over_conf_over_default
+    assert_equal 8080, Citri::Dashboard::Control.resolved_port({}, {})
+    assert_equal 18080, Citri::Dashboard::Control.resolved_port({ 'CITRI_PORT' => '18080' }, {})
+    assert_equal 9090, Citri::Dashboard::Control.resolved_port({ 'CITRI_PORT' => '18080' }, { 'port' => '9090' })
+    assert_equal 9090, Citri::Dashboard::Control.resolved_port({}, { 'port' => '9090' })
+    # empty conf value = absent (OPTIONAL contract)
+    assert_equal 8080, Citri::Dashboard::Control.resolved_port({ 'CITRI_PORT' => '' }, {})
+  end
+
+  def test_resolved_port_rejects_invalid_values
+    err = assert_raises(Citri::Dashboard::Config::Error) do
+      Citri::Dashboard::Control.resolved_port({ 'CITRI_PORT' => 'not-a-port' }, {})
+    end
+    assert_match(/CITRI_PORT/, err.message)
+    assert_match(/1-65535/, err.message)
+
+    err = assert_raises(Citri::Dashboard::Config::Error) do
+      Citri::Dashboard::Control.resolved_port({}, { 'port' => '70000' })
+    end
+    assert_match(/port/, err.message)
+    assert_match(/1-65535/, err.message)
+  end
+
+  def test_conf_with_overrides_rejects_unknown_key_and_lists_valid_keys
+    err = assert_raises(Citri::Dashboard::Config::Error) do
+      Citri::Dashboard::Control.conf_with_overrides({ 'CITRI_USER' => 'deploy' }, { 'CITRI_NOPE' => '1' })
+    end
+    assert_match(/unknown key CITRI_NOPE/, err.message)
+    %w[CITRI_USER CITRI_DIR CITRI_ALLOWED_HOST CITRI_PORT CITRI_BEARER_TOKEN].each do |k|
+      assert_includes err.message, k
+    end
+  end
+
+  def test_set_overrides_merge_into_the_conf
+    conf = { 'CITRI_PORT' => '18080', 'CITRI_CONTROL_SOCKET' => '/tmp/a.sock' }
+    values = Citri::Dashboard::Control.conf_with_overrides(conf,
+                                                     { 'CITRI_PORT' => '18090',
+                                                       'CITRI_CONTROL_SOCKET' => '/tmp/b.sock' })
+    assert_equal '18090', values['CITRI_PORT']
+    assert_equal '/tmp/b.sock', values['CITRI_CONTROL_SOCKET']
+  end
+
+  # Repeated --set for the same key: last wins (documented arbitrage), through
+  # the real CLI parser.
+  def test_parse_options_set_collects_pairs_last_wins
+    opts, err = Citri::Dashboard::Control.parse_options(
+      ['--set', 'CITRI_PORT=18091', '--set', 'CITRI_PORT=18092', '--conf', 'x']
+    )
+    assert_nil err
+    assert_equal({ 'CITRI_PORT' => '18092' }, opts['set'])
+    assert_equal 'x', opts['conf']
+  end
+
+  def test_parse_options_set_requires_key_value
+    _opts, err = Citri::Dashboard::Control.parse_options(['--set', 'novalue'])
+    refute_nil err
+  end
+
+  # End-to-end: serve WITHOUT --port, conf carries CITRI_PORT — the server
+  # binds exactly that port. Ephemeral mode cannot be used here (it would
+  # reserve a random port), so we spy the WEBrick handler: it records the
+  # Port the real bind path would use, then returns immediately.
+  def test_serve_without_port_flag_binds_the_conf_port
+    File.write(@conf, "CITRI_PORT='18080'\n", mode: 'a')
+    captured = spy_bind do
+      code = Citri::Dashboard::Control.cli(
+        ['serve', '--conf', @conf], stdout: @out, stderr: @err, supervisor: @supervisor
+      )
+      assert_equal 0, code, @err.string
+    end
+    assert_equal 18080, captured[:Port], "serve ignored CITRI_PORT: #{captured.inspect}"
+    assert_equal '127.0.0.1', captured[:Host]
+  end
+
+  # --port wins over CITRI_PORT, end-to-end through the ephemeral path.
+  def test_cli_port_beats_conf_port
+    File.write(@conf, "CITRI_PORT='18080'\n", mode: 'a')
+    code = Citri::Dashboard::Control.cli(
+      ['serve', '--conf', @conf, '--port', '0'], stdout: @out, stderr: @err, supervisor: @supervisor
+    )
+    assert_equal 0, code, @err.string
+    port = @out.string[/127\.0\.0\.1:(\d+)/, 1]&.to_i
+    refute_nil port, "no bound port printed: #{@out.string.inspect}"
+    refute_equal 18080, port, '--port 0 must win over CITRI_PORT'
+  end
+
+  # --set end-to-end: overrides a conf key (CITRI_PORT) and a KEYS entry
+  # (CITRI_CONTROL_SOCKET — the daemon must come up on the OVERRIDDEN socket).
+  def test_set_overrides_conf_keys_end_to_end
+    File.write(@conf, "CITRI_PORT='18080'\n", mode: 'a')
+    override_sock = File.join(@dir, 'override.sock')
+    sock_exists = nil
+    captured = spy_bind(->(_opts) { sock_exists = File.socket?(override_sock) }) do
+      code = Citri::Dashboard::Control.cli(
+        ['serve', '--conf', @conf, '--set', 'CITRI_PORT=18090', '--set', "CITRI_CONTROL_SOCKET=#{override_sock}"],
+        stdout: @out, stderr: @err, supervisor: @supervisor
+      )
+      assert_equal 0, code, @err.string
+    end
+    assert_equal 18090, captured[:Port], "--set CITRI_PORT did not override: #{captured.inspect}"
+    assert sock_exists, '--set must override the conf socket path (daemon on the overridden path)'
+  end
+
+  # Error surfaces through the CLI: unknown --set key and invalid ports.
+  # (spy_bind keeps the error paths from ever reaching a real blocking listener.)
+  def test_cli_set_unknown_key_errors_and_lists_valid_keys
+    code = spy_bind { Citri::Dashboard::Control.cli(
+      ['serve', '--conf', @conf, '--set', 'CITRI_NOPE=1'], stdout: @out, stderr: @err, supervisor: @supervisor
+    ) }
+    refute_equal 0, code
+    assert_match(/unknown key CITRI_NOPE/, @err.string)
+    %w[CITRI_USER CITRI_DIR CITRI_ALLOWED_HOST CITRI_PORT CITRI_BEARER_TOKEN].each do |k|
+      assert_includes @err.string, k
+    end
+  end
+
+  def test_cli_invalid_conf_port_errors
+    File.write(@conf, "CITRI_PORT='not-a-port'\n", mode: 'a')
+    code = spy_bind { Citri::Dashboard::Control.cli(
+      ['serve', '--conf', @conf], stdout: @out, stderr: @err, supervisor: @supervisor
+    ) }
+    refute_equal 0, code
+    assert_match(/CITRI_PORT/, @err.string)
+    assert_match(/1-65535/, @err.string)
+  end
+
+  def test_cli_invalid_cli_port_errors
+    code = spy_bind { Citri::Dashboard::Control.cli(
+      ['serve', '--conf', @conf, '--port', '70000'], stdout: @out, stderr: @err, supervisor: @supervisor
+    ) }
+    refute_equal 0, code
+    assert_match(/port/, @err.string)
+    assert_match(/1-65535/, @err.string)
+  end
+
+  def test_usage_documents_set_and_port
+    code = Citri::Dashboard::Control.cli(['--help'], stdout: @out, stderr: @err)
+    assert_equal 0, code
+    assert_match(/--set KEY=VALUE/, @out.string)
+    assert_match(/CITRI_PORT/, @out.string)
+  end
+
+  # --- installer alignment: the port lives in the conf, never a unit flag ---
+
+  def test_install_writes_citri_port_into_the_generated_conf
+    dir = Dir.mktmpdir('citri-hf10-install')
+    out = StringIO.new
+    orig = $stdout
+    $stdout = out
+    begin
+      Citri::Dashboard::Control.install(
+        user: 'deploy', dir: '/home/deploy/citri-server-live',
+        allowed_host: '203.0.113.10,gpu-box.example.com',
+        root: dir, token_file: File.join(dir, 'token'),
+        conf_path: File.join(dir, 'install.conf'), port: '8081'
+      )
+      values = Citri::Dashboard::Config.load(File.join(dir, 'install.conf'))
+      unit = File.read(File.join(dir, 'etc', 'systemd', 'system', 'citri-server.service'))
+    ensure
+      $stdout = orig
+      FileUtils.remove_entry(dir) if dir && File.directory?(dir)
+    end
+    assert_equal '8081', values['CITRI_PORT']
+    refute_match(/--port/, unit)
+  end
+
+  def test_install_rejects_invalid_port
+    dir = Dir.mktmpdir('citri-hf10-install-bad')
+    out = StringIO.new
+    orig = $stdout
+    $stdout = out
+    begin
+      err = assert_raises(Citri::Dashboard::Control::Error) do
+        Citri::Dashboard::Control.install(
+          user: 'deploy', dir: '/home/deploy/citri-server-live',
+          allowed_host: '203.0.113.10,gpu-box.example.com',
+          root: dir, token_file: File.join(dir, 'token'),
+          conf_path: File.join(dir, 'install.conf'), port: 'abc'
+        )
+      end
+      assert_match(/CITRI_PORT/, err.message)
+      assert_match(/1-65535/, err.message)
+    ensure
+      $stdout = orig
+      FileUtils.remove_entry(dir) if dir && File.directory?(dir)
+    end
+  end
+
+  # Spy on Rackup::Handler::WEBrick.run: capture the opts the bind path
+  # would use, never actually start a listener (the suite must not hang). The
+  # optional probe runs at bind time, before serve tears the daemon down.
+  def spy_bind(probe = nil)
+    captured = nil
+    fake = Object.new
+    fake.define_singleton_method(:start) { nil }
+    handler = Rackup::Handler::WEBrick
+    original = handler.method(:run)
+    handler.define_singleton_method(:run) do |_app, opts, &blk|
+      captured = opts
+      probe&.call(opts)
+      blk&.call(fake, opts[:Port])
+    end
+    begin
+      yield
+    ensure
+      handler.define_singleton_method(:run, original)
+    end
+    captured
   end
 end
