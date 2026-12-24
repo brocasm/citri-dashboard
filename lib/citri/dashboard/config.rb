@@ -9,9 +9,14 @@
 module Citri
   module Dashboard
     module Config
-      # The seven keys, in generated-file order (D-03).
+      # The seven required keys, in generated-file order (D-03).
       KEYS = %w[CITRI_USER CITRI_DIR CITRI_ALLOWED_HOST CITRI_PUBLISHER_URL
                 CITRI_CONTROL_SOCKET CITRI_CONTROL_TOKEN_FILE CITRI_CONTROL_AUDIT_LOG].freeze
+      # Optional keys accepted but never required or written by the installer.
+      # CITRI_BEARER_TOKEN: the monolith's session token (Phase 5 W2); empty =
+      # every route passes (Router::Session contract). The conf still holds no
+      # secrets: the daemon token lives in CITRI_CONTROL_TOKEN_FILE.
+      OPTIONAL_KEYS = %w[CITRI_BEARER_TOKEN].freeze
 
       class Error < StandardError; end
 
@@ -38,8 +43,8 @@ module Citri
           end
 
           key, raw = match[1], match[2]
-          unless KEYS.include?(key)
-            raise Error, "unknown key #{key} on line #{i + 1} (allowed: #{KEYS.join(', ')})"
+          unless (KEYS + OPTIONAL_KEYS).include?(key)
+            raise Error, "unknown key #{key} on line #{i + 1} (allowed: #{(KEYS + OPTIONAL_KEYS).join(', ')})"
           end
 
           # Strip one wrapping pair of single quotes; keep anything else

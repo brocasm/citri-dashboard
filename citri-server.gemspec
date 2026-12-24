@@ -14,6 +14,8 @@ Gem::Specification.new do |spec|
   spec.bindir = 'exe'
   spec.executables = ['citri-control']
   spec.add_dependency 'rack', '~> 3.0'
+  spec.add_dependency 'rackup'
+  spec.add_dependency 'webrick'
   spec.add_development_dependency 'minitest', '5.25.5'
   spec.add_development_dependency 'rake'
   spec.add_development_dependency 'rackup'

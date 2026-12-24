@@ -11,6 +11,9 @@ require 'tmpdir'
 require 'fileutils'
 require 'openssl'
 require 'tempfile'
+require 'citri/router'
+require 'rackup'
+require 'rackup/handler/webrick'
 
 module Citri
   module Dashboard
@@ -548,13 +551,13 @@ module Citri
       USAGE = <<~USAGE
         usage: citri-control <serve|install|remove> [options]
 
-          serve [--conf PATH]         run the control daemon (default); paths from the conf
+          serve [--conf PATH] [--port N]   run the monolith: unified router + control daemon (default); paths from the conf
           install [--user U] [--dir D] [--allowed-host H] [--conf P] [--root R]
             render the unit + sudoers templates, provision the token and the conf
           remove [--root R]           disable units, delete the five files, keep the token and conf
       USAGE
 
-      def self.cli(argv, stdout: $stdout, stderr: $stderr)
+      def self.cli(argv, stdout: $stdout, stderr: $stderr, **opts)
         cmd = argv.shift || 'serve'
         case cmd
         when '--help', '-h'
@@ -564,7 +567,7 @@ module Citri
           stdout.puts(Citri::Dashboard::VERSION)
           return 0
         when 'serve'
-          serve(argv, stdout: stdout, stderr: stderr)
+          serve(argv, stdout: stdout, stderr: stderr, **opts)
         when 'install'
           install_cmd(argv, stdout: stdout, stderr: stderr)
         when 'remove'
@@ -583,23 +586,224 @@ module Citri
           audit_path: conf.fetch('CITRI_CONTROL_AUDIT_LOG') }
       end
 
-      def self.serve(argv, stdout:, stderr:)
+      # The monolith (Phase 5, W2-T4): one process serving the unified router
+      # (Citri::Router::Server) on the public port, with the control daemon on
+      # its unix socket underneath. The daemon's runner is the SupervisorRunner
+      # adapter, so /control/* goes straight to the supervisor — no more
+      # dashboard-app delegation, no unix-socket hop.
+      def self.serve(argv, stdout:, stderr:, supervisor: nil, handler: nil, server: nil,
+                     supervisor_factory: nil, daemon_factory: nil)
         opts, err = parse_options(argv)
         unless err.nil?
           stderr.puts(err)
           stderr.puts(USAGE)
           return 2
         end
+        port = opts.fetch('port', '8080').to_i
+        # --port 0 = ephemeral test/dev mode: start, print the port, return.
+        async = port.zero?
         begin
-          paths = serve_paths(opts['conf'])
+          conf = Config.load(opts['conf'])
+          paths = { socket_path: conf.fetch('CITRI_CONTROL_SOCKET'),
+                    token_path: conf.fetch('CITRI_CONTROL_TOKEN_FILE'),
+                    audit_path: conf.fetch('CITRI_CONTROL_AUDIT_LOG') }
+          supervisor ||= supervisor_factory&.call(conf) ||
+                        SupervisorRunner.new(Router::Supervisor.new(
+                          catalog: Catalog.discover(conf.fetch('CITRI_DIR')),
+                          spawn: ->(*) { raise 'no engine spawner wired' }, kill: ->(*) {},
+                          reap: ->(*) { false }, log_io: nil, sleep: ->(s) { sleep(s) },
+                          clock: -> { Time.now.to_i }
+                        ))
+          runner = supervisor.is_a?(SupervisorRunner) ? supervisor : SupervisorRunner.new(supervisor)
+          daemon = daemon_factory&.call(paths, runner, stderr) ||
+                   Daemon.new(socket_path: paths[:socket_path], token_path: paths[:token_path],
+                              audit_path: paths[:audit_path], runner: runner, logger: stderr)
+          daemon_thread = Thread.new { daemon.serve_thread }
+          wait_for_socket(paths[:socket_path], daemon_thread)
+          server ||= build_router(conf, supervisor, paths, handler: handler)
+          if async
+            # --port 0 with a conf: ephemeral test/dev mode — start the HTTP
+            # server, print the bound port, and return while it runs.
+            webrick = start_server(server, port)
+            stdout.puts("citri-server: listening on http://127.0.0.1:#{webrick.config[:Port]}")
+            return 0
+          end
+          bind_server(server, port) do |webrick, http_port|
+            stdout.puts("citri-server: listening on http://127.0.0.1:#{http_port}")
+            webrick.start
+          end
+          0
         rescue Config::Error => e
           stderr.puts("citri-control serve failed: #{e.message}")
-          return 1
+          1
+        ensure
+          daemon&.stop unless async
+          daemon_thread&.kill unless async
         end
-        Daemon.new(socket_path: paths[:socket_path], token_path: paths[:token_path],
-                   audit_path: paths[:audit_path]).run
-        0
       end
+
+      # Bind the monolith HTTP server. --port 0 = ephemeral (tests): bind a
+      # reserved port, then hand the WEBrick server to the block.
+      def self.bind_server(server, port)
+        port ||= Router::Ports.reserve if port.zero?
+        Rackup::Handler::WEBrick.run(server, Host: '127.0.0.1', Port: port) do |webrick|
+          yield webrick, port
+        end
+      end
+
+      # Start the HTTP server on a background thread; returns the running
+      # WEBrick server (config[:Port] is the actual bound port).
+      def self.start_server(server, port)
+        port = Router::Ports.reserve if port.zero?
+        webrick = Rackup::Handler::WEBrick::Server.new(
+          server, Port: port, BindAddress: '127.0.0.1',
+          Logger: WEBrick::Log.new(File::NULL), AccessLog: []
+        )
+        Thread.new { webrick.start }
+        webrick
+      end
+
+      # Wait until the daemon's unix socket appears (or the thread dies without
+      # creating it). Socket-first: serve_thread creates the socket before it
+      # finishes, so a dead thread with the socket present is a success.
+      def self.wait_for_socket(path, thread)
+        200.times do
+          return true if File.socket?(path)
+          return false if thread && !thread.alive?
+
+          sleep 0.01
+        end
+        false
+      end
+
+      # The router app wired from the conf. The bearer token is read HERE and
+      # passed as a parameter — never ENV inside lib/ (Phase-4 NoEnvTest gate).
+      def self.build_router(conf, supervisor, paths, handler: nil)
+        dashboard = Citri::Dashboard::Proxy.new(
+          publisher_url: conf.fetch('CITRI_PUBLISHER_URL'),
+          allowed_host: conf.fetch('CITRI_ALLOWED_HOST')
+        )
+        handler ||= DaemonBridge.new(socket_path: paths[:socket_path],
+                                     token_path: paths[:token_path], logger: $stderr)
+        session = Citri::Router::Session.new(token: conf.fetch('CITRI_BEARER_TOKEN', '').to_s,
+                                             clock: -> { Time.now.to_i })
+        catalog = Citri::Router::Catalog.discover(conf.fetch('CITRI_DIR'))
+        Citri::Router::Server.new(catalog: catalog, supervisor: supervisor, dashboard: dashboard,
+                                  control: handler, session: session,
+                                  allowed_host: conf.fetch('CITRI_ALLOWED_HOST'),
+                                   busy_strict: conf.fetch('CITRI_BUSY_STRICT', 'false').to_s == 'true')
+      end
+
+      # Runner adapter (Phase 5, W2-T4): the daemon keeps its protocol and its
+      # vocabulary (state: active|activating|inactive|failed); the supervisor's
+      # states are translated here. apply maps onto supervisor calls.
+      class SupervisorRunner
+        def initialize(supervisor)
+          @supervisor = supervisor
+        end
+
+        def is_active(unit)
+          state_of(@supervisor.status(backend_of(unit)))
+        end
+
+        def apply(action, unit)
+          backend = backend_of(unit)
+          reply = @supervisor.public_send(action, backend)
+          return [nil, '', status_ok] if reply.is_a?(Hash) && reply[:ok]
+
+          code = reply.is_a?(Hash) ? reply[:code] : nil
+          ["#{action} #{unit} failed: #{code || 'unknown'}", '', status_fail]
+        end
+
+        # Daemon resets a failed unit before starting it: the supervisor has no
+        # reset — a failed engine can be started again directly (P5-D13).
+        def reset_failed(_unit); end
+
+        def call_guarded(method, *args, pid_box: nil)
+          public_send(method, *args)
+        end
+
+        private
+
+        def state_of(entry)
+          return 'inactive' unless entry
+
+          case entry[:state]
+          when 'ready' then 'active'
+          when 'starting', 'restarting' then 'activating'
+          when 'failed' then 'failed'
+          else 'inactive'
+          end
+        end
+
+        def backend_of(unit)
+          BACKENDS.key(unit) || unit
+        end
+
+        def status_ok
+          @status_ok ||= Struct.new(:exitstatus, :success?).new(0, true)
+        end
+
+        def status_fail
+          @status_fail ||= Struct.new(:exitstatus, :success?).new(1, false)
+        end
+      end
+
+      # HTTP-side control handler (W2-T4): one request -> one daemon reply over
+      # the unix socket, same protocol as the dashboard proxy used to speak.
+      # ponytail: a socket hop per control request; the direct SupervisorRunner
+      # path is the upgrade when the hop ever matters.
+      class DaemonBridge
+        def initialize(socket_path:, token_path:, logger: $stderr, action_timeout: 30)
+          @socket_path = socket_path
+          @token_path = token_path
+          @logger = logger
+          @action_timeout = action_timeout
+        end
+
+        def call(action, backend, confirm = nil)
+          request = { 'action' => action, 'token' => read_token }
+          request['backend'] = backend if backend.is_a?(String)
+          request['confirm'] = confirm unless confirm.nil?
+          reply = exchange(request)
+          return { 'ok' => false, 'code' => 'unknown_error' } if reply.nil?
+
+          reply
+        end
+
+        private
+
+        def read_token
+          return nil unless File.file?(@token_path)
+
+          File.read(@token_path).strip
+        end
+
+        def exchange(request)
+          conn = UNIXSocket.new(@socket_path)
+          conn.write("#{JSON.generate(request)}\n")
+          deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + @action_timeout
+          line = +''
+          while !line.end_with?("\n")
+            remaining = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+            break unless remaining > 0 && conn.wait_readable([remaining, 0.05].min)
+
+            chunk = conn.readpartial(4096)
+            raise DaemonBridgeError, 'daemon closed without a full reply' if chunk.nil?
+            line << chunk
+          end
+          raise DaemonBridgeError, 'daemon reply timed out' unless line.end_with?("\n")
+
+          parsed = JSON.parse(line.chomp)
+          parsed.is_a?(Hash) ? parsed : nil
+        rescue DaemonBridgeError, SystemCallError, IOError, EOFError, JSON::ParserError
+          nil
+        ensure
+          conn&.close
+        end
+      end
+
+      class DaemonBridgeError < StandardError; end
 
       # Parse --key value options; returns [hash, error_message].
       def self.parse_options(argv)

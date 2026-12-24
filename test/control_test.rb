@@ -388,6 +388,134 @@ class ControlDaemonTest < Minitest::Test
   end
 end
 
+# Phase 5 W2-T4: `citri-control serve` runs the monolith — the unified router
+# (Citri::Router::Server) plus the control daemon whose runner is the
+# SupervisorRunner adapter. Everything is injected: no systemd, no sudo, no
+# real engine child.
+class ControlServeMonolithTest < Minitest::Test
+  include ControlTestHelpers
+
+  # Supervisor stand-in: backend => entry, the daemon vocabulary is what the
+  # adapter must translate (state: active|activating|inactive|failed).
+  class FakeSupervisor
+    attr_reader :calls
+
+    def initialize(states = {})
+      @states = states
+      @calls = []
+    end
+
+    def status(backend)
+      state = @states.fetch(backend) { 'inactive' }
+      { state: state, port: state == 'ready' ? 9911 : nil, models: [] }
+    end
+
+    def start(backend)
+      @calls << ['start', backend]
+      { ok: true, code: nil }
+    end
+
+    def stop(backend)
+      @calls << ['stop', backend]
+      { ok: true, code: nil }
+    end
+
+    def restart(backend)
+      @calls << ['restart', backend]
+      { ok: true, code: nil }
+    end
+
+    def switch(backend)
+      @calls << ['switch', backend]
+      { ok: true, code: nil }
+    end
+  end
+
+  def setup
+    @dir = Dir.mktmpdir('citri-serve-test')
+    @conf = File.join(@dir, 'install.conf')
+    File.write(@conf, <<~CONF)
+      CITRI_USER='kirosbr'
+      CITRI_DIR='#{@dir}'
+    CITRI_ALLOWED_HOST='127.0.0.1'
+      CITRI_PUBLISHER_URL='http://127.0.0.1:8080'
+      CITRI_CONTROL_SOCKET='#{@dir}/monolith.sock'
+      CITRI_CONTROL_TOKEN_FILE='#{@dir}/token'
+      CITRI_CONTROL_AUDIT_LOG='#{@dir}/audit.jsonl'
+      CITRI_BEARER_TOKEN='tok-aaaa-1234'
+    CONF
+    File.write(File.join(@dir, 'token'), TOKEN)
+    File.chmod(0o600, File.join(@dir, 'token'))
+    @supervisor = FakeSupervisor.new
+  end
+
+  def teardown
+    FileUtils.remove_entry(@dir) if @dir && File.directory?(@dir)
+  end
+
+  def serve(opts = {})
+    out = StringIO.new
+    err = StringIO.new
+    code = Citri::Dashboard::Control.cli(
+      ['serve', '--conf', @conf, '--port', '0'], stdout: out, stderr: err, **opts
+    )
+    [code, out, err]
+  end
+
+  # USAGE must mention --port (the new serve flag).
+  def test_usage_mentions_port
+    out = StringIO.new
+    code = Citri::Dashboard::Control.cli(['--help'], stdout: out, stderr: StringIO.new)
+    assert_equal 0, code
+    assert_match(/--port/, out.string)
+  end
+
+  # serve builds the router (fake supervisor injected) and the daemon in a
+  # thread: /control/status answers from the supervisor, not the dashboard app.
+  def test_serve_runs_router_with_supervisor_control_and_daemon_thread
+    code, out, _err = serve(supervisor: @supervisor, handler: nil)
+    assert_equal 0, code, 'serve must exit cleanly after starting'
+    port = out.string[/127\.0\.0\.1:(\d+)/, 1]&.to_i
+    refute_nil port, "no bound port printed: #{out.string.inspect}"
+
+    # HTTP surface: /control/status answers from the injected supervisor.
+    uri = URI.parse("http://127.0.0.1:#{port}/control/status")
+    res = Net::HTTP.start(uri.host, uri.port) { |http| http.get(uri.request_uri,
+      'Authorization' => "Bearer tok-aaaa-1234") }
+    assert_equal '200', res.code
+    payload = JSON.parse(res.body)
+    assert_equal true, payload['ok']
+    states = payload['backends'].to_h { |b| [b['backend'], b['state']] }
+    assert_equal({ 'qwen4' => 'inactive', 'muse' => 'inactive' }, states)
+
+    # /control/action reaches the supervisor through the daemon.
+    uri = URI.parse("http://127.0.0.1:#{port}/control/action")
+    res = Net::HTTP.start(uri.host, uri.port) { |http| http.post(uri.request_uri,
+      JSON.generate({ 'action' => 'start', 'backend' => 'muse' }),
+      'Content-Type' => 'application/json', 'Authorization' => 'Bearer tok-aaaa-1234') }
+    assert_equal '200', res.code
+    assert_equal true, JSON.parse(res.body)['ok']
+    assert_includes @supervisor.calls, ['start', 'muse']
+  end
+
+  # The daemon keeps its unix socket; a direct daemon request still works.
+  def test_serve_daemon_socket_stays_usable
+    serve(supervisor: @supervisor)
+    socket = File.join(@dir, 'monolith.sock')
+    reply = nil
+    50.times do
+      break if File.socket?(socket)
+      sleep 0.02
+    end
+    assert File.socket?(socket), 'unix socket never appeared'
+    UNIXSocket.open(socket) do |sock|
+      sock.write("#{JSON.generate({ 'action' => 'status', 'token' => TOKEN })}\n")
+      reply = JSON.parse(sock.gets)
+    end
+    assert_equal true, reply['ok']
+  end
+end
+
 class ControlTemplatesTest < Minitest::Test
   include ControlTestHelpers
 
