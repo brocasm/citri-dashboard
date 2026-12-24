@@ -889,7 +889,8 @@ module Citri
 
       # Render one template with %{} substitution; abort on any leftover placeholder.
       def self.render_template(name, values)
-        text = File.read(File.join(TEMPLATE_DIR, name))
+        # P5 hotfix 3: explicit UTF-8 — templates carry a UTF-8 em-dash.
+        text = File.read(File.join(TEMPLATE_DIR, name), mode: 'r:UTF-8')
         values.each { |key, val| text = text.gsub("%{#{key}}", val.to_s) }
         if text.include?('%{')
           raise Error, "template #{name} has unsubstituted placeholders"

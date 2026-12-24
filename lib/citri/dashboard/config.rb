@@ -38,7 +38,10 @@ module Citri
         end
 
         values = {}
-        File.readlines(path, chomp: true).each_with_index do |line, i|
+        # P5 hotfix 3: explicit UTF-8 — systemd has no LANG, so
+        # default_external is US-ASCII while the generated conf carries a
+        # UTF-8 em-dash header (and possibly non-ASCII user/host names).
+        File.readlines(path, chomp: true, mode: 'r:UTF-8').each_with_index do |line, i|
           stripped = line.strip
           next if stripped.empty? || stripped.start_with?('#')
 

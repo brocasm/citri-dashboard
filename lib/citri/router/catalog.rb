@@ -15,7 +15,8 @@ module Citri
       # one-line `MODELS = [...]` assignment exists (a commented line never
       # matches: the regex is anchored at a real assignment).
       def self.models_in(path)
-        m = RE.match(File.read(path)) or return nil
+        # P5 hotfix 3: explicit UTF-8 — examples/config_*.ru carry UTF-8.
+        m = RE.match(File.read(path, mode: 'r:UTF-8')) or return nil
         m[1].scan(/(?:'([^']*)'|"([^"]*)")/).flatten.compact
             .reject { |s| s.strip.empty? }.uniq
       end

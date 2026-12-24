@@ -57,6 +57,23 @@ class ConfigReaderTest < Minitest::Test
     assert values.values.all?(String)
   end
 
+  # P5 hotfix 3 regression (deploy-discovered): a systemd unit has no
+  # LANG/LC_ALL, so Encoding.default_external is US-ASCII, while the
+  # generated conf header carries a UTF-8 em-dash. Config.load must read
+  # the conf as UTF-8 regardless of the ambient encoding.
+  def test_load_reads_utf8_conf_under_ascii_default_external
+    conf = write_conf(full_conf) # header carries the UTF-8 em-dash
+    original = Encoding.default_external
+    begin
+      Encoding.default_external = Encoding::US_ASCII
+      values = Citri::Dashboard::Config.load(conf)
+      assert_equal 'kirosbr', values['CITRI_USER']
+      assert_equal Encoding::UTF_8, values['CITRI_USER'].encoding
+    ensure
+      Encoding.default_external = original
+    end
+  end
+
   # Phase 5 W3-T1: the 7 required keys + the 4 optional ones, in file order.
   def test_load_parses_generated_conf_into_seven_plus_four_optional_keys
     conf = write_conf(full_conf + <<~CONF)

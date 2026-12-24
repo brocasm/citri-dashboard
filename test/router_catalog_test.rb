@@ -75,4 +75,17 @@ class RouterCatalogTest < Minitest::Test
     assert_match(/config_a\.ru/, err.message)
     assert_match(/config_b\.ru/, err.message)
   end
+
+  # P5 hotfix 3 regression: examples/config_*.ru carry UTF-8; reading under
+  # a clean env (US-ASCII default_external) must not raise.
+  def test_models_in_reads_utf8_ru_under_ascii_default_external
+    path = fixture("# — generated\nMODELS = ['x']\n")
+    original = Encoding.default_external
+    begin
+      Encoding.default_external = Encoding::US_ASCII
+      assert_equal ['x'], Citri::Router::Catalog.models_in(path)
+    ensure
+      Encoding.default_external = original
+    end
+  end
 end
