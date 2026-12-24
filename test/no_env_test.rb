@@ -35,10 +35,11 @@ class NoEnvTest < Minitest::Test
   def test_unit_templates_have_no_environment_lines
     Dir[File.join(TEMPLATE_DIR, '*.service')].each do |path|
       hits = File.readlines(path).each_with_index.filter_map do |line, i|
-        # P5 hotfix 4: GEM_HOME/GEM_PATH are rubygems bootstrap for a
-        # user-local gem install, not application configuration — the app
-        # still reads nothing from ENV. Allowlisted by exact prefix.
-        next if line.match?(/^Environment=GEM_(?:HOME|PATH)=/)
+        # P5 hotfix 4/6: GEM_HOME is rubygems bootstrap for a user-local gem
+        # install, not application configuration — the app still reads nothing
+        # from ENV. Allowlisted by exact prefix; GEM_PATH must not come back
+        # (hotfix 6: it hid the system rake an engine gem needs).
+        next if line.match?(/^Environment=GEM_HOME=/)
         [i + 1, line.chomp] if line.match?(/^Environment=/)
       end
       assert_empty hits, "no Environment= lines allowed in #{path}: #{hits.inspect}"

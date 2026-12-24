@@ -782,16 +782,21 @@ class ControlInstallerTest < Minitest::Test
 
   # P5 hotfix 4 regression (cachyos-ia prod): the gem is installed user-local
   # and systemd boots with a clean env, so a bare /usr/bin/citri-control
-  # ExecStart does not exist and no GEM env is present. The rendered unit must
-  # carry the real ruby + binstub paths, the GEM env, and a RuntimeDirectory
-  # so /run/citri-control exists after every boot.
-  def test_install_renders_systemd_unit_with_real_paths_gem_env_and_runtime_directory
+  # ExecStart does not exist. The rendered unit must carry the real ruby +
+  # binstub paths, GEM_HOME, and a RuntimeDirectory so /run/citri-control
+  # exists after every boot.
+  # P5 hotfix 6 (cachyos-ia prod): GEM_PATH must NOT be exported. An engine
+  # gem (citri-qwen4-rx7900xtx) needs rake at runtime; rake lives in the
+  # SYSTEM gem dir. GEM_PATH=<user only> hides it -> Gem::MissingSpecError.
+  # GEM_PATH unset means rubygems defaults to GEM_HOME + system dir, which
+  # is exactly what we want.
+  def test_install_renders_systemd_unit_with_real_paths_gem_home_and_runtime_directory
     install(service: 'systemd')
 
     unit = File.read(unit_path('citri-server.service', service: 'systemd'))
     assert_includes unit, 'RuntimeDirectory=citri-control'
     assert_match(/^Environment=GEM_HOME=\S+$/, unit)
-    assert_match(/^Environment=GEM_PATH=\S+$/, unit)
+    refute_match(/^Environment=GEM_PATH=/, unit)
     assert_match(/^ExecStart=\S*ruby \S+\/bin\/citri-control serve$/, unit)
     refute_includes unit, 'ExecStart=/usr/bin/citri-control serve'
     refute_includes unit, '%{'
@@ -806,7 +811,9 @@ class ControlInstallerTest < Minitest::Test
     assert_match(/^command="\S*ruby"$/, script)
     assert_match(%r{^command_args="\S+/bin/citri-control serve"$}, script)
     assert_match(/^export GEM_HOME="\S+"$/, script)
-    assert_match(/^export GEM_PATH="\S+"$/, script)
+    # P5 hotfix 6: no GEM_PATH — unset defaults to GEM_HOME + system gems
+    # (engine gem needs system rake at runtime).
+    refute_match(/^export GEM_PATH=/, script)
     assert_includes script, 'checkpath'
     assert_includes script, '/run/citri-control'
     assert_includes script, 'user="kirosbr"'
