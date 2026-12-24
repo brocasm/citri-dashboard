@@ -24,10 +24,12 @@ Règle PO (2026-12-24) : **un seul enfant coding-local à la fois** ; toute dema
 - Badges header non poussés à droite: `.head` flex sans justify-content, Theme button sans `margin-left: auto`.
 
 ### HF13 — Page login SvelteKit au design system
+- **TRUVE HF13 (abort propre)**: exploration faite avant annulation — cartographie session.rb login_form L126-138, tests router_session L144+, pattern tests node --test frontend, app.css palette Blueprint Signal. Rien appliqué. Worktree supprimé.
 - Remplacer le HTML brut de `session.rb#login_form` par une page Svelte: `frontend/src/routes/login/+page.svelte`, form POST `/dashboard/login`, dark theme par défaut, layout minimal, accessible.
 - DaisyUI 5 ou Tailwind natif cohérent (arbitrage enfant, documenter). POST backend inchangé (pas de breaking change).
 
 ### HF14 — Settings: busy_strict + auto_switch (mémoire + persistance)
+- **TRUVE HF14 (abort propre)**: worktree vierge supprimé, rien appliqué.
 - Page Controls: toggles `CITRI_BUSY_STRICT` + `CITRI_AUTO_SWITCH`. Changement à chaud (endpoint `/control/settings` GET/PUT, état mutable runtime) + sauvegarde dans le fichier conf.
 
 ### HF15 — Page controls: IP/port + requêtes totales + uptime par engine
