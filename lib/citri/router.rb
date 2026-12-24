@@ -21,15 +21,20 @@ module Citri
       include Citri::Dashboard::RackSupport::HostGuard
 
       JSON_CONTENT_TYPE = /\Aapplication\/json\b/
+      # Action body limit, same as the dashboard proxy (02-PLAN §3.5).
+      MAX_ACTION_BODY = 1024
 
-      def initialize(catalog:, supervisor:, dashboard:, forwarder: nil,
-                   allowed_host: nil, busy_strict: false, session: nil,
-                   engine_host: '127.0.0.1')
+      def initialize(catalog:, supervisor:, dashboard:, forwarder: nil, control: nil,
+                     allowed_host: nil, busy_strict: false, session: nil,
+                     engine_host: '127.0.0.1')
         init_allowed_hosts(allowed_host)
         @catalog = catalog
         @supervisor = supervisor
         @dashboard = dashboard
         @forwarder = forwarder || Forwarder.new
+        # W2-T4: /control/* is served by this injected handler (daemon bridge /
+        # SupervisorRunner in production), never delegated to the dashboard app.
+        @control = control
         @busy_strict = busy_strict
         # nil -> permissive allow-all hook (tests, T2 contract). Production
         # wiring passes a Session built from the conf (05-PLAN W2-T3); the token
@@ -54,15 +59,7 @@ module Citri
         return relay_metrics(env, path) if path == '/metrics' || path == '/metrics/stream'
         return models_json if path == '/v1/models'
         return completions(env) if path == '/v1/chat/completions'
-        if path == '/control/status' || path == '/control/action'
-          # CSRF rule (P5-D7): /control/action is same-origin fetch only — a JSON
-          # content type. Browsers cannot cross-origin POST JSON without a CORS
-          # preflight, so anything else is refused.
-          if path == '/control/action' && !JSON_CONTENT_TYPE.match?(env['CONTENT_TYPE'].to_s)
-            return unsupported_media_type
-          end
-          return @dashboard.call(env) # delegated until W2-T4
-        end
+        return control_route(env, path) if path == '/control/status' || path == '/control/action'
         not_found
       end
 
@@ -87,6 +84,54 @@ module Citri
 
       def unsupported_media_type
         json(415, { error: 'unsupported media type', code: 'unsupported_media_type' })
+      end
+
+      # /control/* (W2-T4): answered by the injected control handler — no more
+      # delegation to the dashboard app. CSRF rule (P5-D7): /control/action is
+      # same-origin fetch only — a JSON content type; anything else is refused.
+      def control_route(env, path)
+        if path == '/control/action' && !JSON_CONTENT_TYPE.match?(env['CONTENT_TYPE'].to_s)
+          return unsupported_media_type
+        end
+        return json(503, { error: 'control unavailable' }) if @control.nil?
+
+        if path == '/control/status'
+          return [405, { 'content-type' => 'text/plain', 'allow' => 'GET, HEAD' }, ["Method Not Allowed\n"]] unless
+            %w[GET HEAD].include?(env['REQUEST_METHOD'].to_s)
+
+          reply = @control.call('status', nil, nil)
+        else # /control/action
+          return [405, { 'content-type' => 'text/plain', 'allow' => 'POST' }, ["Method Not Allowed\n"]] unless
+            env['REQUEST_METHOD'].to_s == 'POST'
+
+          body = read_body(env['rack.input'])
+          return json(413, { error: 'body too large' }) if body.bytesize > MAX_ACTION_BODY
+          parsed = begin
+            JSON.parse(body)
+          rescue JSON::ParserError
+            nil
+          end
+          # The handler decides action validity (it answers invalid_action with
+          # its own code); the router only forwards a parsed JSON object.
+          return json(400, { error: 'body must be a JSON object' }) unless parsed.is_a?(Hash)
+          reply = @control.call(parsed['action'], parsed['backend'], parsed['confirm'])
+        end
+        control_reply(reply)
+      end
+
+      # Daemon reply -> HTTP status (02-PLAN §3.5 mapping, kept by W2-T4).
+      # Handlers may reply with symbol or string keys; normalize once here.
+      def control_reply(reply)
+        reply = reply.transform_keys(&:to_s) if reply.is_a?(Hash)
+        return json(200, reply) if reply.is_a?(Hash) && reply['ok'] == true
+
+        code = reply.is_a?(Hash) ? reply['code'].to_s : ''
+        status = if code.start_with?('invalid_') then 400
+                 elsif code == 'busy' then 409
+                 elsif code == 'timeout' then 504
+                 else 502
+                 end
+        json(status, reply.is_a?(Hash) ? reply.merge('error' => code) : { error: 'action failed' })
       end
 
       def not_found

@@ -267,10 +267,15 @@ class RouterSessionTest < Minitest::Test
     assert_equal 415, status
   end
 
-  def test_control_action_with_json_is_handled
+  # W2-T4: /control/* is no longer delegated to the dashboard app — the server
+  # answers it from the injected control handler (SupervisorRunner in production).
+  def test_control_action_with_json_is_handled_by_the_control_handler
     calls = []
-    dashboard = ->(env) { calls << env; [200, { 'content-type' => 'application/json' }, ['{"ok":true}']] }
-    server = build_server(dashboard: dashboard)
+    handler = lambda do |action, backend, _confirm|
+      calls << [action, backend]
+      { ok: true, action: action, backend: backend }
+    end
+    server = build_server(control: handler)
     status, = call(server, '/control/action', method: 'POST',
                    headers: cookie_header(TOKEN).merge('CONTENT_TYPE' => 'application/json'),
                    body: '{}')
