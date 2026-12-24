@@ -32,6 +32,11 @@ Règle PO (2026-12-24) : **un seul enfant coding-local à la fois** ; toute dema
 - **TRUVE HF14 (abort propre)**: worktree vierge supprimé, rien appliqué.
 - Page Controls: toggles `CITRI_BUSY_STRICT` + `CITRI_AUTO_SWITCH`. Changement à chaud (endpoint `/control/settings` GET/PUT, état mutable runtime) + sauvegarde dans le fichier conf.
 
+### HF16 — Refacto dashboard Live (impeccable + ui-ux-pro-max)
+- **Demande PO** (screenshot): cartes multi-valeurs chargées (mean/last/p95), ajouter RAM dashboard (2e process).
+- **Skill**: impeccable v4.10.0 + ui-ux-pro-max (chargés, lecture seule faite).
+- **Attendu**: rapport critique + propositions layout/code/screenshots (pas de commit, validation PO).
+
 ### HF15 — Page controls: IP/port + requêtes totales + uptime par engine
 - Pour chaque backend afficher: adresse IP locale (127.0.0.1), port utilisé (le port réservé du child), requêtes totales traitées, uptime.
 - Backend: `supervisor.status` expose déjà pid/port/state; ajouter uptime (start time) + compteur requêtes par backend (recorder ou supervisor). Extension du payload `/control/status` backends[].
