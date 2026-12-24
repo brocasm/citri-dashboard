@@ -9,14 +9,19 @@
 module Citri
   module Dashboard
     module Config
-      # The seven required keys, in generated-file order (D-03).
+      # The seven required keys, in generated-file order (D-03). The four
+      # Phase-5 optional keys follow (generated-file order matters: the
+      # installer writes them in this order, W3-T1).
       KEYS = %w[CITRI_USER CITRI_DIR CITRI_ALLOWED_HOST CITRI_PUBLISHER_URL
                 CITRI_CONTROL_SOCKET CITRI_CONTROL_TOKEN_FILE CITRI_CONTROL_AUDIT_LOG].freeze
-      # Optional keys accepted but never required or written by the installer.
-      # CITRI_BEARER_TOKEN: the monolith's session token (Phase 5 W2); empty =
-      # every route passes (Router::Session contract). The conf still holds no
-      # secrets: the daemon token lives in CITRI_CONTROL_TOKEN_FILE.
-      OPTIONAL_KEYS = %w[CITRI_BEARER_TOKEN].freeze
+      # Optional keys (Phase 5): accepted, never required, and written by the
+      # installer when provided. Empty value = absent for the consumer.
+      # CITRI_BEARER_TOKEN: the monolith's session token (P5-D7); empty = every
+      # route passes (Router::Session contract) — it is the ONE inline
+      # credential the conf may hold (P5-D7/R-21); the daemon token lives at
+      # CITRI_CONTROL_TOKEN_FILE (a path, never the value).
+      OPTIONAL = %w[CITRI_AUTOUP_BACKENDS CITRI_BEARER_TOKEN CITRI_BUSY_STRICT CITRI_AUTO_SWITCH].freeze
+      OPTIONAL_KEYS = OPTIONAL
 
       class Error < StandardError; end
 
@@ -29,7 +34,7 @@ module Citri
       def self.load(path = nil)
         path ||= default_path
         unless File.file?(path)
-          raise Error, "missing #{path} - run: sudo citri-control install --allowed-host <hosts>"
+          raise Error, "missing #{path} - run: citri-control install --allowed-host <hosts>"
         end
 
         values = {}
@@ -43,8 +48,8 @@ module Citri
           end
 
           key, raw = match[1], match[2]
-          unless (KEYS + OPTIONAL_KEYS).include?(key)
-            raise Error, "unknown key #{key} on line #{i + 1} (allowed: #{(KEYS + OPTIONAL_KEYS).join(', ')})"
+          unless (KEYS + OPTIONAL).include?(key)
+            raise Error, "unknown key #{key} on line #{i + 1} (allowed: #{(KEYS + OPTIONAL).join(', ')})"
           end
 
           # Strip one wrapping pair of single quotes; keep anything else
@@ -52,12 +57,21 @@ module Citri
           values[key] = raw[/\A'(.*)'\z/, 1] || raw
         end
 
+        # Only the seven required keys are checked (the four optional ones are
+        # absent-tolerant: consumers fetch with '' default).
         missing = KEYS.reject { |k| values.key?(k) }
         unless missing.empty?
           raise Error, "missing key(s) in #{path}: #{missing.join(', ')}"
         end
 
         values
+      end
+
+      # Boolean parsing happens at the consumer, never here: one helper over
+      # the conf's string values. 'true' (any case) is truthy; everything else
+      # (including nil and '') is falsy.
+      def self.truthy?(value)
+        value.is_a?(String) && value.downcase == 'true'
       end
     end
   end

@@ -354,6 +354,37 @@ class ControlDaemonTest < Minitest::Test
     assert_equal 'start', reply['recent'].last['action']
   end
 
+  # Phase 5 W3-T2: supervisor codes (engine_exited / port_exhausted / ...)
+  # surface through the daemon unchanged — the SupervisorRunner adapter
+  # carries the code on the failed status.
+  def test_supervisor_runner_failures_yield_the_supervisor_code
+    sup = Object.new
+    sup.define_singleton_method(:start) { |_b| { ok: false, code: 'engine_exited' } }
+    sup.define_singleton_method(:stop) { |_b| { ok: true, code: nil } }
+    sup.define_singleton_method(:restart) { |_b| { ok: true, code: nil } }
+    sup.define_singleton_method(:switch) { |_b| { ok: true, code: nil } }
+    sup.define_singleton_method(:status) { |_b| { state: 'ready', port: 9911, models: [] } }
+    runner = Citri::Dashboard::Control::SupervisorRunner.new(sup)
+    socket = File.join(@dir, 'sup.sock')
+    daemon = Citri::Dashboard::Control::Daemon.new(
+      socket_path: socket, token_path: @token_path,
+      audit_path: @audit_path, runner: runner, logger: @logger
+    )
+    thread = daemon.serve_thread
+    begin
+      reply = nil
+      UNIXSocket.open(socket) do |sock|
+        sock.write("#{JSON.generate({ 'action' => 'start', 'backend' => 'qwen4', 'token' => TOKEN })}\n")
+        reply = JSON.parse(sock.gets)
+      end
+      assert_equal false, reply['ok']
+      assert_equal 'engine_exited', reply['code']
+    ensure
+      daemon.stop
+      thread&.kill
+    end
+  end
+
   # --- Phase 4 W1-T3: serve paths come from the conf, not the environment ---
 
   def test_serve_paths_ignores_env_and_reads_the_conf
@@ -429,6 +460,19 @@ class ControlServeMonolithTest < Minitest::Test
       @calls << ['switch', backend]
       { ok: true, code: nil }
     end
+
+    # Autoup contract (W3-T3): starts known backends in order; unknown names
+    # warn and are skipped, never recorded as a call. `names` is a list.
+    def autoup!(names, logger: $stderr)
+      names.each do |name|
+        unless %w[qwen4 muse].include?(name)
+          logger.puts("citri-server: autoup: unknown backend #{name.inspect} - skipped")
+          next
+        end
+
+        @calls << ['start', name]
+      end
+    end
   end
 
   def setup
@@ -460,6 +504,14 @@ class ControlServeMonolithTest < Minitest::Test
       ['serve', '--conf', @conf, '--port', '0'], stdout: out, stderr: err, **opts
     )
     [code, out, err]
+  end
+
+  def wait_until
+    50.times do
+      return true if yield
+      sleep 0.02
+    end
+    false
   end
 
   # USAGE must mention --port (the new serve flag).
@@ -498,6 +550,42 @@ class ControlServeMonolithTest < Minitest::Test
     assert_includes @supervisor.calls, ['start', 'muse']
   end
 
+  # W3-T3: CITRI_AUTOUP_BACKENDS starts the listed engines after the HTTP
+  # listener is up, in list order. The fake supervisor records the calls.
+  def test_serve_autoup_starts_listed_backends_in_order
+    File.write(@conf, "CITRI_AUTOUP_BACKENDS='qwen4,muse'\n", mode: 'a')
+    serve(supervisor: @supervisor)
+    wait_until { @supervisor.calls.include?(['start', 'muse']) }
+    assert_equal [['start', 'qwen4'], ['start', 'muse']], @supervisor.calls
+  end
+
+  # An unknown name warns and is skipped; a known one still starts. Never a
+  # boot failure (serve still exited 0).
+  def test_serve_autoup_unknown_backend_warns_and_skips
+    File.write(@conf, "CITRI_AUTOUP_BACKENDS='bogus,qwen4'\n", mode: 'a')
+    err = StringIO.new
+    code = Citri::Dashboard::Control.cli(
+      ['serve', '--conf', @conf, '--port', '0'],
+      stdout: StringIO.new, stderr: err, supervisor: @supervisor
+    )
+    assert_equal 0, code
+    wait_until { @supervisor.calls.include?(['start', 'qwen4']) }
+    assert_equal [['start', 'qwen4']], @supervisor.calls
+    assert_match(/bogus/, err.string)
+  end
+
+  # Empty or absent CITRI_AUTOUP_BACKENDS: nothing is started.
+  def test_serve_autoup_empty_or_absent_starts_nothing
+    serve(supervisor: @supervisor)
+    sleep 0.2
+    assert_empty @supervisor.calls
+
+    File.write(@conf, "CITRI_AUTOUP_BACKENDS=''\n", mode: 'a')
+    serve(supervisor: FakeSupervisor.new)
+    sleep 0.2
+    assert_empty @supervisor.calls
+  end
+
   # The daemon keeps its unix socket; a direct daemon request still works.
   def test_serve_daemon_socket_stays_usable
     serve(supervisor: @supervisor)
@@ -516,45 +604,12 @@ class ControlServeMonolithTest < Minitest::Test
   end
 end
 
-class ControlTemplatesTest < Minitest::Test
-  include ControlTestHelpers
-
-  def test_sudoers_template_has_exactly_eight_commands_and_one_grant_line
-    text = File.read(File.join(Citri::Dashboard::Control::TEMPLATE_DIR, 'citri-control.sudoers'))
-    systemctl_lines = text.lines.count { |l| l.include?('/usr/bin/systemctl') }
-    assert_equal 8, systemctl_lines, 'sudoers must enumerate exactly 8 systemctl commands'
-    assert_equal 1, text.lines.count { |l| l.include?('NOPASSWD') }
-    refute_includes text, '*'
-    refute_match(/SETENV:/, text)
-    refute_match(/ALL=(ALL|4\.2)/, text)
-    assert_includes text, '%{user} ALL=(root) NOPASSWD: CITRI_SYSTEMCTL'
-    %w[start stop restart reset-failed].each do |cmd|
-      assert_includes text, "/usr/bin/systemctl #{cmd} citri-qwen4.service"
-      assert_includes text, "/usr/bin/systemctl #{cmd} citri-muse.service"
-    end
-  end
-
-  def test_control_service_template_matches_research_43
-    text = File.read(File.join(Citri::Dashboard::Control::TEMPLATE_DIR, 'citri-control.service'))
-    assert_includes text, 'User=%{user}'
-    assert_includes text, 'RuntimeDirectory=citri-control'
-    assert_includes text, 'RuntimeDirectoryMode=0750'
-    assert_includes text, 'StateDirectory=citri-control'
-    assert_includes text, 'StateDirectoryMode=0750'
-    # Phase 4: zero Environment= lines — the daemon reads the conf file itself.
-    refute_match(/^Environment=/m, text)
-    assert_includes text, 'ExecStart=/usr/bin/bash %{dir}/examples/run_control.sh'
-    assert_includes text, 'Restart=always'
-    assert_includes text, 'RestartSec=3'
-    assert_includes text, 'StartLimitIntervalSec=60'
-    assert_includes text, 'StartLimitBurst=5'
-    assert_includes text, 'NoNewPrivileges=yes'
-    refute_match(/^NoNewPrivileges=yes/, text)
-  end
-end
-
 class ControlInstallerTest < Minitest::Test
   include ControlTestHelpers
+
+  REQUIRED_KEYS = %w[CITRI_USER CITRI_DIR CITRI_ALLOWED_HOST CITRI_PUBLISHER_URL
+                     CITRI_CONTROL_SOCKET CITRI_CONTROL_TOKEN_FILE CITRI_CONTROL_AUDIT_LOG
+                     CITRI_AUTOUP_BACKENDS CITRI_BEARER_TOKEN CITRI_BUSY_STRICT CITRI_AUTO_SWITCH].freeze
 
   def setup
     @dir = Dir.mktmpdir('citri-install-test')
@@ -573,78 +628,114 @@ class ControlInstallerTest < Minitest::Test
       user: 'kirosbr', dir: '/home/kirosbr/citri-dashboard-live',
       allowed_host: '100.144.33.185,cachyos-ia.netbird.grevire',
       root: @dir, token_file: File.join(@dir, 'token'),
-      conf_path: File.join(@dir, 'install.conf'),
-      sudoers_validator: ->(_text) { true }
+      conf_path: File.join(@dir, 'install.conf')
     }
     Citri::Dashboard::Control.install(**defaults.merge(args))
   end
 
-  def unit_path(name)
-    File.join(@dir, 'etc', 'systemd', 'system', name)
-  end
-
-  def test_install_writes_five_files_with_expected_modes
-    install
-    modes = Citri::Dashboard::Control::UNIT_FILES.map do |name|
-      File.stat(unit_path(name)).mode & 0o7777
+  def unit_path(name, service: 'systemd')
+    case service
+    when 'systemd' then File.join(@dir, 'etc', 'systemd', 'system', name)
+    when 'openrc' then File.join(@dir, 'etc', 'init.d', name)
     end
-    assert_equal [0o644, 0o644, 0o644, 0o644], modes
-    sudoers_path = File.join(@dir, 'etc', 'sudoers.d', 'citri-control')
-    assert_equal 0o440, File.stat(sudoers_path).mode & 0o7777
   end
 
-  def test_units_contain_substituted_values_and_no_placeholders
-    install
-    qwen4 = File.read(unit_path('citri-qwen4.service'))
-    assert_includes qwen4, 'User=kirosbr'
-    assert_includes qwen4, 'WorkingDirectory=/home/kirosbr/citri-dashboard-live'
-    assert_includes qwen4, 'ExecStart=/usr/bin/bash /home/kirosbr/citri-dashboard-live/examples/run_citri.sh qwen4 production'
-    refute_match(/^Environment=/m, qwen4)
-    refute_includes qwen4, '%{'
-    muse = File.read(unit_path('citri-muse.service'))
-    assert_includes muse, 'ExecStart=/usr/bin/bash /home/kirosbr/citri-dashboard-live/examples/run_citri.sh muse production'
-    refute_match(/^Environment=/m, muse)
-    refute_includes muse, '%{'
-    control_unit = File.read(unit_path('citri-control.service'))
-    refute_includes control_unit, '%{'
-    refute_match(/^NoNewPrivileges=yes/, control_unit)
+  # --- W3-T2: conf with the 11 keys, in order ---
+
+  def test_install_writes_conf_with_eleven_keys_in_order
+    conf = File.join(@dir, 'install.conf')
+    install(conf_path: conf)
+
+    assert_equal 0o644, File.stat(conf).mode & 0o7777
+    values = Citri::Dashboard::Config.load(conf)
+    assert_equal REQUIRED_KEYS, values.keys
+    assert_equal 'kirosbr', values['CITRI_USER']
+    assert_equal '/home/kirosbr/citri-dashboard-live', values['CITRI_DIR']
+    assert_equal '100.144.33.185,cachyos-ia.netbird.grevire', values['CITRI_ALLOWED_HOST']
+    assert_equal '/run/citri-control/control.sock', values['CITRI_CONTROL_SOCKET']
+    assert_equal File.join(@dir, 'token'), values['CITRI_CONTROL_TOKEN_FILE']
+    assert_equal '/var/lib/citri-control/audit.jsonl', values['CITRI_CONTROL_AUDIT_LOG']
+    # optional keys: written by the installer (W3-T2), empty when not given
+    assert_equal '', values['CITRI_AUTOUP_BACKENDS']
+    assert_equal '', values['CITRI_BUSY_STRICT']
+    assert_equal '', values['CITRI_AUTO_SWITCH']
   end
+
+  # P5-D16: the bearer token is GENERATED when absent (32 hex chars =
+  # SecureRandom.hex(16)) and printed once; it is PRESERVED when the conf
+  # already carries one.
+  def test_bearer_token_is_generated_when_absent_and_printed_once
+    conf = File.join(@dir, 'install.conf')
+    install(conf_path: conf)
+
+    values = Citri::Dashboard::Config.load(conf)
+    token = values['CITRI_BEARER_TOKEN']
+    assert_match(/\A[0-9a-f]{32}\z/, token)
+    # printed exactly once in the install output (P5-D16)
+    assert_equal 1, @out.string.scan(token).size
+  end
+
+  def test_bearer_token_is_preserved_when_conf_already_has_one
+    conf = File.join(@dir, 'install.conf')
+    install(conf_path: conf, bearer_token: 'tok-keep-me')
+    values = Citri::Dashboard::Config.load(conf)
+    assert_equal 'tok-keep-me', values['CITRI_BEARER_TOKEN']
+    refute_match(/tok-keep-me/, @out.string, 'a preserved token must not be printed')
+
+    # second install with no --bearer-token keeps the existing value
+    install(conf_path: conf)
+    assert_equal 'tok-keep-me', Citri::Dashboard::Config.load(conf)['CITRI_BEARER_TOKEN']
+  end
+
+  # --- W3-T2: one controller unit per service, nothing else ---
+
+  def test_install_renders_only_the_controller_unit_and_no_sudoers
+    install(service: 'systemd')
+
+    unit = File.read(unit_path('citri-server.service', service: 'systemd'))
+    assert_includes unit, 'ExecStart=/usr/bin/citri-control serve'
+    refute_match(/^Environment=/m, unit)
+    refute_includes unit, '%{'
+
+    # no engine units, no old control unit, no sudoers — anywhere
+    assert_empty Dir[File.join(@dir, 'etc', '**', '*')].select { |p|
+      File.basename(p).match?(/citri-qwen4|citri-muse|citri-control\.|sudoers/)
+    }, 'engine/control/sudoers files must not be rendered any more'
+  end
+
+  def test_install_renders_openrc_script_when_service_openrc
+    install(service: 'openrc')
+
+    script = File.read(unit_path('citri-server', service: 'openrc'))
+    assert_includes script, 'command="/usr/bin/citri-control"'
+    assert_includes script, 'command_args="serve"'
+    assert_includes script, 'user="kirosbr"'
+    assert_includes script, 'directory="/home/kirosbr/citri-dashboard-live"'
+    refute_includes script, '%{'
+    # systemd units stay absent under openrc
+    refute File.exist?(unit_path('citri-server.service', service: 'systemd'))
+  end
+
+  def test_autoup_option_flows_into_the_conf
+    conf = File.join(@dir, 'install.conf')
+    install(conf_path: conf, autoup: 'qwen4,muse')
+    assert_equal 'qwen4,muse', Citri::Dashboard::Config.load(conf)['CITRI_AUTOUP_BACKENDS']
+  end
+
+  def test_bearer_option_validates_and_rejects_bad_values
+    err = assert_raises(Citri::Dashboard::Control::Error) do
+      install(bearer_token: "tok\nbreak")
+    end
+    assert_match(/quote|newline/i, err.message)
+  end
+
+  # Incidents kept from Phase 4 (token ownership, quote rejection) ---
 
   def test_token_is_created_0600_with_64_hex_chars
     token = File.join(@dir, 'token')
     install(token_file: token)
     assert_equal 0o600, File.stat(token).mode & 0o7777
-    content = File.read(token)
-    assert_match(/\A[0-9a-f]{64}\z/, content)
-  end
-
-  # StartLimit* belongs in [Unit]; systemd silently ignores it in [Service].
-  def test_engine_units_put_start_limit_in_unit_section
-    install
-    %w[citri-qwen4.service citri-muse.service].each do |name|
-      text = File.read(unit_path(name))
-      unit_part, service_part = text.split('[Service]')
-      assert_includes unit_part, 'StartLimitIntervalSec=60'
-      assert_includes unit_part, 'StartLimitBurst=3'
-      refute_match(/StartLimit/, service_part)
-    end
-  end
-
-  # Incident 2026-12-23: sudo install left a root-owned token; dashboard got EACCES.
-  def test_ensure_token_owned_skips_when_user_unknown
-    token = File.join(@dir, 'token')
-    File.write(token, 'x')
-    Citri::Dashboard::Control.ensure_token_owned(token, 'no_such_user_xyz')
-    assert File.file?(token), 'install path must not fail when chown is skipped'
-  end
-
-  def test_ensure_token_owned_chowns_to_named_user_when_root
-    skip unless Process.euid == 0
-    # Container has no second user; root-owned target proves the chown path runs.
-    token = File.join(@dir, 'token')
-    File.write(token, 'x')
-    Citri::Dashboard::Control.ensure_token_owned(token, 'root')
-    assert_equal 0, File.stat(token).uid
+    assert_match(/\A[0-9a-f]{64}\z/, File.read(token))
   end
 
   def test_pre_existing_token_is_not_overwritten
@@ -654,27 +745,23 @@ class ControlInstallerTest < Minitest::Test
     assert_equal 'preexisting', File.read(token)
   end
 
-  # --- Phase 4 W1-T2: install writes the conf ---
+  def test_ensure_token_owned_skips_when_user_unknown
+    token = File.join(@dir, 'token')
+    File.write(token, 'x')
+    Citri::Dashboard::Control.ensure_token_owned(token, 'no_such_user_xyz')
+    assert File.file?(token), 'install path must not fail when chown is skipped'
+  end
 
-  def test_install_writes_conf_with_mode_0644_and_seven_matching_values
-    conf = File.join(@dir, 'install.conf')
-    install(conf_path: conf)
-
-    assert_equal 0o644, File.stat(conf).mode & 0o7777
-    values = Citri::Dashboard::Config.load(conf)
-    assert_equal 7, values.size
-    assert_equal 'kirosbr', values['CITRI_USER']
-    assert_equal '/home/kirosbr/citri-dashboard-live', values['CITRI_DIR']
-    assert_equal '100.144.33.185,cachyos-ia.netbird.grevire', values['CITRI_ALLOWED_HOST']
-    assert_equal '/run/citri-control/control.sock', values['CITRI_CONTROL_SOCKET']
-    assert_equal File.join(@dir, 'token'), values['CITRI_CONTROL_TOKEN_FILE']
-    assert_equal '/var/lib/citri-control/audit.jsonl', values['CITRI_CONTROL_AUDIT_LOG']
-    assert_match(/^CITRI_PUBLISHER_URL='http:\/\/127\.0\.0\.1:8080'\n/, File.read(conf))
+  def test_ensure_token_owned_chowns_to_named_user_when_root
+    skip unless Process.euid == 0
+    token = File.join(@dir, 'token')
+    File.write(token, 'x')
+    Citri::Dashboard::Control.ensure_token_owned(token, 'root')
+    assert_equal 0, File.stat(token).uid
   end
 
   def test_install_conf_chowns_to_named_user_when_root
     skip unless Process.euid == 0
-    # Container has no second user; root-owned target proves the chown path runs.
     conf = File.join(@dir, 'install.conf')
     install(conf_path: conf, user: 'root')
     assert_equal 0, File.stat(conf).uid
@@ -704,8 +791,6 @@ class ControlInstallerTest < Minitest::Test
     refute File.exist?(conf)
   end
 
-  # A lone \r (no \n) must be rejected too: bash and Ruby disagree on it,
-  # so a hand-set value with \r would source differently than it parses.
   def test_install_rejects_values_with_carriage_return
     conf = File.join(@dir, 'install.conf')
     err = assert_raises(Citri::Dashboard::Control::Error) do
@@ -715,19 +800,32 @@ class ControlInstallerTest < Minitest::Test
     refute File.exist?(conf)
   end
 
-  def test_remove_keeps_the_conf
+  # --- W3-T2: remove deletes the unit, keeps token + conf ---
+
+  def test_remove_deletes_the_unit_and_keeps_token_and_conf
     conf = File.join(@dir, 'install.conf')
-    install(conf_path: conf)
-    Citri::Dashboard::Control.remove(root: @dir)
-    assert File.file?(conf), 'conf is user configuration, not an installed unit'
+    token = File.join(@dir, 'token')
+    install(conf_path: conf, token_file: token)
+    removed = Citri::Dashboard::Control.remove(root: @dir)
+
+    assert_equal 1, removed
+    refute File.exist?(unit_path('citri-server.service', service: 'systemd'))
+    assert File.file?(token), 'token must survive removal'
+    assert File.file?(conf), 'conf must survive removal'
+  end
+
+  def test_remove_with_no_unit_reports_zero
+    assert_equal 0, Citri::Dashboard::Control.remove(root: @dir)
   end
 
   def test_second_install_is_idempotent
     install
     install
-    assert_equal 4, Citri::Dashboard::Control::UNIT_FILES.count { |n| File.file?(unit_path(n)) }
-    assert File.file?(File.join(@dir, 'etc', 'sudoers.d', 'citri-control'))
+    assert File.file?(unit_path('citri-server.service', service: 'systemd'))
+    assert_equal 1, Citri::Dashboard::Control.remove(root: @dir)
   end
+
+  # --- CLI (unchanged contract, new surface) ---
 
   def test_missing_allowed_host_exits_2_with_usage
     stderr = StringIO.new
@@ -736,32 +834,7 @@ class ControlInstallerTest < Minitest::Test
     )
     assert_equal 2, code
     assert_match(/--allowed-host/, stderr.string)
-    # the ENV fallback is gone: no "or set CITRI_ALLOWED_HOST" message
     refute_match(/CITRI_ALLOWED_HOST/, stderr.string)
-  end
-
-  def test_remove_deletes_exactly_five_files_and_keeps_token
-    token = File.join(@dir, 'token')
-    install(token_file: token)
-    removed = Citri::Dashboard::Control.remove(root: @dir)
-    assert_equal 5, removed
-    Citri::Dashboard::Control::UNIT_FILES.each do |name|
-      refute File.exist?(unit_path(name))
-    end
-    refute File.exist?(File.join(@dir, 'etc', 'sudoers.d', 'citri-control'))
-    assert File.file?(token), 'token must survive removal'
-  end
-
-  def test_failed_sudoers_validator_aborts_before_writing_anything
-    token = File.join(@dir, 'token')
-    err = assert_raises(Citri::Dashboard::Control::Error) do
-      install(token_file: token, sudoers_validator: ->(_text) { false })
-    end
-    assert_match(/visudo/, err.message)
-    refute File.exist?(unit_path('citri-qwen4.service'))
-    refute File.exist?(File.join(@dir, 'etc', 'sudoers.d', 'citri-control'))
-    # no token written either
-    refute File.exist?(token)
   end
 
   def test_cli_unknown_subcommand_exits_2
@@ -781,90 +854,55 @@ class ControlInstallerTest < Minitest::Test
   end
 end
 
-# B1 gate: the REAL SystemctlRunner (not a fake replacing call_guarded) driven
-# against shell shim sudo/systemctl binaries, so the actual Process.spawn pipe
-# path is exercised end to end.
-class ControlSystemctlRunnerShimTest < Minitest::Test
-  def setup
-    @dir = Dir.mktmpdir('citri-runner-shim-test')
-    @argv_log = File.join(@dir, 'argv.log')
-    # systemctl shim: logs its own path + argv, prints canned stdout/stderr.
-    write_shim('systemctl', <<~SH)
-      #!/bin/sh
-      printf '%s %s\\n' "$0" "$*" >> "#{@argv_log}"
-      if [ "$1" = "is-active" ]; then printf 'inactive\\n'; exit 0; fi
-      printf 'started\\n'
-      printf 'canned-err\\n' 1>&2
-      exit 0
-    SH
-    # sudo shim: drop the -n flag, exec the binary passed to it with the rest.
-    write_shim('sudo', <<~SH)
-      #!/bin/sh
-      shift # drop -n
-      exec "$@"
-    SH
-    @runner = Citri::Dashboard::Control::SystemctlRunner.new(
-      systemctl: File.join(@shim_dir, 'systemctl'),
-      sudo: File.join(@shim_dir, 'sudo')
-    )
+# W3-T2: the SupervisorRunner adapter maps start/stop/restart/switch onto
+# supervisor calls and carries the supervisor codes through.
+class ControlSupervisorRunnerTest < Minitest::Test
+  include ControlTestHelpers
+
+  class RecordingSupervisor
+    attr_reader :calls
+
+    def initialize(reply = { ok: true, code: nil })
+      @reply = reply
+      @calls = []
+    end
+
+    %w[start stop restart switch].each do |name|
+      define_method(name) do |backend|
+        @calls << [name, backend]
+        @reply
+      end
+    end
+
+    def status(backend)
+      { state: 'ready', port: 9911, models: [] }
+    end
   end
 
-  def teardown
-    FileUtils.remove_entry(@dir) if @dir && File.directory?(@dir)
+  def test_apply_maps_onto_supervisor_calls_for_every_action
+    sup = RecordingSupervisor.new
+    runner = Citri::Dashboard::Control::SupervisorRunner.new(sup)
+
+    %w[start stop restart switch].each do |action|
+      _out, _err, status = runner.call_guarded(:apply, action, 'citri-qwen4.service', pid_box: [nil])
+      assert status.success?, "#{action} must succeed"
+    end
+    assert_equal [['start', 'qwen4'], ['stop', 'qwen4'], ['restart', 'qwen4'], ['switch', 'qwen4']],
+                 sup.calls
   end
 
-  attr_reader :shim_dir
+  def test_failure_carries_the_supervisor_code_on_the_status
+    sup = RecordingSupervisor.new(ok: false, code: 'port_exhausted')
+    runner = Citri::Dashboard::Control::SupervisorRunner.new(sup)
 
-  def shim_dir
-    @shim_dir ||= File.join(@dir, 'shim')
+    out, _err, status = runner.call_guarded(:apply, 'start', 'citri-qwen4.service', pid_box: [nil])
+    refute status.success?
+    assert_includes out, 'port_exhausted'
   end
 
-  def write_shim(name, body)
-    path = File.join(shim_dir, name)
-    FileUtils.mkdir_p(shim_dir)
-    File.write(path, body)
-    File.chmod(0o755, path)
-    path
-  end
-
-  def logged_argv
-    File.readlines(@argv_log).map(&:chomp)
-  end
-
-  def test_apply_returns_real_child_output_and_success_status
-    out, err, status = @runner.call_guarded(:apply, 'start', 'citri-qwen4.service', pid_box: [nil])
-
-    assert status.success?
-    assert_equal 0, status.exitstatus
-    assert_equal "started\n", out
-    assert_equal "canned-err\n", err
-    # exact argv the systemctl child actually received (sudo forwards, -n dropped)
-    assert_equal "#{File.join(shim_dir, 'systemctl')} start citri-qwen4.service",
-                 logged_argv.first
-  end
-
-  def test_reset_failed_reaches_systemctl_with_exact_argv
-    _out, _err, status = @runner.call_guarded(:reset_failed, 'citri-muse.service')
-
-    assert status.success?
-    assert_equal "#{File.join(shim_dir, 'systemctl')} reset-failed citri-muse.service",
-                 logged_argv.first
-  end
-
-  def test_timeout_kills_real_child_and_registers_pid
-    # Shim that sleeps past the guard: the runner must register the real pid
-    # so the daemon guard's TERM→KILL path has something to kill.
-    slow = write_shim('systemctl-slow', "#!/bin/sh\nsleep 30\n")
-    runner = Citri::Dashboard::Control::SystemctlRunner.new(
-      systemctl: slow, sudo: File.join(@shim_dir, 'sudo')
-    )
-    pid_box = [nil]
-    # Direct call: the runner registers the pid; the sleep child is killed here.
-    t = Thread.new { runner.call_guarded(:apply, 'start', 'citri-qwen4.service', pid_box: pid_box) }
-    sleep 0.3 # let spawn happen and register
-    refute_nil pid_box[0], 'runner must register the spawned child pid'
-    refute t.join(2), 'child must still be blocked on sleep at 2 s (thread not done)'
-    Process.kill('TERM', pid_box[0]) # cleanup the sleep child
-    t.join(5)
+  def test_is_active_translates_ready_to_active
+    sup = RecordingSupervisor.new
+    runner = Citri::Dashboard::Control::SupervisorRunner.new(sup)
+    assert_equal 'active', runner.is_active('citri-qwen4.service')
   end
 end

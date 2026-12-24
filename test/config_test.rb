@@ -10,6 +10,8 @@ require 'stringio'
 class ConfigReaderTest < Minitest::Test
   SEVEN = %w[CITRI_USER CITRI_DIR CITRI_ALLOWED_HOST CITRI_PUBLISHER_URL
              CITRI_CONTROL_SOCKET CITRI_CONTROL_TOKEN_FILE CITRI_CONTROL_AUDIT_LOG].freeze
+  # Phase 5 W3-T1: the four optional keys, in generated-file order.
+  OPTIONAL = %w[CITRI_AUTOUP_BACKENDS CITRI_BEARER_TOKEN CITRI_BUSY_STRICT CITRI_AUTO_SWITCH].freeze
 
   def setup
     @dir = Dir.mktmpdir('citri-config-test')
@@ -53,6 +55,65 @@ class ConfigReaderTest < Minitest::Test
     assert_equal '/home/kirosbr/.config/citri-control/token', values['CITRI_CONTROL_TOKEN_FILE']
     assert_equal '/var/lib/citri-control/audit.jsonl', values['CITRI_CONTROL_AUDIT_LOG']
     assert values.values.all?(String)
+  end
+
+  # Phase 5 W3-T1: the 7 required keys + the 4 optional ones, in file order.
+  def test_load_parses_generated_conf_into_seven_plus_four_optional_keys
+    conf = write_conf(full_conf + <<~CONF)
+      CITRI_AUTOUP_BACKENDS='qwen4,muse'
+      CITRI_BEARER_TOKEN='tok-aaaa-1234'
+      CITRI_BUSY_STRICT='true'
+      CITRI_AUTO_SWITCH='true'
+    CONF
+    values = Citri::Dashboard::Config.load(conf)
+
+    assert_equal SEVEN + OPTIONAL, values.keys
+    assert_equal 'qwen4,muse', values['CITRI_AUTOUP_BACKENDS']
+    assert_equal 'tok-aaaa-1234', values['CITRI_BEARER_TOKEN']
+    assert_equal 'true', values['CITRI_BUSY_STRICT']
+    assert_equal 'true', values['CITRI_AUTO_SWITCH']
+  end
+
+  # A Phase-4 conf WITHOUT the optional keys loads: each yields '' (consumers
+  # treat empty as absent; booleans are parsed at the consumer via truthy?).
+  def test_phase4_conf_without_optional_keys_loads_and_yields_empty_strings
+    conf = write_conf(full_conf)
+    values = Citri::Dashboard::Config.load(conf)
+
+    assert_equal SEVEN, values.keys
+    OPTIONAL.each do |key|
+      refute values.key?(key), "#{key} must be absent from a Phase-4 conf"
+      assert_equal '', values.fetch(key, '')
+    end
+    # truthy? on an absent value (fetch default) is false
+    refute Citri::Dashboard::Config.truthy?(values.fetch('CITRI_BUSY_STRICT', ''))
+  end
+
+  # Booleans are parsed at the consumer: the conf holds the STRING 'true';
+  # one helper decides truthiness.
+  def test_busy_strict_parses_to_the_string_true_and_truthy_helper_reads_it
+    conf = write_conf(full_conf + "CITRI_BUSY_STRICT='true'\n")
+    values = Citri::Dashboard::Config.load(conf)
+
+    assert_equal 'true', values['CITRI_BUSY_STRICT']
+    assert Citri::Dashboard::Config.truthy?(values['CITRI_BUSY_STRICT'])
+    assert Citri::Dashboard::Config.truthy?('TRUE')
+    refute Citri::Dashboard::Config.truthy?('false')
+    refute Citri::Dashboard::Config.truthy?('')
+    refute Citri::Dashboard::Config.truthy?(nil)
+  end
+
+  # P5-D7/R-21: CITRI_BEARER_TOKEN is the ONE inline credential the conf may
+  # hold; the control token (CITRI_CONTROL_TOKEN_FILE, a path) never does.
+  def test_bearer_token_is_the_only_inline_credential_and_control_token_value_never_appears
+    conf = write_conf(full_conf + "CITRI_BEARER_TOKEN='tok-secret-9999'\n")
+    values = Citri::Dashboard::Config.load(conf)
+
+    # the inline credential round-trips verbatim
+    assert_equal 'tok-secret-9999', values['CITRI_BEARER_TOKEN']
+    # the control token key holds only a PATH (ends in /token), never a value
+    assert values['CITRI_CONTROL_TOKEN_FILE'].end_with?('/token')
+    refute_match(%r{[0-9a-f]{32,64}}, File.read(conf), 'no token-like hex value in the conf')
   end
 
   def test_load_accepts_blank_and_comment_lines_and_unquoted_values
@@ -140,8 +201,7 @@ class ConfigReaderTest < Minitest::Test
       Citri::Dashboard::Control.install(
         user: 'kirosbr', dir: '/home/kirosbr/citri-dashboard-live',
         allowed_host: '100.144.33.185,cachyos-ia.netbird.grevire',
-        root: @dir, token_file: File.join(@dir, 'token'),
-        conf_path: conf_path, sudoers_validator: ->(_text) { true }
+        root: @dir, token_file: File.join(@dir, 'token'), conf_path: conf_path
       )
     ensure
       $stdout = orig
@@ -154,6 +214,19 @@ class ConfigReaderTest < Minitest::Test
     values = Citri::Dashboard::Config.load(conf)
 
     SEVEN.each do |key|
+      out, _err, status = Open3.capture3('bash', '-c', 'source "$1"; printf %s "${!2}"', '_', conf, key)
+      assert status.success?, "bash source failed for #{key}: #{_err}"
+      assert_equal values[key], out, "bash and Ruby disagree on #{key}"
+    end
+  end
+
+  # W3-T2: bash source and Ruby also agree on the four optional keys.
+  def test_bash_source_and_ruby_load_agree_on_all_eleven_keys
+    conf = File.join(@dir, 'install.conf')
+    install_with_conf(conf)
+    values = Citri::Dashboard::Config.load(conf)
+
+    (SEVEN + OPTIONAL).each do |key|
       out, _err, status = Open3.capture3('bash', '-c', 'source "$1"; printf %s "${!2}"', '_', conf, key)
       assert status.success?, "bash source failed for #{key}: #{_err}"
       assert_equal values[key], out, "bash and Ruby disagree on #{key}"
