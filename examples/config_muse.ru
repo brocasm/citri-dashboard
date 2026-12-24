@@ -14,6 +14,8 @@ require 'citri'
 require 'citri/launcher'
 require 'citri/server'
 require 'citri/dashboard'
+# Models this engine serves (read read-only by Citri::Router::Catalog; no eval).
+MODELS = ['MuseGlimmer15', 'muse']
 engine = Citri::Launcher.load_engine('MuseGlimmer15/RX7900XTX').new(
   model: 'meta:int4',
   context_size: 262_144, reasoning: 'high', cache_size: 6144

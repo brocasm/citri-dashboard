@@ -17,6 +17,8 @@ DRAFT = File.join(home, 'draft/Qwen4-35B-A3B-DFlash2-BF16.gguf')
 MMPROJ = File.join(File.dirname(MODEL), 'mmproj-BF16.gguf')
 abort "model not found: #{MODEL} (edit #{__FILE__})" unless File.file?(MODEL)
 abort "draft not found: #{DRAFT} (edit #{__FILE__})" unless File.file?(DRAFT)
+# Models this engine serves (read read-only by Citri::Router::Catalog; no eval).
+MODELS = ['Qwen4 35B A3B GSQ-RCO', 'qwen4-35b'] # 2 alias → même .gguf
 engine = Citri::Launcher.load_engine('Qwen4/RX7900XTX').new(
   model: MODEL, mmproj: MMPROJ, draft: DRAFT,
   context_size: 262_144, reasoning: 'high', cache_size: 6144
