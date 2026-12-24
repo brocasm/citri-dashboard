@@ -88,7 +88,7 @@ html[data-theme="light"] {
 
   /* Header panel: 4px --info left rail. */
   .head {
-    display: flex; align-items: flex-start; gap: 12px;
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
     border: 1px solid var(--border); border-left: 4px solid var(--info);
     background: var(--card); padding: 14px 16px;
   }

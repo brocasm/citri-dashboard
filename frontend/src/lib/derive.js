@@ -140,6 +140,20 @@ export function phaseLabel(phase) {
   return PHASE_LABELS[phase] || EM_DASH;
 }
 
+// HF12: single source of truth for the work-in-progress badge — the header
+// and the WIP card both render these, so they can never diverge.
+export function phaseBadge(live) {
+  if (!live) return EM_DASH;
+  if (!live.busy) return 'idle';
+  const label = phaseLabel(live.phase);
+  return label === EM_DASH ? phaseLabel(live.state) : label;
+}
+
+export function phaseVariant(live) {
+  if (!live) return 'secondary';
+  return live.busy ? 'warning' : 'success';
+}
+
 // --- live rows -------------------------------------------------------------
 
 // Prefill: "n / d tokens", pct rounded, — when total ≤ 0/absent.

@@ -4,7 +4,7 @@
   import Counter from './Counter.svelte';
   import {
     EM_DASH, agg, contextInfo, decodeInfo, draftsView, elapsedAnchor,
-    finishCounts, fmt, fmtInt, phaseLabel, prefillInfo, prefillTiming, progressbarAttrs,
+    finishCounts, fmt, fmtInt, phaseBadge, phaseLabel, phaseVariant, prefillInfo, prefillTiming, progressbarAttrs,
     ramInfo, totalsView, tweenDuration
   } from '#lib/derive.js';
 
@@ -48,11 +48,6 @@
   });
   const bar = $derived(progressbarAttrs(live));
   const duration = $derived(tweenDuration(intervalMs));
-  const phaseBadge = $derived(
-    live
-      ? (live.busy ? (phaseLabel(live.phase) === EM_DASH ? phaseLabel(live.state) : phaseLabel(live.phase)) : 'idle')
-      : EM_DASH
-  );
   const phaseColor = $derived(
     !live || !live.busy ? 'var(--muted)' :
     live.phase === 'thinking' ? 'var(--warning)' :
@@ -140,8 +135,8 @@
       </div>
       <div class="wip-stats">
         <div class="wip-row">
-          <div class="tok num">{liveTokS} <small>tok/s</small></div>
-          <span class={`badge ${live ? (live.busy ? 'warning' : 'success') : 'secondary'}`}>{phaseBadge}</span>
+        <div class="tok num">{liveTokS} <small>tok/s</small></div>
+        <span class={`badge ${phaseVariant(live)}`}>{phaseBadge(live)}</span>
           <span class="timing num"><span>{displayedElapsed}</span><span>{timing.eta}</span></span>
         </div>
         <div class={live?.state === 'prefill' ? 'wip-row active' : 'wip-row'}>
