@@ -602,6 +602,45 @@ class ControlServeMonolithTest < Minitest::Test
     end
     assert_equal true, reply['ok']
   end
+
+  # P5 hotfix regression: serve WITHOUT an injected supervisor or factory
+  # (the production fallback path) must boot. The old stub crashed with
+  # NameError (unqualified `Catalog`) before ever serving a request.
+  def test_serve_without_supervisor_boots_with_production_wiring
+    code, out, err = serve
+    assert_equal 0, code, "serve must boot without an injected supervisor: #{err.string}"
+    assert_match(%r{listening on http://127\.0\.0\.1:\d+}, out.string)
+  end
+
+  # P5 hotfix: the production wiring really spawns, kills and reaps an OS
+  # child, and writes per-backend engine logs. The contract is the one the
+  # supervisor tests fake: @spawn.call(argv, io) -> pid, @kill.call(pid, sig),
+  # @reap.call(pid) -> true once reaped (non-blocking probe).
+  def test_production_supervisor_wiring_spawns_kills_and_reaps_a_real_child
+    sup = Citri::Dashboard::Control.production_supervisor('CITRI_DIR' => @dir)
+    spawn = sup.instance_variable_get(:@spawn)
+    kill = sup.instance_variable_get(:@kill)
+    reap = sup.instance_variable_get(:@reap)
+
+    pid = spawn.call(['sleep', '30'], File.open(File.join(@dir, 'child.out'), 'w'))
+    assert_kind_of Integer, pid
+    assert_equal false, reap.call(pid), 'a live child must not report reaped'
+
+    kill.call(pid, 'TERM')
+    50.times do
+      break if reap.call(pid) == true
+      sleep 0.02
+    end
+    assert_equal true, reap.call(pid), 'a TERM-ed child must be reaped'
+    assert_equal true, reap.call(pid), 'reaping a gone child must stay true (ECHILD)'
+    kill.call(pid, 'TERM') # ESRCH on a dead pid must be swallowed
+
+    log_io = sup.instance_variable_get(:@log_io)
+    io = log_io.call('qwen4')
+    io.write("engine log line\n")
+    io.close
+    assert_equal "engine log line\n", File.read(File.join(@dir, 'logs', 'engine-qwen4.log'))
+  end
 end
 
 class ControlInstallerTest < Minitest::Test
