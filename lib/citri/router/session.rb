@@ -17,16 +17,22 @@ module Citri
     # signed token + revocation list if per-session control is ever needed.
     class Session
       include Citri::Dashboard::RackSupport::HostGuard
+      include Citri::Dashboard::RackSupport::StaticBuild
 
       SESSION_COOKIE = 'citri_session'
       MAX_AGE = 86_400
       HMAC_KEY = 'citri-session-v1'
 
-      def initialize(token:, clock:)
+      # HF13: build_root is the committed frontend build; when it ships
+      # build/login.html (adapter-static prunes route dirs without index.html),
+      # GET /dashboard/login serves that page. Default
+      # keeps production behavior; tests inject a temp dir.
+      def initialize(token:, clock:, build_root: Citri::Dashboard::RackSupport::StaticBuild::DEFAULT_BUILD_ROOT)
         init_allowed_hosts(nil)
         @token = token.to_s
         @clock = clock
         @warned = false
+        init_static_build(build_root)
       end
 
       def self.cookie_value(token)
@@ -89,6 +95,7 @@ module Citri
 
       def login_response(env)
         unless env['REQUEST_METHOD'] == 'POST'
+          return login_page(env) if login_page_available?
           return [200, { 'content-type' => 'text/html; charset=utf-8',
                          'cache-control' => 'no-store' }, [login_form]]
         end
@@ -124,6 +131,7 @@ module Citri
       end
 
       # Tiny inline form: no JS, no asset, nothing interpolated (no value to escape).
+      # Served only when the committed build has no login page (HF13 fallback).
       def login_form
         <<~HTML
           <!doctype html>
@@ -135,6 +143,23 @@ module Citri
             </form>
           </body></html>
         HTML
+      end
+
+      # HF13: the static build's login page when present, inline form otherwise.
+      def login_page_available?
+        File.file?(File.join(@build_root.to_s, 'login.html'))
+      end
+
+      def login_page(env)
+        target = '/login.html'
+        status, headers, body = @files.call(env.merge('PATH_INFO' => target))
+        headers = headers.dup
+        headers['cache-control'] = 'no-store' # login is per-attempt, never cached
+        headers['x-content-type-options'] = 'nosniff'
+        mime = headers['content-type'].to_s
+        headers['content-type'] = mime.start_with?('text/html') && !mime.include?('charset') ?
+          "#{mime}; charset=utf-8" : mime
+        [status, headers, body]
       end
     end
   end
