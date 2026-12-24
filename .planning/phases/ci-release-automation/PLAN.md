@@ -11,8 +11,8 @@ ui_phase: omitted (no UI surface — PO decision 2026-12-23)
 sketch: omitted (no UI surface — PO decision 2026-12-23)
 autonomous: false
 user_setup:
-  - Gitea repo secret RELEASE_TOKEN (token with write:repository on Grevire/citri-dashboard)
-  - Gitea repo secret GH_MIRROR_TOKEN (GitHub PAT, contents: write on brocasm/citri-dashboard)
+  - Gitea repo secret RELEASE_TOKEN (token with write:repository on Grevire/citri-server)
+  - Gitea repo secret GH_MIRROR_TOKEN (GitHub PAT, contents: write on brocasm/citri-server)
   - Gitea Actions runner labeled ubuntu-latest must exist (verify on first dev PR)
   - cachyos-ia deploy step must run the frontend build before `gem build` (see R-6)
 files_modified:
@@ -35,7 +35,7 @@ nothing in this file may start before that.
 - ui-phase and sketch are officially omitted — no UI surface in this phase.
 - Version bump is AUTOMATIC on every merge to `main` (patch bump by the Gitea
   workflow). No manual-bump flow is planned.
-- Distribution channel: GitHub Releases artifact (`citri-dashboard.gem`), one
+- Distribution channel: GitHub Releases artifact (`citri-server.gem`), one
   `gem install <url>` one-liner. RubyGems.org is an optional later add-on.
 - Gitea Actions is enabled on gitea.grevire.dev.
 - Merge on `main` IS the publish authorization: a PO merge produces a public
@@ -57,8 +57,8 @@ Success criteria (all verified by the PO checklist in §9):
 2. GitHub Actions, triggered by the tag, runs `npm ci`, `npm test`,
    `npm run build`, copies `frontend/build/.` into
    `lib/citri/dashboard/build/`, runs `gem build`, and creates a GitHub Release
-   with the asset `citri-dashboard.gem`.
-3. `gem install https://github.com/brocasm/citri-dashboard/releases/latest/download/citri-dashboard.gem`
+   with the asset `citri-server.gem`.
+3. `gem install https://github.com/brocasm/citri-server/releases/latest/download/citri-server.gem`
    on a clean Ruby >= 3.2 environment succeeds; the installed gem serves
    `/monitor` (i.e. `lib/citri/dashboard/build/index.html` is packaged).
 4. `git ls-files lib/citri/dashboard/build` is empty; the directory is ignored.
@@ -83,7 +83,7 @@ Success criteria (all verified by the PO checklist in §9):
 
 - `lib/citri/dashboard/version.rb`: `Citri::Dashboard::VERSION = '0.1.0'` (single
   version source; gemspec line 7 reads it via `require_relative`).
-- `citri-dashboard.gemspec` line 13:
+- `citri-server.gemspec` line 13:
   `spec.files = Dir['lib/**/*', 'LICENSE', 'README.md'].select { |f| File.file?(f) }`
   — cwd-relative. `gem build` must run from the repo root.
 - `lib/citri/dashboard/build/` is tracked: 25 files (glob shows 25 on this
@@ -101,13 +101,13 @@ Success criteria (all verified by the PO checklist in §9):
   to exist on disk** — CI must run the frontend build before `rake test`.
 - `Rakefile`: only `rake/testtask` (test files `test/*_test.rb`). No Ruby on
   the host; tests run in Docker `ruby:3.3` (AGENTS.md). Node is on the host.
-- Remotes: `origin` = `https://gitea.grevire.dev/Grevire/citri-dashboard.git`,
-  `github` = `https://github.com/brocasm/citri-dashboard.git`. No `.github/` or
+- Remotes: `origin` = `https://gitea.grevire.dev/Grevire/citri-server.git`,
+  `github` = `https://github.com/brocasm/citri-server.git`. No `.github/` or
   `.gitea/` workflows exist yet; no mirror automation exists in the repo (the
   mirror is a manual push or a Gitea server-side push-mirror — PO verifies at
   W3 checkpoint, see §7 R-4).
 - `README.md` structure: `## Installation` (lines 47-53) currently shows
-  `gem 'citri-dashboard'`; `## Dashboard frontend` (167-183) says the build is
+  `gem 'citri-server'`; `## Dashboard frontend` (167-183) says the build is
   committed + rebuild commands; `## Development` (201-208) is the Docker Ruby
   command; `## Upstream proposal`, `## License`. Line 19-20 says "committed
   static dashboard build".
@@ -134,13 +134,13 @@ GitHub Actions  .github/workflows/release.yml   (on: push tags v*)
   checkout → npm ci → npm test → npm run build (frontend/)
   rm -rf lib/citri/dashboard/build; cp -R frontend/build/. lib/citri/dashboard/build/
   version.rb == tag check
-  gem build citri-dashboard.gemspec
+  gem build citri-server.gemspec
   gem spec <gem> files | grep 'lib/citri/dashboard/build/index.html'   (guard)
-  cp citri-dashboard-<ver>.gem citri-dashboard.gem
-  gh release create v<new> citri-dashboard.gem --title v<new> --generate-notes
+  cp citri-server-<ver>.gem citri-server.gem
+  gh release create v<new> citri-server.gem --title v<new> --generate-notes
         │
         ▼
-https://github.com/brocasm/citri-dashboard/releases/latest/download/citri-dashboard.gem
+https://github.com/brocasm/citri-server/releases/latest/download/citri-server.gem
    → `gem install <url>` → installed gem serves /monitor from lib/citri/dashboard/build/
 ```
 
@@ -153,7 +153,7 @@ checkout → setup node 22 → `cd frontend && npm ci && npm test && npm run bui
 Public API / data-flow changes: **no Ruby API change**. `Citri::Dashboard::VERSION`
 stays the single version source (mutated by CI). `spec.files` glob unchanged.
 New artifacts/inputs: `.gitea/workflows/*.yml`, `.github/workflows/release.yml`,
-GitHub Release asset `citri-dashboard.gem`, two Gitea secrets. Gem contents are
+GitHub Release asset `citri-server.gem`, two Gitea secrets. Gem contents are
 now built from source at release instead of checked in.
 
 ## 5. Waves and tasks
@@ -210,18 +210,18 @@ Files: `README.md` only. Edits:
    ## Installation
 
    ```sh
-   gem install https://github.com/brocasm/citri-dashboard/releases/latest/download/citri-dashboard.gem
+   gem install https://github.com/brocasm/citri-server/releases/latest/download/citri-server.gem
    ```
 
    Version-pinned form (same asset name in every release):
 
    ```sh
-   gem install https://github.com/brocasm/citri-dashboard/releases/download/v0.1.0/citri-dashboard.gem
+   gem install https://github.com/brocasm/citri-server/releases/download/v0.1.0/citri-server.gem
    ```
 
    Requires Ruby >= 3.2 and `rack ~> 3.0`. The gem ships the dashboard static
    build; no local Node build step is needed. The gem is not published to
-   RubyGems.org (yet), so a Gemfile `gem 'citri-dashboard'` will not resolve
+   RubyGems.org (yet), so a Gemfile `gem 'citri-server'` will not resolve
    from RubyGems.
    ```
 3. `## Dashboard frontend` (lines 167-183): state that the build is **not
@@ -245,15 +245,15 @@ Files: `README.md` only. Edits:
    from §4 in prose — merge to `main` = publish authorization; Gitea auto patch
    bump → commit `chore(release): vX.Y.Z [skip ci]` → tag `vX.Y.Z` → mirror
    main+tag to GitHub; GitHub Actions on tag builds frontend, packages gem, and
-   creates the GitHub Release asset `citri-dashboard.gem`; every push to `main`
+   creates the GitHub Release asset `citri-server.gem`; every push to `main`
    creates a release. Also add a "Production (cachyos-ia)" paragraph with the
    from-source recipe used there:
    ```sh
-   cd citri-dashboard            # live branch checkout
+   cd citri-server            # live branch checkout
    cd frontend && npm ci && npm run build
    rm -rf ../lib/citri/dashboard/build && mkdir -p ../lib/citri/dashboard/build
    cp -R build/. ../lib/citri/dashboard/build/
-   cd .. && gem build citri-dashboard.gemspec && gem install --local citri-dashboard-*.gem --no-document
+   cd .. && gem build citri-server.gemspec && gem install --local citri-server-*.gem --no-document
    ```
    (The `node` requirement on cachyos is R-6; the PO confirms it before the
    untrack reaches `main`.)
@@ -262,7 +262,7 @@ Files: `README.md` only. Edits:
 
 Verify: run the exact build recipe from the README on the host (node available),
 then from the repo root in Docker:
-`docker run --rm -v "$PWD":/src -w /src ruby:3.3 bash -lc "gem build citri-dashboard.gemspec && gem spec citri-dashboard-*.gem files | grep -q lib/citri/dashboard/build/index.html && echo OK"`
+`docker run --rm -v "$PWD":/src -w /src ruby:3.3 bash -lc "gem build citri-server.gemspec && gem spec citri-server-*.gem files | grep -q lib/citri/dashboard/build/index.html && echo OK"`
 — prints OK. Check every command in the README literally matches what you ran.
 Done when README has Installation one-liner, Development prerequisite + recipe,
 Release section, no "committed build" claims remain (`grep -n "committed" README.md`
@@ -366,7 +366,7 @@ jobs:
           git add lib/citri/dashboard/version.rb
           git commit -m "chore(release): $tag [skip ci]"
           git tag "$tag"
-          git remote add github "https://x-access-token:${GH_MIRROR_TOKEN}@github.com/brocasm/citri-dashboard.git"
+          git remote add github "https://x-access-token:${GH_MIRROR_TOKEN}@github.com/brocasm/citri-server.git"
           git push origin HEAD:main
           git push github HEAD:main
           git push origin "refs/tags/$tag"
@@ -446,10 +446,10 @@ jobs:
           tag="${GITHUB_REF_NAME#v}"
           ruby -Ilib -rcitri/dashboard/version -e \
             'abort "tag #{ARGV[0]} != VERSION #{Citri::Dashboard::VERSION}" unless Citri::Dashboard::VERSION == ARGV[0]' "$tag"
-          gem build citri-dashboard.gemspec
-          gem spec citri-dashboard-*.gem files | grep -q 'lib/citri/dashboard/build/index.html' \
+          gem build citri-server.gemspec
+          gem spec citri-server-*.gem files | grep -q 'lib/citri/dashboard/build/index.html' \
             || { echo "gem is missing the dashboard build"; exit 1; }
-          cp citri-dashboard-*.gem citri-dashboard.gem
+          cp citri-server-*.gem citri-server.gem
       - name: create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -457,24 +457,24 @@ jobs:
           set -euo pipefail
           tag="$GITHUB_REF_NAME"
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" citri-dashboard.gem --clobber
+            gh release upload "$tag" citri-server.gem --clobber
           else
-            gh release create "$tag" citri-dashboard.gem --title "$tag" --generate-notes
+            gh release create "$tag" citri-server.gem --title "$tag" --generate-notes
           fi
 ```
 
 Decisions baked in:
 - Tag-triggered only; `if: github.server_url == 'https://github.com'` keeps the
   workflow inert if the Gitea instance also reads `.github/workflows`.
-- Fixed asset name `citri-dashboard.gem` so
-  `releases/latest/download/citri-dashboard.gem` and
-  `releases/download/vX.Y.Z/citri-dashboard.gem` both work (PO wanted a stable
+- Fixed asset name `citri-server.gem` so
+  `releases/latest/download/citri-server.gem` and
+  `releases/download/vX.Y.Z/citri-server.gem` both work (PO wanted a stable
   one-liner).
 - Version guard (tag must equal `version.rb`), package guard (index.html must be
   inside the .gem — catches an empty cwd-relative `spec.files` if `gem build` is
   ever run off-root).
 - Idempotent release creation on workflow re-run.
-- No RubyGems publish step; adding later = one `gem push citri-dashboard-*.gem`
+- No RubyGems publish step; adding later = one `gem push citri-server-*.gem`
   step with a `RUBYGEMS_API_KEY` secret (+ `gem build` output filename).
 - No Ruby test run here — the gate ran on the PR; the release job rebuilds the
   exact tagged tree.
@@ -523,7 +523,7 @@ is deleted before `gem build`.
   runner image. Record which fallback was applied in the PR.
 - **R-2 Secrets.** `RELEASE_TOKEN` (Gitea token, write:repository) is required
   for the bump workflow to push to `main` + tag; `GH_MIRROR_TOKEN` (GitHub PAT,
-  contents: write on brocasm/citri-dashboard) for mirror pushes. PO creates
+  contents: write on brocasm/citri-server) for mirror pushes. PO creates
   both (checkpoint P1) and stores them as Gitea repo Actions secrets. Without
   them the first main merge fails visibly before pushing anything.
 - **R-3 Tag/branch push permissions on `main`.** If Gitea branch protection
@@ -546,7 +546,7 @@ is deleted before `gem build`.
   therefore run the frontend build before `gem build` (Node >= 20.19 required on
   cachyos), i.e. the "Production (cachyos-ia)" recipe in README Task 1.2.
   Alternative if cachyos has no Node: install the release artifact
-  (`gem install https://github.com/brocasm/citri-dashboard/releases/latest/download/citri-dashboard.gem`).
+  (`gem install https://github.com/brocasm/citri-server/releases/latest/download/citri-server.gem`).
   **PO checkpoint P2** before merging
   the untrack to `main`; this phase does not edit cachyos scripts (outside repo).
 - **R-7 Publish is automatic after the PO merge.** Accepted, stated in README
@@ -591,11 +591,11 @@ is deleted before `gem build`.
      `v0.1.1`; GitHub `main` shows the bump commit.
   4. GitHub Actions "release" run on tag `v0.1.1` is green: npm ci/test/build,
      build copy, gem build, release created.
-  5. GitHub Release `v0.1.1` has asset `citri-dashboard.gem`; its size is
+  5. GitHub Release `v0.1.1` has asset `citri-server.gem`; its size is
      non-trivial and `gem spec` (downloaded) shows
      `lib/citri/dashboard/build/index.html` in files.
-  6. On a clean Ruby >= 3.2 container (e.g. `docker run --rm ruby:3.3 bash -lc "gem install 'rack:~>3.0' && gem install https://github.com/brocasm/citri-dashboard/releases/latest/download/citri-dashboard.gem && ruby -e \"require 'citri/dashboard'; puts Citri::Dashboard::VERSION\""`): prints `0.1.1`, and the installed gem contains `lib/citri/dashboard/build/index.html`.
-  7. `https://github.com/brocasm/citri-dashboard/releases/latest/download/citri-dashboard.gem` downloads.
+  6. On a clean Ruby >= 3.2 container (e.g. `docker run --rm ruby:3.3 bash -lc "gem install 'rack:~>3.0' && gem install https://github.com/brocasm/citri-server/releases/latest/download/citri-server.gem && ruby -e \"require 'citri/dashboard'; puts Citri::Dashboard::VERSION\""`): prints `0.1.1`, and the installed gem contains `lib/citri/dashboard/build/index.html`.
+  7. `https://github.com/brocasm/citri-server/releases/latest/download/citri-server.gem` downloads.
 - **P4 — PR gate**: a PR to `dev` shows the `ci` workflow green (frontend + Ruby).
 - **P5 — main protection** (R-3): confirm `RELEASE_TOKEN` can push `main`+tags
   and the bump commit does not retrigger the release workflow.
@@ -608,7 +608,7 @@ is deleted before `gem build`.
   guard) and `.gitea/workflows/release.yml` (auto patch bump → commit `[skip ci]`
   → tag → push origin + GitHub mirror) exist and are green on first run.
 - [ ] R-09: `.github/workflows/release.yml` builds + publishes the
-  `citri-dashboard.gem` asset on tag `v*`, guarded against Gitea and against a
+  `citri-server.gem` asset on tag `v*`, guarded against Gitea and against a
   build-less gem; RubyGems publish is one step to add later.
 - [ ] R-10: README Installation one-liner; Development recipe + build
   prerequisite; Release section; no "committed build" claim left.
@@ -623,7 +623,7 @@ is deleted before `gem build`.
 - PO creates the two Gitea secrets and has a Gitea runner labeled
   `ubuntu-latest` accepting `actions/checkout@v4`, `actions/setup-node@v4`,
   `ruby/setup-ruby@v1` (fallbacks in R-1).
-- GitHub repo `brocasm/citri-dashboard` has Actions enabled and accepts tag
+- GitHub repo `brocasm/citri-server` has Actions enabled and accepts tag
   pushes with a contents:write PAT.
 - The GitHub release tag trigger is the Gitea-pushed tag (no GitHub-side
   workflow on `main` needed).

@@ -34,8 +34,18 @@ progress:
 - Waves 1-4 merged (dev f1502f1); review REQUEST-CHANGES corrected; deployed on cachyos-ia.
 - Post-install incident 2026-12-23: engine units lacked DASHBOARD_DIR (crash-loop) + token root-owned (EACCES) + StartLimit in [Service]. Fixed live on cachyos; repo follow-up commits 15e36ec + a444e29 on dev. Incident documented in 02-VERIFICATION.md.
 
-## Phase 4 — Configuration sans variables d'environnement (Planned 2026-12-23)
+## Phase 4 — Configuration sans variables d'environnement (Completed 2026-12-24)
 - ROADMAP Phase 4 added (R-12..R-16), PO-approved direction: no env vars for config.
 - Three classes: (1) engine params hardcoded in .ru, (2) shared install conf file for installation values (bash-sourceable + ruby-readable), (3) paths auto-derived from script location.
 - Planner dispatched (omnisleev/combo-reasoning); research skipped — scope fully characterized by incident audit.
-- Redeploy cachyos = final PO-gate checkpoint task.
+- Waves 1-3 merged on dev (d2b962c), review APPROVE (3 MINOR fixed), suite 193 runs / 1515 assertions green.
+- Deployed on cachyos-ia 2026-12-24: gem citri-server-0.1.0 installed, install.conf written, units regenerated; /monitor 200, /metrics 200, chat inference verified end-to-end (PO gate closed by PM verification on cachyos).
+
+## Rename gem citri-dashboard → citri-server (2026-12-24)
+- PO validated; merged on dev (9b36a12): gemspec, README, AGENTS.md, messages, systemd template, frontend build version. Suite green on dev (193/1515).
+- Repos renamed by PO on Gitea (Grevire/citri-server) + GitHub (brocasm/citri-server); local remotes updated; dev pushed to Gitea.
+- cachyos-ia: /home/kirosbr/citri-server-live, units updated, gem reinstalled.
+
+## Phase 3 — CI Release Automation (next, PO go 2026-12-24)
+- PLAN.md on disk; repo names updated to citri-server (Gitea + GitHub) per rename.
+- Order decided: Phase 3 first (protects Phase 5 refonte), then Phase 5 (discuss → plan → execute).

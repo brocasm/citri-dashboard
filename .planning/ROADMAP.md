@@ -32,7 +32,7 @@ published artifact is ready for `gem install` with no local build step.
 - [ ] R-11: Verification — workflow dry-runs, clean-tree gem build, PO manual
   gate: first merge on main → bump → tag → mirror → Release artifact installs
 
-### Phase 4: Configuration sans variables d'environnement (Planned)
+### Phase 4: Configuration sans variables d'environnement (Completed ✅ 2026-12-24)
 
 PO-approved 2026-12-23 after the Phase 2 production incident (DASHBOARD_DIR
 passed via systemd Environment= and silently defaulted to a wrong path).
@@ -42,16 +42,16 @@ Direction: no environment variables for configuration. Three classes:
    require-able by ruby), written by `citri-control install`.
 3. Paths → auto-derived from script location (BASH_SOURCE / __dir__), zero config.
 
-- [ ] R-12: Shared install conf — `citri-control install` writes one conf file
+- [x] R-12: Shared install conf — `citri-control install` writes one conf file
    (user, dir, allowed_host, token path, socket, audit log); all scripts and
    control.rb read it instead of ENV; templates lose all `Environment=` lines.
-- [ ] R-13: Engine params hardcoded — `.ru` files carry engine values directly
+- [x] R-13: Engine params hardcoded — `.ru` files carry engine values directly
    (model paths, ctx, reasoning, cache); run_citri.sh drops ENV forwarding.
-- [ ] R-14: Path auto-derivation — run_citri.sh computes DASHBOARD_DIR from its
+- [x] R-14: Path auto-derivation — run_citri.sh computes DASHBOARD_DIR from its
    own location; config.ru uses `__dir__`; no DASHBOARD_DIR/HOME defaults.
-- [ ] R-15: control.rb — CLI reads conf file instead of ENV (socket, token,
+- [x] R-15: control.rb — CLI reads conf file instead of ENV (socket, token,
    audit); daemon unchanged internally; ENV fallbacks removed or last-resort.
-- [ ] R-16: Redeploy cachyos — regenerate units via install, verify monitor/engine
+- [x] R-16: Redeploy cachyos — regenerate units via install, verify monitor/engine
    200; PO gate on live verification.
 
 Plans:
