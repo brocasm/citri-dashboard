@@ -572,17 +572,20 @@ module Citri
             autoup_thread = Thread.new { sup.autoup!(names, logger: log) }
             autoup_thread.abort_on_exception = true
           end
+          # P5 hotfix 9: bind address derives from CITRI_ALLOWED_HOST (the
+          # listening prints show the real bind address, not a 127.0.0.1 literal).
+          bind_addr = bind_address(conf)
           if async
             # --port 0 with a conf: ephemeral test/dev mode — start the HTTP
             # server, print the bound port, and return while it runs.
             # No daemon teardown here: the process keeps running (daemon,
             # server and autoup threads stay alive).
-            webrick = start_server(server, port)
-            stdout.puts("citri-server: listening on http://127.0.0.1:#{webrick.config[:Port]}")
+            webrick = start_server(server, port, bind_addr)
+            stdout.puts("citri-server: listening on http://#{bind_addr}:#{webrick.config[:Port]}")
             return 0
           end
-          bind_server(server, port) do |webrick, http_port|
-            stdout.puts("citri-server: listening on http://127.0.0.1:#{http_port}")
+          bind_server(server, port, bind_addr) do |webrick, http_port|
+            stdout.puts("citri-server: listening on http://#{bind_addr}:#{http_port}")
             autoup_thread&.join(0.01)
             webrick.start
           end
@@ -597,11 +600,37 @@ module Citri
         end
       end
 
-      # Bind the monolith HTTP server. --port 0 = ephemeral (tests): bind a
-      # reserved port, then hand the WEBrick server to the block.
-      def self.bind_server(server, port)
+      # P5 hotfix 9 (gpu-box prod crash): serve bound 127.0.0.1 in hardcode
+      # while CITRI_ALLOWED_HOST listed external authorities — the server was
+      # unreachable through the very hosts it validated. The bind address
+      # derives from the conf: ANY non-loopback allowed_host entry binds
+      # 0.0.0.0; loopback-only (or absent/empty) keeps 127.0.0.1. Never raises
+      # on valid hosts; the Host guard stays the security boundary either way.
+      BIND_GUARD = Object.new.extend(RackSupport::HostGuard)
+
+      def self.bind_address(conf)
+        entries = conf.fetch('CITRI_ALLOWED_HOST', '').to_s.split(',')
+                                             .map(&:strip).reject(&:empty?)
+        entries.any? { |entry| !loopback_entry?(entry) } ? '0.0.0.0' : '127.0.0.1'
+      end
+
+      # One allowed_host entry: strip an optional :port (bracketed IPv6 keeps
+      # it AFTER the closing bracket), strip the brackets, then let
+      # HostGuard#loopback? decide (localhost / 127/8 / ::1). Bare IPv6
+      # literals (leading ':') are never port-stripped.
+      def self.loopback_entry?(entry)
+        host = entry.sub(/\]\:[0-9]{1,5}\z/, ']')
+        host = host.delete_prefix('[').delete_suffix(']')
+        host = host.sub(/:[0-9]{1,5}\z/, '') unless host.start_with?(':')
+        BIND_GUARD.loopback?(host)
+      end
+
+      # Bind the monolith HTTP server on `address` (see .bind_address).
+      # --port 0 = ephemeral (tests): bind a reserved port, then hand the
+      # WEBrick server to the block.
+      def self.bind_server(server, port, address)
         port ||= Router::Ports.reserve if port.zero?
-        Rackup::Handler::WEBrick.run(server, Host: '127.0.0.1', Port: port) do |webrick|
+        Rackup::Handler::WEBrick.run(server, Host: address, Port: port) do |webrick|
           yield webrick, port
         end
       end
@@ -668,10 +697,10 @@ module Citri
 
       # Start the HTTP server on a background thread; returns the running
       # WEBrick server (config[:Port] is the actual bound port).
-      def self.start_server(server, port)
+      def self.start_server(server, port, address)
         port = Router::Ports.reserve if port.zero?
         webrick = Rackup::Handler::WEBrick::Server.new(
-          server, Port: port, BindAddress: '127.0.0.1',
+          server, Port: port, BindAddress: address,
           Logger: WEBrick::Log.new(File::NULL), AccessLog: []
         )
         Thread.new { webrick.start }
