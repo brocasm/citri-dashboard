@@ -88,7 +88,12 @@ class RouterSessionTest < Minitest::Test
     supervisor = opts.delete(:supervisor) || FakeSupervisor.new
     forwarder = opts.delete(:forwarder) || FakeForwarder.new
     dashboard = opts.delete(:dashboard) || ->(_env) { [200, { 'content-type' => 'text/html' }, ['<html>monitor</html>']] }
-    session = Citri::Router::Session.new(token: token, clock: FakeClock.new)
+    build_root = opts.delete(:build_root)
+    session = if build_root
+      Citri::Router::Session.new(token: token, clock: FakeClock.new, build_root: build_root)
+    else
+      Citri::Router::Session.new(token: token, clock: FakeClock.new)
+    end
     Citri::Router::Server.new(catalog: CATALOG, supervisor: supervisor,
                               dashboard: dashboard, forwarder: forwarder,
                               session: session, **opts)
@@ -153,6 +158,36 @@ class RouterSessionTest < Minitest::Test
     assert_includes body, '<form method="post">'
     assert_includes body, '<input type="password" name="token">'
     assert_includes body, '<button'
+  end
+
+  # HF13: when the committed Svelte build ships a login page, GET
+  # /dashboard/login serves it instead of the inline fallback form.
+  def test_login_page_serves_the_static_build_when_present
+    Dir.mktmpdir('citri-login-build') do |root|
+      File.write(File.join(root, 'login.html'),
+                 '<!doctype html><html><body><form method="post" action="/dashboard/login">' \
+                 '<input type="password" name="token" required>' \
+                 '<button type="submit" class="ui-btn">Sign in</button></form></body></html>')
+      server = build_server(build_root: root)
+      status, headers, body = call(server, '/dashboard/login')
+      assert_equal 200, status
+      assert_equal 'text/html; charset=utf-8', headers['content-type']
+      assert_empty set_cookie(headers)
+      assert_match('class="ui-btn"', body)
+      assert_match('/dashboard/login', body)
+      refute_includes body, TOKEN
+    end
+  end
+
+  def test_login_page_falls_back_to_inline_form_without_build
+    Dir.mktmpdir('citri-login-empty') do |root|
+      server = build_server(build_root: root)
+      status, headers, body = call(server, '/dashboard/login')
+      assert_equal 200, status
+      assert_equal 'text/html; charset=utf-8', headers['content-type']
+      assert_includes body, '<form method="post">'
+      assert_includes body, '<input type="password" name="token">'
+    end
   end
 
   # --- POST /dashboard/login: bearer in the Authorization header ---
