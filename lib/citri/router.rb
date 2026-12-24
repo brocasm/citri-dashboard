@@ -5,20 +5,22 @@ require_relative 'router/catalog'
 require_relative 'router/ports'
 require_relative 'router/supervisor'
 require_relative 'router/forwarder'
+require_relative 'router/session'
 
 module Citri
   module Router
-    # Unified router (Phase 5, W2-T2): one Rack app on the public port.
+    # Unified router (Phase 5, W2-T2/T3): one Rack app on the public port.
     # Named Server because Citri::Router is already a module (catalog/ports/
-    # supervisor live inside it). Dispatch order (05-PLAN W2-T2): HostGuard ->
-    # session (W2-T3 plugs Session in; nil hook allows everything) ->
-    # /dashboard/login|logout (501 stubs until W2-T3) -> /monitor* (delegate,
-    # unmodified PATH_INFO) -> /dashboard* (302 /monitor) -> /control/* ->
-    # /metrics* (relay to the active engine port) -> /v1/* -> 404.
+    # supervisor live inside it). Dispatch order: HostGuard -> Session
+    # (login/logout + cookie-or-Bearer on every route; nil hook allows all) ->
+    # /monitor* (delegate, unmodified PATH_INFO) -> /dashboard* (302 /monitor) ->
+    # /control/* -> /metrics* (relay to the active engine port) -> /v1/* -> 404.
     # ponytail: /control/* delegates to the dashboard app until W2-T4 wires the
     # SupervisorRunner adapter (already planned there).
     class Server
       include Citri::Dashboard::RackSupport::HostGuard
+
+      JSON_CONTENT_TYPE = /\Aapplication\/json\b/
 
       def initialize(catalog:, supervisor:, dashboard:, forwarder: nil,
                    allowed_host: nil, busy_strict: false, session: nil,
@@ -29,15 +31,23 @@ module Citri
         @dashboard = dashboard
         @forwarder = forwarder || Forwarder.new
         @busy_strict = busy_strict
-        @session = session # nil -> allow everything (W2-T3)
+        # nil -> permissive allow-all hook (tests, T2 contract). Production
+        # wiring passes a Session built from the conf (05-PLAN W2-T3); the token
+        # is never read from ENV inside lib/ (Phase 4 no-env gate).
+        @session = session || ->(_env) { nil }
         @engine_host = engine_host
       end
 
       def call(env)
         return host_guarded unless local_authority?(env['HTTP_HOST'])
-        return unauthorized unless @session.nil? || @session.call(env)
-
         path = env['PATH_INFO'].to_s
+        # Session owns /dashboard/login|logout and the deny responses; its hook
+        # returns nil when the route is allowed (or auth is disabled), an Array
+        # response when denied. A falsy hook return (false) is the legacy
+        # T2 deny contract: it falls through to the pinned 401.
+        denied = @session.call(env)
+        return denied if denied.is_a?(Array)
+        return unauthorized unless denied.nil?
         return not_implemented if path == '/dashboard/login' || path == '/dashboard/logout'
         return @dashboard.call(env) if monitor_path?(path)
         return [302, { 'location' => '/monitor' }, []] if path == '/dashboard' || path == '/dashboard/'
@@ -45,6 +55,12 @@ module Citri
         return models_json if path == '/v1/models'
         return completions(env) if path == '/v1/chat/completions'
         if path == '/control/status' || path == '/control/action'
+          # CSRF rule (P5-D7): /control/action is same-origin fetch only — a JSON
+          # content type. Browsers cannot cross-origin POST JSON without a CORS
+          # preflight, so anything else is refused.
+          if path == '/control/action' && !JSON_CONTENT_TYPE.match?(env['CONTENT_TYPE'].to_s)
+            return unsupported_media_type
+          end
           return @dashboard.call(env) # delegated until W2-T4
         end
         not_found
@@ -67,6 +83,10 @@ module Citri
 
       def not_implemented
         json(501, { error: 'not implemented' })
+      end
+
+      def unsupported_media_type
+        json(415, { error: 'unsupported media type', code: 'unsupported_media_type' })
       end
 
       def not_found
