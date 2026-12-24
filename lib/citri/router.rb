@@ -64,7 +64,6 @@ module Citri
         denied = @session.call(env)
         return denied if denied.is_a?(Array)
         return unauthorized unless denied.nil?
-        return not_implemented if path == '/dashboard/login' || path == '/dashboard/logout'
         return @dashboard.call(env) if monitor_path?(path)
         return [302, { 'location' => '/monitor' }, []] if path == '/dashboard' || path == '/dashboard/'
         return relay_metrics(env, path) if path == '/metrics' || path == '/metrics/stream'

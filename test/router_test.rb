@@ -189,15 +189,53 @@ class RouterTest < Minitest::Test
     assert_equal '/monitor', res['location']
   end
 
-  # --- login/logout stubs until W2-T3 ---
+  # --- HF-LOGIN-FIX: login/logout belongs to Session, not a 501 stub ---
 
-  def test_dashboard_login_logout_are_501_stubs
+  # No token (dev/test wiring): Session lets every route through, so the route
+  # falls to the normal dispatch. This is the RED of the bug: L56 intercepted
+  # /dashboard/login|logout here and answered 501 (container e2e: GET/POST 501).
+  def test_login_without_session_is_not_a_501_stub
     server = build_server
     %w[/dashboard/login /dashboard/logout].each do |path|
       status, _headers, body = server.call(env_for(path, method: 'POST'))
-      assert_equal 501, status, path
-      assert_equal({ 'error' => 'not implemented' }, JSON.parse(read_body(body)))
+      refute_equal 501, status, path
+      assert_equal({ 'error' => 'not found' }, JSON.parse(read_body(body)))
     end
+  end
+
+  # Token configured: Session owns the route — GET serves the login form/page
+  # (200), POST with a valid token mints the cookie (302 + set-cookie). Empty
+  # build_root keeps the inline fallback form (the committed build has no
+  # login.html; HF13 serves it when present — covered by router_session_test).
+  def test_login_with_session_serves_form_and_mints_cookie
+    Dir.mktmpdir('citri-login-empty') do |root|
+      server = build_server(session: Citri::Router::Session.new(token: 'tok-aaaa', clock: FakeClock.new,
+                                                                build_root: root))
+      status, headers, body = server.call(env_for('/dashboard/login'))
+      assert_equal 200, status
+      assert_equal 'text/html; charset=utf-8', headers['content-type']
+      html = body.is_a?(Array) ? body.join : body.to_s
+      assert_match(/<form method="post">/, html)
+      refute_includes html, 'tok-aaaa'
+      post_env = env_for('/dashboard/login', method: 'POST', body: 'token=tok-aaaa')
+      post_env['CONTENT_TYPE'] = 'application/x-www-form-urlencoded'
+      status, headers, = server.call(post_env)
+      assert_equal 302, status
+      assert_equal '/monitor', headers['location']
+      cookies = Array(headers['set-cookie'])
+      refute_empty cookies
+      assert_match(/\Acitri_session=[0-9a-f]{64};/, cookies.first)
+    end
+  end
+
+  # POST with a wrong token is refused by Session (401, no cookie).
+  def test_login_with_session_refuses_wrong_token
+    server = build_server(session: Citri::Router::Session.new(token: 'tok-aaaa', clock: FakeClock.new))
+    status, headers, body = server.call(env_for('/dashboard/login', method: 'POST',
+                                                body: 'token=nope'))
+    assert_equal 401, status
+    assert_empty Array(headers['set-cookie'])
+    assert_equal({ 'error' => 'unauthorized', 'code' => 'unauthorized' }, JSON.parse(read_body(body)))
   end
 
   # --- session hook (W2-T3 will plug Session in) ---
