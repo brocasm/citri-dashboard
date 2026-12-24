@@ -114,6 +114,7 @@ module Citri
             %w[GET HEAD].include?(env['REQUEST_METHOD'].to_s)
 
           reply = @control.call('status', nil, nil)
+          reply = enrich_status(reply)
         else # /control/action
           return [405, { 'content-type' => 'text/plain', 'allow' => 'POST' }, ["Method Not Allowed\n"]] unless
             env['REQUEST_METHOD'].to_s == 'POST'
@@ -175,6 +176,49 @@ module Citri
         end
       end
 
+      # HF15: /control/status carries per-backend ip/port/requests/uptime.
+      # Data path (b): the router already holds @supervisor (same process as
+      # the daemon in production — serve wires both), so the payload is
+      # enriched here instead of adding a SupervisorRunner.detail layer plus
+      # a daemon merge. The control handler's own `backends` (allowlist order,
+      # state) is kept; the supervisor table only adds what it knows. Unknown
+      # backends or a supervisor without a table leave the payload untouched.
+      def enrich_status(reply)
+        table = supervisor_table
+        return reply unless reply.is_a?(Hash) && table
+        entries = reply['backends'] || reply[:backends]
+        return reply unless entries.is_a?(Array)
+
+        merged = entries.map do |entry|
+          next entry unless entry.is_a?(Hash)
+
+          name = entry['backend'] || entry[:backend]
+          info = table[name]
+          next entry unless info
+
+          entry.merge(
+            'ip' => '127.0.0.1', # engine_argv binds webrick to 127.0.0.1 (P5-D5)
+            'port' => info[:port],
+            'requests' => info[:requests],
+            'uptime' => info[:started_at] ? (Time.now.to_i - info[:started_at]) : nil
+          )
+        end
+        if reply.key?('backends')
+          reply.merge('backends' => merged)
+        else
+          reply.merge(backends: merged)
+        end
+      end
+
+      def supervisor_table
+        return nil unless @supervisor.respond_to?(:statuses)
+
+        table = @supervisor.statuses
+        table.is_a?(Hash) ? table : nil
+      rescue StandardError
+        nil
+      end
+
       # Daemon reply -> HTTP status (02-PLAN §3.5 mapping, kept by W2-T4).
       # Handlers may reply with symbol or string keys; normalize once here.
       def control_reply(reply)
@@ -228,6 +272,7 @@ module Citri
         backend = backend_for(model)
         target = backend && @supervisor.status(backend)
         if target && target[:state] == 'ready' && target[:port]
+          count_routed(backend)
           return forward_to(target[:port], body, env)
         end
 
@@ -239,6 +284,7 @@ module Citri
           if reply.is_a?(Hash) && reply[:ok] == true
             switched = @supervisor.status(backend)
             if switched && switched[:state] == 'ready' && switched[:port]
+              count_routed(backend)
               return forward_to(switched[:port], body, env)
             end
           end
@@ -247,7 +293,19 @@ module Citri
 
         warn("citri-server: model #{model.inspect} not routed; served by mounted engine") unless
           model.nil? || (entry[:models] || []).include?(model)
+        count_routed(mounted&.first)
         forward_to(entry[:port], body, env)
+      end
+
+      # HF15: the serving backend owns the count. Best-effort: a supervisor
+      # stand-in without count_request never breaks routing.
+      def count_routed(backend)
+        return if backend.nil?
+        return unless @supervisor.respond_to?(:count_request)
+
+        @supervisor.count_request(backend)
+      rescue StandardError
+        nil
       end
 
       # Catalog backend holding `model`, or nil when unknown.

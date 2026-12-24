@@ -1,6 +1,6 @@
 <script>
   import { Switch } from 'bits-ui';
-  import { ENGINE_STATE_VARIANT, engineState, currentBackend, timeLabel, EM_DASH } from '#lib/derive.js';
+  import { ENGINE_STATE_VARIANT, engineState, currentBackend, timeLabel, fmtUptime, EM_DASH } from '#lib/derive.js';
 
   let { controls, engine = null } = $props();
   let selected = $state('qwen4');
@@ -136,6 +136,27 @@
       <button type="button" class="ui-btn" onclick={dismissError}>Dismiss</button>
     </div>
   {/if}
+
+  <div style="margin-top:14px;" class="table-wrap">
+    <table aria-label="Backend details">
+      <thead><tr><th>Backend</th><th>IP</th><th>Port</th><th>Requests</th><th>Uptime</th><th>State</th></tr></thead>
+      <tbody>
+        {#each backends as b (b.backend)}
+          <tr>
+            <td class="num">{b.backend || EM_DASH}</td>
+            <td class="num">127.0.0.1</td>
+            <td class="num">{b.port ?? EM_DASH}</td>
+            <td class="num">{b.requests ?? EM_DASH}</td>
+            <td class="num">{fmtUptime(b.uptime)}</td>
+            <td><span class={`badge ${b.active ? 'success' : 'secondary'}`}>{b.state}</span></td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+    {#if backends.length === 0}
+      <p class="side-line">No backend reported yet.</p>
+    {/if}
+  </div>
 
   <div class="btn-row" style="margin-top:12px;">
     <button type="button" class="btn success" disabled={!startEnabled} onclick={() => controls.action('start', selected)}>Start</button>

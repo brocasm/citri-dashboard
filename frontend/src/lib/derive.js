@@ -109,6 +109,18 @@ export function timeLabel(epochSeconds) {
   return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
+// HF15: engine uptime from seconds since start (consumer-derived).
+export function fmtUptime(seconds) {
+  if (!isNum(seconds) || seconds < 0) return EM_DASH;
+  const s = Math.floor(seconds);
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m ${s % 60}s`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ${m % 60}m`;
+  return `${Math.floor(h / 24)}d ${h % 24}h`;
+}
+
 // --- info tab (snapshot.info) ----------------------------------------------
 
 // Update status → badge variant/label. unknown (nil) renders secondary —
