@@ -32,6 +32,12 @@ Règle PO (2026-12-24) : **un seul enfant coding-local à la fois** ; toute dema
 - **TRUVE HF14 (abort propre)**: worktree vierge supprimé, rien appliqué.
 - Page Controls: toggles `CITRI_BUSY_STRICT` + `CITRI_AUTO_SWITCH`. Changement à chaud (endpoint `/control/settings` GET/PUT, état mutable runtime) + sauvegarde dans le fichier conf.
 
+### HF19 — Stats: abréviations Mio/Kio/Bio/Tio partout
+- **Demande PO** (screenshot Cumulative Tokens): les chiffres des statistiques doivent être en Mio/Kio/Bio/Tio, pas en pleins chiffres.
+- **État actuel**: `fmtCount` existe (M/K) mais `prefilled`/`cached`/`decoded` utilisent `fmtInt` (pleins chiffres). `total` utilise déjà `fmtCount`.
+- **Fix**: utiliser `fmtCount` partout (ou nouveau formateur avec Mio/Kio/Bio/Tio) pour prefilled, cached, decoded, et autres stats.
+- **Attendu**: commit atomique `fix(ui): stats abbreviations Mio/Kio/Bio/Tio`.
+
 ### HF18 — WIP panel: rename pieces→tokens + phase color citron
 - **Demande PO** (screenshot): (1) label decode dit "pieces" au lieu de "tokens" (LiveView L160); (2) couleur citron n'a pas de différence visible entre thinking et writing.
 - **Cause**:
