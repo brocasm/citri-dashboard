@@ -499,9 +499,9 @@ module Citri
               a key repeated via --set: last wins. Valid keys: the 7 required + the 5
               optional conf keys (see README).
           install [--user U] [--dir D] [--allowed-host H] [--conf P] [--root R]
-              [--service systemd|openrc] [--autoup b1,b2] [--bearer-token TOK] [--port N]
+              [--service systemd|openrc] [--autoup b1,b2] [--api-key TOK] [--port N]
             render the controller unit/script, provision the daemon token,
-            generate the bearer token when absent (P5-D16), write the 12-key conf
+            generate the api key when absent (P5-D16), write the 12-key conf
           remove [--root R]           delete the controller unit; keep token and conf
       USAGE
 
@@ -768,7 +768,7 @@ module Citri
         false
       end
 
-      # The router app wired from the conf. The bearer token is read HERE and
+      # The router app wired from the conf. The api key is read HERE and
       # passed as a parameter — never ENV inside lib/ (Phase-4 NoEnvTest gate).
       def self.build_router(conf, supervisor, paths, handler: nil)
         dashboard = Citri::Dashboard::Proxy.new(
@@ -777,7 +777,7 @@ module Citri
         )
         handler ||= DaemonBridge.new(socket_path: paths[:socket_path],
                                      token_path: paths[:token_path], logger: $stderr)
-        session = Citri::Router::Session.new(token: conf.fetch('CITRI_BEARER_TOKEN', '').to_s,
+        session = Citri::Router::Session.new(token: conf.fetch('CITRI_API_KEY', '').to_s,
                                              clock: -> { Time.now.to_i })
         catalog = Citri::Router::Catalog.discover(conf.fetch('CITRI_DIR'))
         Citri::Router::Server.new(catalog: catalog, supervisor: supervisor, dashboard: dashboard,
@@ -958,9 +958,13 @@ module Citri
         user = opts['user'] || ENV['SUDO_USER'] || ENV['USER'] || login_name
         dir = opts['dir'] || Dir.pwd
         begin
+          # HF11: parse_options stores flags VERBATIM with their dash — the
+          # lookup is 'api-key' (same class as 'allowed-host' above). It used
+          # to read opts['api_key'], so `install --api-key TOK` was silently
+          # ignored and install always generated a fresh key.
           install(user: user, dir: dir, allowed_host: allowed_host, root: root,
                   conf_path: opts['conf'], service: opts['service'] || 'systemd',
-                  autoup: opts['autoup'], bearer_token: opts['bearer_token'], port: opts['port'])
+                  autoup: opts['autoup'], api_key: opts['api-key'], port: opts['port'])
         rescue Error => e
           stderr.puts("citri-control install failed: #{e.message}")
           return 1
@@ -1013,7 +1017,7 @@ module Citri
       def self.install(user:, dir:, allowed_host:, root: '/',
                        socket: '/run/citri-control/control.sock',
                        token_file: nil, audit_log: '/var/lib/citri-control/audit.jsonl',
-                       conf_path: nil, service: 'systemd', autoup: nil, bearer_token: nil, port: nil)
+                       conf_path: nil, service: 'systemd', autoup: nil, api_key: nil, port: nil)
         unless SERVICES.include?(service)
           raise Error, "--service must be one of #{SERVICES.join(', ')}"
         end
@@ -1030,9 +1034,9 @@ module Citri
           File.join(Dir.home, '.config', 'citri-control', 'token')
         end
         conf_path ||= begin
-          File.join(Dir.home(user), '.config', 'citri-control', 'install.conf')
+          File.join(Dir.home(user), '.config', 'citri-control', 'server.conf')
         rescue ArgumentError
-          File.join(Dir.home, '.config', 'citri-control', 'install.conf')
+          File.join(Dir.home, '.config', 'citri-control', 'server.conf')
         end
         values = { user: user, dir: dir, allowed_host: allowed_host, socket: socket,
                    token_file: token_file, audit_log: audit_log }
@@ -1048,24 +1052,25 @@ module Citri
         values[:bin_path] = File.join(gem_base, 'bin', 'citri-control')
         values[:ruby_bin] = RbConfig.ruby
 
-        # Bearer token (P5-D16): preserved when already present (option or
-        # existing conf), generated when absent — printed exactly once.
+        # API key (P5-D16, HF11 renamed from bearer token): preserved when
+        # already present (option or existing conf), generated when absent —
+        # printed exactly once.
         existing = nil
         if File.file?(conf_path)
           begin
-            existing = Config.load(conf_path)['CITRI_BEARER_TOKEN'].to_s
+            existing = Config.load(conf_path)['CITRI_API_KEY'].to_s
           rescue Config::Error
             existing = nil # unreadable/hand-broken conf: generate a fresh one
           end
         end
         generated = nil
-        if bearer_token && !bearer_token.empty?
-          bearer = bearer_token
+        if api_key && !api_key.empty?
+          key_value = api_key
         elsif existing && !existing.empty?
-          bearer = existing
+          key_value = existing
         else
-          bearer = SecureRandom.hex(16)
-          generated = bearer
+          key_value = SecureRandom.hex(16)
+          generated = key_value
         end
 
         # Token: create 0600 only if missing; never overwrite.
@@ -1097,7 +1102,7 @@ module Citri
                         'CITRI_CONTROL_TOKEN_FILE' => values[:token_file],
                         'CITRI_CONTROL_AUDIT_LOG' => values[:audit_log],
                         'CITRI_AUTOUP_BACKENDS' => autoup.to_s,
-                        'CITRI_BEARER_TOKEN' => bearer,
+                        'CITRI_API_KEY' => key_value,
                         'CITRI_BUSY_STRICT' => '',
                         'CITRI_AUTO_SWITCH' => '',
                         'CITRI_PORT' => port.to_s }
@@ -1107,10 +1112,10 @@ module Citri
           end
         end
         conf_text = +<<~HEADER
-          # citri-control install.conf — generated by `citri-control install`.
+          # citri-control server.conf — generated by `citri-control install`.
           # Read by citri-server (Ruby); bash launchers source it too.
           # CITRI_CONTROL_TOKEN_FILE is the daemon token's path, never the value;
-          # CITRI_BEARER_TOKEN is the one inline credential (P5-D7/R-21).
+          # CITRI_API_KEY is the one inline credential (P5-D7/R-21).
         HEADER
         # 12 keys in generated-file order: the 7 required, then the 5 optional
         # (W3-T1 order matters — Config::KEYS + Config::OPTIONAL).
@@ -1123,7 +1128,7 @@ module Citri
         puts "citri-control installed: #{unit_name} (#{service})."
         puts "  enable + start it with your init system (#{service}), then open the dashboard"
         puts '  engines start from the dashboard Controls tab (CITRI_AUTOUP_BACKENDS autostarts them)'
-        puts "bearer token (CITRI_BEARER_TOKEN): #{generated}" if generated
+        puts "api key (CITRI_API_KEY): #{generated}" if generated
         true
       end
 

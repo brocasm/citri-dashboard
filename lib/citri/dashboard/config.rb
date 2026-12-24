@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Conf-file reader (Phase 4, R-12): the installation conf written by
-# `citri-control install` to ~/.config/citri-control/install.conf. The conf is
+# `citri-control install` to ~/.config/citri-control/server.conf. The conf is
 # root-written, holds no secrets (CITRI_CONTROL_TOKEN_FILE is a path, never the
 # token), and is parsed here WITHOUT evaluation: no eval, no YAML, no
 # Shellwords — a strict line regex over seven known keys. Bash consumers `source`
@@ -16,19 +16,21 @@ module Citri
                 CITRI_CONTROL_SOCKET CITRI_CONTROL_TOKEN_FILE CITRI_CONTROL_AUDIT_LOG].freeze
       # Optional keys (Phase 5): accepted, never required, and written by the
       # installer when provided. Empty value = absent for the consumer.
-      # CITRI_BEARER_TOKEN: the monolith's session token (P5-D7); empty = every
+      # HF11: CITRI_API_KEY (renamed from CITRI_BEARER_TOKEN — the HTTP header
+      # stays `Authorization: Bearer`, the OpenAI standard): the monolith's
+      # session token (P5-D7); empty = every
       # route passes (Router::Session contract) — it is the ONE inline
       # credential the conf may hold (P5-D7/R-21); the daemon token lives at
       # CITRI_CONTROL_TOKEN_FILE (a path, never the value).
       # P5 hotfix 10: CITRI_PORT — the listen port (integer 1-65535); empty or
       # absent = the 8080 default. CLI --port/--set override it.
-      OPTIONAL = %w[CITRI_AUTOUP_BACKENDS CITRI_BEARER_TOKEN CITRI_BUSY_STRICT CITRI_AUTO_SWITCH CITRI_PORT].freeze
+      OPTIONAL = %w[CITRI_AUTOUP_BACKENDS CITRI_API_KEY CITRI_BUSY_STRICT CITRI_AUTO_SWITCH CITRI_PORT].freeze
       OPTIONAL_KEYS = OPTIONAL
 
       class Error < StandardError; end
 
       def self.default_path
-        File.join(Dir.home, '.config', 'citri-control', 'install.conf')
+        File.join(Dir.home, '.config', 'citri-control', 'server.conf')
       end
 
       # Parse the conf at `path` (default: `default_path`) into a
