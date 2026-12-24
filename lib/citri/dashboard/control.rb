@@ -554,7 +554,12 @@ module Citri
                               audit_path: paths[:audit_path], runner: runner, logger: stderr)
           daemon_thread = Thread.new { daemon.serve_thread }
           wait_for_socket(paths[:socket_path], daemon_thread)
-          server ||= build_router(conf, supervisor, paths, handler: handler)
+          # P5 hotfix 7 (cachyos-ia prod crash): the daemon keeps the runner,
+          # but the router needs the RAW supervisor — /v1/* calls mounted on
+          # it (hotfix 2 pattern: the runner is a wrapper, not the supervisor).
+          # The factory branch already yields a raw supervisor; runner.supervisor
+          # unwraps the prod fallback, same object either way.
+          server ||= build_router(conf, runner.supervisor, paths, handler: handler)
           # Autoup (W3-T3): computed BEFORE any thread so the closure captures
           # the local; started in a thread after the listener is up, so a slow
           # weight load never delays the port. Empty/absent = nothing.
