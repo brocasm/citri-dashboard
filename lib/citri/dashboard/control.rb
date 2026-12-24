@@ -607,10 +607,22 @@ module Citri
       # @spawn.call(argv, io) -> pid, @kill.call(pid, sig),
       # @reap.call(pid) -> true once reaped (probe AND reaper-block),
       # @log_io.call(backend) -> append-only log io.
+      # P5 hotfix 5: the `rackup` binstub ships with the `rackup` gem, NOT
+      # with `rack` — Gem.bin_path('rack', 'rackup') raises
+      # GemNotFoundException. Resolve the rackup gem first; only fall back to
+      # `rack`, then to bare 'rackup' (works only if it is on PATH).
+      def self.resolve_rackup
+        Gem.bin_path('rackup', 'rackup')
+      rescue Gem::GemNotFoundException
+        Gem.bin_path('rack', 'rackup')
+      rescue Gem::GemNotFoundException
+        'rackup'
+      end
+
       def self.production_supervisor(conf)
         # Under systemd with user-local gems `rackup` is not on PATH: resolve
         # the real binstub and substitute it for engine_argv's argv[0].
-        rackup_bin = (Gem.bin_path('rack', 'rackup') rescue 'rackup')
+        rackup_bin = resolve_rackup
         spawn = lambda do |argv, io|
           argv = [rackup_bin, *argv[1..]] if argv[0] == 'rackup'
           Process.spawn(*argv, out: io, err: io)

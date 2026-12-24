@@ -655,6 +655,17 @@ class ControlServeMonolithTest < Minitest::Test
     io.close
     assert_equal "engine log line\n", File.read(File.join(@dir, 'logs', 'engine-qwen4.log'))
   end
+
+  # P5 hotfix 5 regression: the rackup binstub belongs to the `rackup` gem,
+  # not `rack`. Gem.bin_path('rack', 'rackup') raises GemNotFoundException,
+  # the old rescue fell back to a bare 'rackup' (relative, not on systemd's
+  # PATH) and the engine spawn died with Errno::ENOENT before writing any log.
+  # resolve_rackup must return an ABSOLUTE, EXISTING path.
+  def test_resolve_rackup_returns_absolute_existing_path
+    path = Citri::Dashboard::Control.resolve_rackup
+    assert File.absolute_path?(path), "rackup must resolve to an absolute path, got: #{path}"
+    assert File.exist?(path), "rackup path must exist: #{path}"
+  end
 end
 
 class ControlInstallerTest < Minitest::Test
