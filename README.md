@@ -16,8 +16,9 @@ dashboard — all on the same port as the API.
 - `GET /metrics/stream` — SSE stream of the same snapshot shape (Rack 3
   streaming body, coalesced updates <= 10 Hz, 15 s keepalive, `retry: 2000`).
   503 when the subscriber cap (default 8) is reached.
-- `GET /monitor` and `/monitor/*` — committed static dashboard build
-  (default `build_root: lib/citri/dashboard/build`; absent build yields 404).
+- `GET /monitor` and `/monitor/*` — static dashboard build shipped in the
+  release gem (rebuilt by CI from `frontend/`) (default `build_root:
+  lib/citri/dashboard/build`; absent build yields 404).
 
 Everything else passes through to `Citri::Server.app` untouched. No
 `cache_session`, park or cold-cache values are fabricated: those keys stay
@@ -74,11 +75,20 @@ citri-control serve
 
 ## Installation
 
-```ruby
-gem 'citri-server'
+```sh
+gem install https://github.com/brocasm/citri-server/releases/latest/download/citri-server.gem
 ```
 
-Requires Ruby >= 3.2 and `rack ~> 3.0`.
+Version-pinned form (same asset name in every release):
+
+```sh
+gem install https://github.com/brocasm/citri-server/releases/download/v0.1.0/citri-server.gem
+```
+
+Requires Ruby >= 3.2 and `rack ~> 3.0`. The gem ships the dashboard static
+build; no local Node build step is needed. The gem is not published to
+RubyGems.org (yet), so a Gemfile `gem 'citri-server'` will not resolve
+from RubyGems.
 
 ## Usage
 
@@ -187,8 +197,9 @@ never drift.
 ## Dashboard frontend
 
 The SvelteKit app lives in `frontend/` (private; not published to npm). Its
-static build is committed under `lib/citri/dashboard/build/` and served at
-`/monitor`. Rebuilding must reproduce the committed tree.
+static build is **not committed** (gitignored under
+`lib/citri/dashboard/build/`); `/monitor` answers 404 until you build it.
+The build recipe:
 
 ```sh
 cd frontend
@@ -200,7 +211,8 @@ cp -R build/. ../lib/citri/dashboard/build/
 ```
 
 `NPM_CONFIG_CACHE` points at a writable cache (required where `/root/.npm` is
-read-only). The committed build is packaged in the gem (`lib/**/*`).
+read-only). The release gem packages whatever build is present under
+`lib/citri/dashboard/build/` (`lib/**/*`).
 
 For browser captures, run the test-only visual harness (never packaged) from
 the repository root; it serves the real Middleware with a synthetic engine on
@@ -220,11 +232,40 @@ routes: `GET /__harness/reset`,
 
 ## Development
 
+Prerequisite: the Ruby contract tests (`test/dashboard_build_test.rb`,
+`test/proxy_test.rb`, visual harness) read `lib/citri/dashboard/build/`, so
+run the frontend build recipe first (or `cd frontend && npm ci && npm run
+build` + copy).
+
 No Ruby on the host is required; run the suite via Docker:
 
 ```sh
 docker run --rm -v "$PWD":/src -w /src ruby:3.3 bash -lc \
   "gem install 'minitest:5.25.5' rake rack rackup webrick --no-document -q && rake test"
+```
+
+## Release
+
+Merge to `main` **is** the publish authorization: a PO merge produces a public
+release. On every push to `main`, the Gitea Actions release workflow bumps the
+patch version automatically, commits `chore(release): vX.Y.Z [skip ci]`, tags
+`vX.Y.Z`, and pushes both to Gitea and mirrors `main` + the tag to GitHub.
+GitHub Actions, triggered by the tag, runs `npm ci` + `npm test` + `npm run
+build` on `frontend/`, copies `frontend/build/.` into
+`lib/citri/dashboard/build/`, runs `gem build citri-server.gemspec`, and
+creates the GitHub Release with the asset `citri-server.gem`. Every push to
+`main` creates a release; there is no "merge without release".
+
+Production (cachyos-ia) keeps building from source in the `live` checkout —
+`git pull` no longer brings the build, so run the frontend build before
+`gem build` (Node >= 20.19 required on cachyos; R-6):
+
+```sh
+cd citri-server            # live branch checkout
+cd frontend && npm ci && npm run build
+rm -rf ../lib/citri/dashboard/build && mkdir -p ../lib/citri/dashboard/build
+cp -R build/. ../lib/citri/dashboard/build/
+cd .. && gem build citri-server.gemspec && gem install --local citri-server-*.gem --no-document
 ```
 
 ## Upstream proposal
