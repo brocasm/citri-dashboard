@@ -80,6 +80,39 @@ module Citri
       def self.truthy?(value)
         value.is_a?(String) && value.downcase == 'true'
       end
+
+      # HF14 hot-settings writer: flip one key's value in place (replace the
+      # existing `KEY='value'` line, or insert after the last key line when
+      # absent) and rewrite the file atomically (tmp + rename in the same
+      # directory). Other lines are never reordered or re-quoted; the single-
+      # quote shape the parser (and bash `source`) expects is preserved. Any
+      # write failure raises Config::Error — a clean refusal, never a silent
+      # crash (root-owned conf: a non-root process gets the error code back).
+      def self.set_key(path, key, value)
+        unless (KEYS + OPTIONAL).include?(key)
+          raise Error, "cannot write unknown key #{key} (allowed: #{(KEYS + OPTIONAL).join(', ')})"
+        end
+        unless File.file?(path)
+          raise Error, "cannot write #{path} - missing conf (run: citri-control install)"
+        end
+
+        line = "#{key}='#{value}'\n"
+        replaced = false
+        body = File.readlines(path, mode: 'r:UTF-8').each_with_index.map do |l, i|
+          next l unless l.match?(/\A#{key}=/)
+          replaced = true
+          line
+        end
+        body.insert(body.rindex { |l| l.match?(/\A[A-Z][A-Z0-9_]*=/) }.to_i + 1, line) unless replaced
+
+        tmp = "#{path}.#{Process.pid}.tmp"
+        File.write(tmp, body.join, mode: 'w:UTF-8')
+        File.rename(tmp, path)
+      rescue SystemCallError, IOError => e
+        raise Error, "cannot write #{path}: #{e.message}"
+      ensure
+        File.delete(tmp) if tmp && File.exist?(tmp)
+      end
     end
   end
 end

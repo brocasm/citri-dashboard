@@ -266,6 +266,12 @@ html[data-theme="light"] {
     background: var(--card); border-radius: 2px; padding: 10px 14px; font-size: 12px; margin-bottom: 10px;
   }
   .err-banner .banner-text { flex: 1; min-width: 200px; }
+  /* HF14 settings section: same rail treatment as inline-confirm, info accent. */
+  .settings-section {
+    margin-top: 14px; padding: 12px 14px; border: 1px solid var(--border);
+    border-left: 4px solid var(--info); background: var(--card); border-radius: 2px;
+  }
+  .settings-section h2 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
 }
 
 /* Reduced motion: no transitions/animations anywhere (UI-SPEC §7). */

@@ -74,3 +74,21 @@ test('controls.svelte.js holds no module-scope $state', () => {
     .filter((line) => /^\s*(let|const|var)\s/.test(line) && !/^\s{2,}/.test(line));
   assert.deepEqual(topLevel, []);
 });
+
+// --- HF14: settings section (busy_strict + auto_switch toggles) -------------
+test('ControlsView renders a Settings section with two Switch toggles', () => {
+  assert.match(controlsView, /Settings/);
+  const roots = [...controlsView.matchAll(/<Switch\.Root/g)];
+  assert.equal(roots.length, 2, 'exactly two Switch.Root toggles (busy_strict, auto_switch)');
+  assert.match(controlsView, /id="settings-busy-strict"/);
+  assert.match(controlsView, /id="settings-auto-switch"/);
+  // bits-ui Switch pattern (LiveView L114-120): onCheckedChange wiring, no on:click.
+  assert.match(controlsView, /onCheckedChange=/);
+});
+
+test('ControlsView toggles read the settings flags and write through controls', () => {
+  assert.match(controlsView, /controls\.settings/);
+  assert.match(controlsView, /controls\.setSetting\(/);
+  // The component loads the flags on mount (PUT then re-read lives in the core).
+  assert.match(controlsView, /controls\.loadSettings\(\)/);
+});

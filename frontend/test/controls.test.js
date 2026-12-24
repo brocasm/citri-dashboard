@@ -251,3 +251,85 @@ test('overlapping refreshes are aborted, never double-applied', async () => {
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(core.state.data?.v, 'B', 'last successful refresh wins');
 });
+
+// --- HF14: /control/settings (busy_strict + auto_switch hot toggles) --------
+test('core loads settings and exposes them via state', async () => {
+  const fetcher = {
+    calls: [],
+    fn(url, init) {
+      fetcher.calls.push({ url, init });
+      if (url === '/control/settings') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ busy_strict: true, auto_switch: false }) });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) });
+    }
+  };
+  const clock = fakeClock();
+  const core = createControlsCore({
+    fetchImpl: fetcher.fn, now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer
+  });
+  core.loadSettings();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(core.state.settings, { busy_strict: true, auto_switch: false });
+  assert.ok(fetcher.calls.some((c) => c.url === '/control/settings'));
+});
+
+test('setSetting PUTs JSON then re-reads settings', async () => {
+  let current = { busy_strict: false, auto_switch: false };
+  const fetcher = {
+    calls: [],
+    fn(url, init) {
+      fetcher.calls.push({ url, init });
+      if (url === '/control/settings' && init?.method === 'PUT') {
+        current = { ...current, ...JSON.parse(init.body) };
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ ...current }) });
+      }
+      if (url === '/control/settings') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ ...current }) });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) });
+    }
+  };
+  const clock = fakeClock();
+  const core = createControlsCore({
+    fetchImpl: fetcher.fn, now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer
+  });
+  core.loadSettings();
+  await new Promise((r) => setTimeout(r, 0));
+  const p = core.setSetting('busy_strict', true);
+  await p;
+  await new Promise((r) => setTimeout(r, 0));
+  const put = fetcher.calls.find((c) => c.url === '/control/settings' && c.init?.method === 'PUT');
+  assert.ok(put, 'a PUT to /control/settings was sent');
+  assert.equal(put.init.headers['content-type'], 'application/json');
+  assert.deepEqual(JSON.parse(put.init.body), { busy_strict: true });
+  assert.deepEqual(core.state.settings, { busy_strict: true, auto_switch: false });
+});
+
+test('setSetting failure surfaces an error and keeps prior settings', async () => {
+  let failPut = true;
+  const fetcher = {
+    calls: [],
+    fn(url, init) {
+      fetcher.calls.push({ url, init });
+      if (url === '/control/settings' && init?.method === 'PUT') {
+        if (failPut) return Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({ error: 'conf write failed' }) });
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ busy_strict: true, auto_switch: false }) });
+      }
+      if (url === '/control/settings') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ busy_strict: false, auto_switch: false }) });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) });
+    }
+  };
+  const clock = fakeClock();
+  const core = createControlsCore({
+    fetchImpl: fetcher.fn, now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer
+  });
+  core.loadSettings();
+  await new Promise((r) => setTimeout(r, 0));
+  await core.setSetting('busy_strict', true);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.ok(core.state.settingsError, 'a settings error is surfaced');
+  assert.deepEqual(core.state.settings, { busy_strict: false, auto_switch: false }, 'prior settings kept');
+});

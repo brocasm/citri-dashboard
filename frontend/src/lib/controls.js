@@ -6,6 +6,7 @@ export function createControlsCore(options = {}) {
   const {
     statusUrl = '/control/status',
     actionUrl = '/control/action',
+    settingsUrl = '/control/settings',
     pollMs = 5000,
     fetchImpl = (url, init) => fetch(url, init),
     now = () => Date.now(),
@@ -20,12 +21,14 @@ export function createControlsCore(options = {}) {
   let pendingKind = null;
   let updatedAt = null;
   let daemonDown = false;
+  let settings = null; // HF14: { busy_strict, auto_switch } from /control/settings
+  let settingsError = null;
   let pollTimer = null;
   let inFlight = null; // abort controller of the running refresh
   let stopped = true;
 
   function emit() {
-    onChange({ data, error, busy, pendingKind, updatedAt, daemonDown });
+    onChange({ data, error, busy, pendingKind, updatedAt, daemonDown, settings, settingsError });
   }
 
   // Poll/refresh. Overlapping refreshes are aborted; every failure (network,
@@ -98,6 +101,53 @@ export function createControlsCore(options = {}) {
       });
   }
 
+  // HF14: read the settings flags (best-effort: a failure leaves settings
+  // null and is surfaced through settingsError, never daemonDown). Also
+  // marks the core as running so late replies are not discarded — the
+  // component may call it before start().
+  function loadSettings() {
+    stopped = false;
+    return Promise.resolve()
+      .then(() => fetchImpl(settingsUrl, { cache: 'no-store' }))
+      .then((response) => {
+        if (!response || !response.ok) throw new Error('settings non-2xx');
+        return response.json();
+      })
+      .then((value) => {
+        if (stopped) return;
+        settings = { busy_strict: value.busy_strict === true, auto_switch: value.auto_switch === true };
+        settingsError = null;
+        emit();
+      })
+      .catch(() => {
+        if (stopped) return;
+        settingsError = 'settings unavailable';
+        emit();
+      });
+  }
+
+  // HF14: flip one flag — PUT the JSON body, then re-read so the toggle
+  // reflects the server (and its persisted conf), never an optimistic guess.
+  function setSetting(name, value) {
+    return Promise.resolve()
+      .then(() =>
+        fetchImpl(settingsUrl, {
+          method: 'PUT',
+          cache: 'no-store',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ [name]: value })
+        })
+      )
+      .then((response) => {
+        if (!response || !response.ok) throw new Error('settings PUT non-2xx');
+        return loadSettings();
+      })
+      .catch(() => {
+        settingsError = `settings ${name} failed`;
+        emit();
+      });
+  }
+
   function start() {
     if (!stopped) return;
     stopped = false;
@@ -119,8 +169,10 @@ export function createControlsCore(options = {}) {
     stop,
     refresh,
     action,
+    loadSettings,
+    setSetting,
     get state() {
-      return { data, error, busy, pendingKind, updatedAt, daemonDown };
+      return { data, error, busy, pendingKind, updatedAt, daemonDown, settings, settingsError };
     }
   };
 }

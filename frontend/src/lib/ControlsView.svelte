@@ -1,4 +1,5 @@
 <script>
+  import { Switch } from 'bits-ui';
   import { ENGINE_STATE_VARIANT, engineState, currentBackend, timeLabel, EM_DASH } from '#lib/derive.js';
 
   let { controls, engine = null } = $props();
@@ -75,6 +76,27 @@
       if (state === 'running') openConfirm('switch');
     }
   }
+
+  // HF14 settings: read from the core (loaded on mount via $effect below),
+  // written through setSetting (PUT then re-read — the server value wins,
+  // never optimistic).
+  const settings = $derived(controls.settings);
+  const settingsErrorText = $derived(controls.settingsError);
+  const busyStrictOn = $derived(settings?.busy_strict === true);
+  const autoSwitchOn = $derived(settings?.auto_switch === true);
+  const settingsEnabled = $derived(!daemonDown);
+
+  $effect(() => {
+    controls.loadSettings();
+  });
+
+  function onBusyStrictChange(next) {
+    controls.setSetting('busy_strict', next).catch(() => {});
+  }
+
+  function onAutoSwitchChange(next) {
+    controls.setSetting('auto_switch', next).catch(() => {});
+  }
 </script>
 
 <svelte:window onkeydown={onKeydown} />
@@ -121,6 +143,36 @@
     <button type="button" class="btn warning" disabled={!restartEnabled} onclick={() => openConfirm('restart')}>Restart</button>
   </div>
   <p class="side-line">Stop and hot-switch always confirm. Restart confirms too (recommended for consistency). Buttons disable while an action is in flight.</p>
+
+  <section class="settings-section" aria-label="Settings" aria-busy={busy}>
+    <h2>Settings</h2>
+    <div class="drops-control" style="margin-top:8px;">
+      <Switch.Root
+        id="settings-busy-strict"
+        class="drops-pill"
+        checked={busyStrictOn}
+        disabled={!settingsEnabled}
+        onCheckedChange={onBusyStrictChange}
+        aria-labelledby="settings-busy-strict-label"
+      ><span class="drops-knob"></span></Switch.Root>
+      <span id="settings-busy-strict-label" class="text-muted">Strict mode — refuse cross-model requests (409)</span>
+    </div>
+    <div class="drops-control" style="margin-top:8px;">
+      <Switch.Root
+        id="settings-auto-switch"
+        class="drops-pill"
+        checked={autoSwitchOn}
+        disabled={!settingsEnabled}
+        onCheckedChange={onAutoSwitchChange}
+        aria-labelledby="settings-auto-switch-label"
+      ><span class="drops-knob"></span></Switch.Root>
+      <span id="settings-auto-switch-label" class="text-muted">Auto-switch — load the requested engine on demand</span>
+    </div>
+    {#if settingsErrorText}
+      <p class="side-line" role="alert">{settingsErrorText}</p>
+    {/if}
+    <p class="side-line">Hot toggles — applied immediately and persisted to the server conf.</p>
+  </section>
 
   {#if confirmKind !== null}
     <div class="inline-confirm" role="alertdialog" aria-modal="false" aria-labelledby="controls-confirm-title">
