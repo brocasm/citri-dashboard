@@ -78,3 +78,27 @@ T1 avant le déploiement live (migration conf). T6 (refacto) peut précéder T7/
 si le PO valide la proposition — les polish T7/T8 risquent d'être absorbeb par
 le refacto. T9 dépend de l'arbitrage PO (routeur vs upstream). T10 indépendant,
 en fin de file.
+
+## Arbitrages PO (2026-12-24, post-reviews 06-BACKLOG-REVIEW + 06-SUPERPOWERS-PONYTAIL-AUDIT)
+
+1. **HF14 auto_switch**: IMPLÉMENTER la logique auto-switch (~20 lignes, squelette
+   backend_for/fallback router.rb L159-181) + toggle câblé. Pas de toggle fantôme.
+2. **HF15 compteur**: requêtes ROUTÉES vers ce backend (~5 lignes dans `completions` à
+   l'entrée, sémantique honnête). Uptime: `started_at` dans supervisor.rb (clock injecté).
+   IP/port: affichage frontend pur. Chemin données: enfant arbitre daemon vs direct (documenter).
+3. **HF16 RAM**: carte « RAM Dashboard+Router combined » = VmRSS du process serveur
+   (router+dashboard hébergés dans un seul process — recorder lit déjà /proc/self).
+   La donnée EXISTE; ajouter la carte. Refacto hiérarchie cartes multi-valeurs inchangé.
+4. **HF19 périmètre**: abréviations Mio/Kio/Bio/Tio PARTOUT SAUF le contexte
+   (totalsView + RequestsView; contextInfo garde chiffres exacts). fmtCount étendu, base 10.
+5. **HF17 queue**: compteur routeur (~10 lignes, « acceptées mais pas servies ») +
+   issue upstream citri-core pour queue_length réel. Retirer le compteur si upstream livre.
+
+Corrections review à intégrer aux specs:
+- HF18: retirer l'affirmation « phaseColor non appliquée » (le jus suit déjà la phase);
+  résidu réel = `--citron-peel` + `--citron-juice-dark` hardcodés (Citron.svelte L64-65);
+  renommer "pieces" dans decodeInfo texte ET aria (derive.js L61/L64) + LiveView L155.
+- HF14: endpoint `/control/settings` à ajouter (router.rb L62 dispatch), `attr_accessor
+  :busy_strict`, writer conf ~15 lignes (droits root — prévoir refus propre si non-root).
+- Baseline gate: la commande officielle repo (gem install ...) est VERTE 298/1897 —
+  NE PAS utiliser bundle install (Gemfile.lock non tracké, échecs artificiels).

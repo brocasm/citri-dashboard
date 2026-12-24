@@ -75,6 +75,14 @@ Règle PO (2026-12-24) : **un seul enfant coding-local à la fois** ; toute dema
 - Pour chaque backend afficher: adresse IP locale (127.0.0.1), port utilisé (le port réservé du child), requêtes totales traitées, uptime.
 - Backend: `supervisor.status` expose déjà pid/port/state; ajouter uptime (start time) + compteur requêtes par backend (recorder ou supervisor). Extension du payload `/control/status` backends[].
 
+## Arbitrages PO 2026-12-24 (voir 06-PLAN.md pour le détail)
+
+- HF14: implémenter auto-switch (~20 lignes) — pas de toggle fantôme.
+- HF15: compteur = requêtes routées vers ce backend (~5 lignes).
+- HF16: carte RAM Dashboard+Router combined (VmRSS process serveur — donnée existe).
+- HF19: abréviations partout sauf contexte.
+- HF17: compteur routeur + issue upstream.
+
 ## Procédure de dispatch (rappel)
 1. Vérifier qu'aucun enfant `combo-coding-local` n'est `running` (`list_agents`).
 2. Dispatcher UN enfant avec le prompt du backlog.
