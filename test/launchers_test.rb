@@ -68,4 +68,13 @@ class LaunchersTest < Minitest::Test
     assert_equal 1, status.exitstatus
     assert_match(/install\.conf/, err)
   end
+
+  # W3-T3: run_dashboard.sh is a compatibility wrapper for the monolith —
+  # it must NOT start a second public port (no `rackup ... 8082`).
+  def test_run_dashboard_is_a_compat_wrapper_without_second_port
+    body = File.read(File.join(EXAMPLES_DIR, 'run_dashboard.sh'))
+    refute_match(/8082/, body, 'run_dashboard.sh must not open a second public port')
+    refute_match(/rackup/, body, 'run_dashboard.sh must exec the monolith, not rackup')
+    assert_match(/citri-control serve/, body)
+  end
 end

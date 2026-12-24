@@ -233,4 +233,20 @@ class RouterSupervisorTest < Minitest::Test
     assert_equal false, res[:ok]
     assert_equal 'invalid_backend', res[:code]
   end
+  # W3-T3: autoup! starts the listed backends in order; an unknown name warns
+  # and is skipped (never a boot failure).
+  def test_autoup_starts_listed_backends_in_order_and_skips_unknown
+    # Logger stand-in: the daemon's stderr is a StringIO (no public #warn),
+    # so autoup! goes through Kernel.warn by default and takes `logger:` here.
+    warnings = []
+    logger = Object.new
+    logger.define_singleton_method(:warn) { |msg| warnings << msg }
+    @supervisor.autoup!(['bogus', 'qwen4', 'muse'], logger: logger)
+    assert_equal ['/tmp/config_qwen4.ru', '/tmp/config_muse.ru'],
+                 @spawns.map { |s| s[:argv].find { |a| a.start_with?('/tmp/config_') } }
+    assert_equal 'ready', @supervisor.status('qwen4')[:state]
+    assert_equal 'ready', @supervisor.status('muse')[:state]
+    assert_equal 1, warnings.size
+    assert_match(/bogus/, warnings.first)
+  end
 end

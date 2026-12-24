@@ -559,24 +559,40 @@ module Citri
           daemon_thread = Thread.new { daemon.serve_thread }
           wait_for_socket(paths[:socket_path], daemon_thread)
           server ||= build_router(conf, supervisor, paths, handler: handler)
+          # Autoup (W3-T3): computed BEFORE any thread so the closure captures
+          # the local; started in a thread after the listener is up, so a slow
+          # weight load never delays the port. Empty/absent = nothing.
+          autoup = conf.fetch('CITRI_AUTOUP_BACKENDS', '').to_s.split(',').map(&:strip).reject(&:empty?)
+          autoup_thread = nil
+          unless autoup.empty?
+            sup = supervisor.respond_to?(:autoup!) ? supervisor : supervisor.public_method(:supervisor).call
+            names = autoup
+            log = stderr
+            autoup_thread = Thread.new { sup.autoup!(names, logger: log) }
+            autoup_thread.abort_on_exception = true
+          end
           if async
             # --port 0 with a conf: ephemeral test/dev mode — start the HTTP
             # server, print the bound port, and return while it runs.
+            # No daemon teardown here: the process keeps running (daemon,
+            # server and autoup threads stay alive).
             webrick = start_server(server, port)
             stdout.puts("citri-server: listening on http://127.0.0.1:#{webrick.config[:Port]}")
             return 0
           end
           bind_server(server, port) do |webrick, http_port|
             stdout.puts("citri-server: listening on http://127.0.0.1:#{http_port}")
+            autoup_thread&.join(0.01)
             webrick.start
           end
           0
         rescue Config::Error => e
           stderr.puts("citri-control serve failed: #{e.message}")
           1
-        ensure
-          daemon&.stop unless async
-          daemon_thread&.kill unless async
+        else
+          # Blocking mode only: tear the daemon down when serve returns.
+          daemon&.stop
+          daemon_thread&.kill
         end
       end
 

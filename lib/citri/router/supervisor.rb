@@ -134,6 +134,24 @@ module Citri
         @engines.find { |_name, entry| entry[:state] == 'ready' }
       end
 
+      # Autostart (W3-T3): start each listed backend in order after the HTTP
+      # listener is up. Unknown names warn and are skipped; a failed start
+      # warns too — never a boot failure. Sequential by design: order is kept.
+      # `names` is a list of backend names; `logger` must answer `warn`.
+      def autoup!(names, logger: Kernel)
+        names.each do |name|
+          unless @catalog[name]
+            logger.warn("citri-server: autoup: unknown backend #{name.inspect} - skipped")
+            next
+          end
+
+          result = start(name)
+          next if result[:ok]
+
+          logger.warn("citri-server: autoup: #{name} failed (#{result[:code]}): #{result[:error]}")
+        end
+      end
+
       # TERM every live child, then wait. Idempotent, safe from at_exit.
       def shutdown!
         return if @shutdown_done

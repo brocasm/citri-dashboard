@@ -25,40 +25,47 @@ Everything else passes through to `Citri::Server.app` untouched. No
 `null` until the optional upstream hook lands (see
 `docs/upstream-cache-session.md`).
 
-## Two-process topology (Phase 2)
+## One-process topology (Phase 5)
 
-The dashboard runs as a separate process from the engine, so it stays up
-while the engine is stopped or restarted:
+`citri-control serve` runs the unified monolith: the router (OpenAI-compatible
+API + `/v1/*` engine forwarding), the static dashboard, the metrics proxy and
+the control daemon are ONE process on ONE port. Engine runs are internal
+children supervised by the router — no systemd units, no sudo, no second
+process.
 
-| Process | Port | Serves |
+| Surface | Port | Serves |
 |---------|------|--------|
-| Engine (`examples/config_qwen4.ru`, `config_muse.ru` with `Citri::Dashboard::Publisher`) | 8080 | OpenAI API + chat UI; `/metrics` and `/metrics/stream` for loopback peers only |
-| Dashboard (`examples/run_dashboard.sh` → `examples/config_dashboard.ru`) | 8082 | `/monitor*` static UI, `/metrics` + `/metrics/stream` proxied from the publisher, `/control/*` |
+| Monolith (`citri-control serve`, default) | 8080 (`--port`) | OpenAI API + chat UI forwarded to the mounted engine, `/monitor*` static UI, `/metrics` + `/metrics/stream` (proxied or served), `/control/*` |
 
-The dashboard never imports `citri` and never holds a Recorder; it forwards
-`/metrics` and relays the SSE stream from `CITRI_PUBLISHER_URL` (default
-`http://127.0.0.1:8080`). Engine down → `/metrics` on the dashboard answers
-`503 {"error":"engine unavailable"}` and `/monitor` keeps serving.
-
-Rollback to the Phase-1 single-process shape is one line per engine
-`config.ru`: `use Citri::Dashboard::Publisher` → `use Citri::Dashboard::Middleware`
-restores `/metrics`, `/metrics/stream` and `/monitor` on the engine port;
-`llm-lab.service` still runs the old shape unchanged.
+- Engine down → `/metrics` answers `503 {"error":"engine unavailable"}` and
+  `/monitor` keeps serving; the dashboard survives engine stop/start.
+- `CITRI_AUTOUP_BACKENDS='qwen4,muse'` starts the listed engines right after
+  the port is up, in a background thread (slow weight loads never delay the
+  port); unknown names warn and are skipped, never a boot failure.
+- `examples/run_dashboard.sh` is a compatibility wrapper that execs
+  `citri-control serve` (no second public port); `examples/config_dashboard.ru`
+  remains for manual debugging only.
+- `examples/run_citri.sh <engine> <mode>` is kept for manual single-engine
+  debugging outside the monolith.
 
 ## Control daemon
 
-`citri-control` is the stdlib-only control daemon (Phase 2, Wave 3): a 0600
-unix socket, newline-delimited JSON requests, sudoers-restricted `systemctl`
-calls and a JSONL audit log.
+`citri-control` is the control daemon and installer (Phase 5): a 0600 unix
+socket, newline-delimited JSON requests, a JSONL audit log, and one
+unprivileged service unit — the controller process itself. Engine control goes
+straight to the router supervisor; nothing calls `systemctl` or `sudo`.
 
 ```sh
 # Provision the token out of band (never commit it):
 install -m 600 /dev/null ~/.config/citri-control/token
 openssl rand -hex 32 > ~/.config/citri-control/token
 
-# Render the systemd units + sudoers drop-in, and write the install conf
-# ~/.config/citri-control/install.conf (root, on the target host):
-sudo citri-control install --allowed-host 100.144.33.185,cachyos-ia.netbird.grevire
+# Render the controller unit (systemd or openrc) + write the install conf
+# ~/.config/citri-control/install.conf (root, on the target host).
+# --autoup lists backends to start at boot; the bearer token is generated
+# and printed exactly once when absent.
+sudo citri-control install --allowed-host 100.144.33.185,cachyos-ia.netbird.grevire \
+  --service systemd --autoup qwen4,muse
 
 # Run it by hand (development) — paths come from the install conf:
 citri-control serve
@@ -68,10 +75,11 @@ citri-control serve
 - Audit log: `/var/lib/citri-control/audit.jsonl` (JSONL, one line per attempt,
   mirrored to stderr; the token is never logged).
 - Actions: `status`, `start`, `stop`, `restart`, `switch` (the last three need
-  `"confirm": true`). Only the eight enumerated `systemctl` commands are
-  reachable through sudo; `is-active` needs no sudo.
-- `citri-control remove` disables the units and deletes the five installed
-  files but keeps the token.
+  `"confirm": true`).
+- `citri-control remove` deletes the controller unit; token and conf are kept.
+- Auth: every monolith route requires `Authorization: Bearer <token>`
+  (`CITRI_BEARER_TOKEN`); the dashboard surface uses the `HttpOnly` session
+  cookie after login, SSE included.
 
 ## Installation
 
@@ -140,7 +148,8 @@ Without `allowed_host:`, only loopback `Host` values (`localhost`, `127.0.0.1`,
 
 ### Install configuration (`~/.config/citri-control/install.conf`)
 
-`citri-control install` writes one conf file with exactly these seven keys:
+`citri-control install` writes one conf file: seven required keys, then four
+optional ones:
 
 ```sh
 CITRI_USER='kirosbr'
@@ -150,16 +159,33 @@ CITRI_PUBLISHER_URL='http://127.0.0.1:8080'
 CITRI_CONTROL_SOCKET='/run/citri-control/control.sock'
 CITRI_CONTROL_TOKEN_FILE='/home/kirosbr/.config/citri-control/token'
 CITRI_CONTROL_AUDIT_LOG='/var/lib/citri-control/audit.jsonl'
+CITRI_AUTOUP_BACKENDS='qwen4,muse'   # optional: engines to start at boot
+CITRI_BEARER_TOKEN='...'             # optional: the ONE inline credential
+CITRI_BUSY_STRICT=''                 # optional: strict busy handling
+CITRI_AUTO_SWITCH=''                 # optional
 ```
 
-- **Who writes it:** `sudo citri-control install` only (root, mode 0644). To
-  change an installation value, re-run `install` with the new option.
-- **No secrets:** `CITRI_CONTROL_TOKEN_FILE` is the token's *path*; the token
-  itself stays 0600 and never appears in the conf.
-- The launchers (`examples/run_citri.sh`, `examples/run_dashboard.sh`) and the
-  control daemon read this file; the `.ru` files read it through
-  `Citri::Dashboard::Config.load`. A missing conf, or one whose `CITRI_DIR`
-  does not match the checkout, stops startup loudly with the remedy.
+| Key | Required | Meaning |
+|-----|----------|---------|
+| `CITRI_USER` | yes | Service user (unit `User=`, conf/token ownership). |
+| `CITRI_DIR` | yes | Checkout root; launchers verify it matches theirs. |
+| `CITRI_ALLOWED_HOST` | yes | Comma-separated Host authorities accepted beside loopback. |
+| `CITRI_PUBLISHER_URL` | yes | Engine-side metrics publisher the dashboard proxies. |
+| `CITRI_CONTROL_SOCKET` | yes | Control unix socket path (0600). |
+| `CITRI_CONTROL_TOKEN_FILE` | yes | Path to the daemon token (path, never the value). |
+| `CITRI_CONTROL_AUDIT_LOG` | yes | JSONL audit log path. |
+| `CITRI_AUTOUP_BACKENDS` | no | Comma-separated backends started after the port is up. |
+| `CITRI_BEARER_TOKEN` | no | Bearer token for every monolith route; empty = routes pass. |
+| `CITRI_BUSY_STRICT` | no | `true` = strict busy handling on `/v1/*`. |
+| `CITRI_AUTO_SWITCH` | no | Reserved. |
+
+- **Who writes it:** `citri-control install` only (root, mode 0644). To change
+  an installation value, re-run `install` with the new option.
+- **No secrets:** `CITRI_CONTROL_TOKEN_FILE` is the token's *path*; the daemon
+  token stays 0600. `CITRI_BEARER_TOKEN` is the one inline credential.
+- The monolith and the launchers read this file; the `.ru` files read it
+  through `Citri::Dashboard::Config.load`. A missing conf, or one whose
+  `CITRI_DIR` does not match the checkout, stops startup loudly with the remedy.
 - Engine parameters are not in the conf and not in the environment: they are
   literals in `examples/config_*.ru` (model, draft, mmproj, context size,
   reasoning, cache, mode). Edit the `.ru` to change them.

@@ -1,13 +1,12 @@
 # frozen_string_literal: true
-# Dashboard config.ru (citri-server.service → run_dashboard.sh).
-# Separate process (0.0.0.0:8082) serving the static /monitor build,
-# forwarding /metrics and /metrics/stream to the engine-side Publisher, and
-# owning /control/*. No `require 'citri'`, no engine, no Recorder: the
-# dashboard survives engine stop/start.
+# Standalone dashboard .ru (kept for manual debugging; the monolith
+# `citri-control serve` is the production path and serves the dashboard
+# itself on its single port).
 #
-# publisher_url, control socket, token path and allowed_host all come from the
-# install conf written by `sudo citri-control install`. Nothing is read from
-# the environment.
+# publisher_url, allowed_host and the control paths all come from the install
+# conf written by `citri-control install`. Nothing is read from the
+# environment. No second public port is launched by examples/run_dashboard.sh
+# anymore — that script now execs `citri-control serve`.
 require 'citri/dashboard'
 conf = Citri::Dashboard::Config.load
 run Citri::Dashboard::Proxy.new(

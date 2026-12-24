@@ -460,6 +460,19 @@ class ControlServeMonolithTest < Minitest::Test
       @calls << ['switch', backend]
       { ok: true, code: nil }
     end
+
+    # Autoup contract (W3-T3): starts known backends in order; unknown names
+    # warn and are skipped, never recorded as a call. `names` is a list.
+    def autoup!(names, logger: $stderr)
+      names.each do |name|
+        unless %w[qwen4 muse].include?(name)
+          logger.puts("citri-server: autoup: unknown backend #{name.inspect} - skipped")
+          next
+        end
+
+        @calls << ['start', name]
+      end
+    end
   end
 
   def setup
@@ -491,6 +504,14 @@ class ControlServeMonolithTest < Minitest::Test
       ['serve', '--conf', @conf, '--port', '0'], stdout: out, stderr: err, **opts
     )
     [code, out, err]
+  end
+
+  def wait_until
+    50.times do
+      return true if yield
+      sleep 0.02
+    end
+    false
   end
 
   # USAGE must mention --port (the new serve flag).
@@ -527,6 +548,42 @@ class ControlServeMonolithTest < Minitest::Test
     assert_equal '200', res.code
     assert_equal true, JSON.parse(res.body)['ok']
     assert_includes @supervisor.calls, ['start', 'muse']
+  end
+
+  # W3-T3: CITRI_AUTOUP_BACKENDS starts the listed engines after the HTTP
+  # listener is up, in list order. The fake supervisor records the calls.
+  def test_serve_autoup_starts_listed_backends_in_order
+    File.write(@conf, "CITRI_AUTOUP_BACKENDS='qwen4,muse'\n", mode: 'a')
+    serve(supervisor: @supervisor)
+    wait_until { @supervisor.calls.include?(['start', 'muse']) }
+    assert_equal [['start', 'qwen4'], ['start', 'muse']], @supervisor.calls
+  end
+
+  # An unknown name warns and is skipped; a known one still starts. Never a
+  # boot failure (serve still exited 0).
+  def test_serve_autoup_unknown_backend_warns_and_skips
+    File.write(@conf, "CITRI_AUTOUP_BACKENDS='bogus,qwen4'\n", mode: 'a')
+    err = StringIO.new
+    code = Citri::Dashboard::Control.cli(
+      ['serve', '--conf', @conf, '--port', '0'],
+      stdout: StringIO.new, stderr: err, supervisor: @supervisor
+    )
+    assert_equal 0, code
+    wait_until { @supervisor.calls.include?(['start', 'qwen4']) }
+    assert_equal [['start', 'qwen4']], @supervisor.calls
+    assert_match(/bogus/, err.string)
+  end
+
+  # Empty or absent CITRI_AUTOUP_BACKENDS: nothing is started.
+  def test_serve_autoup_empty_or_absent_starts_nothing
+    serve(supervisor: @supervisor)
+    sleep 0.2
+    assert_empty @supervisor.calls
+
+    File.write(@conf, "CITRI_AUTOUP_BACKENDS=''\n", mode: 'a')
+    serve(supervisor: FakeSupervisor.new)
+    sleep 0.2
+    assert_empty @supervisor.calls
   end
 
   # The daemon keeps its unix socket; a direct daemon request still works.
