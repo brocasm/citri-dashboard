@@ -75,6 +75,13 @@ Règle PO (2026-12-24) : **un seul enfant coding-local à la fois** ; toute dema
 - Pour chaque backend afficher: adresse IP locale (127.0.0.1), port utilisé (le port réservé du child), requêtes totales traitées, uptime.
 - Backend: `supervisor.status` expose déjà pid/port/state; ajouter uptime (start time) + compteur requêtes par backend (recorder ou supervisor). Extension du payload `/control/status` backends[].
 
+### HF-LOGIN-FIX — Router L56 intercepte /dashboard/login (bug bloquant PO, URGENT)
+- **Bug confirmé container e2e** : `lib/citri/router.rb` L56 `return not_implemented if path == '/dashboard/login' || path == '/dashboard/logout'` tue la Session.
+- Avec token : Session renvoie Array → L54 catch → L56 mort. **Token vide** (dev/test) : Session nil → L56 → **501 Unsupported method ('POST')** = erreur vue par PO.
+- HF13 a ajouté `login_response` Session sans voir que L56 bloquait la route.
+- **Fix** : supprimer L56, la Session owns la route. Tests GET/POST container.
+- **Dispatché** : `hf-login-fix-exec` (arrêt pour mono-slot, à rejouer après T4). Cartographie conservée.
+
 ## Arbitrages PO 2026-12-24 (voir 06-PLAN.md pour le détail)
 
 - HF14: implémenter auto-switch (~20 lignes) — pas de toggle fantôme.
