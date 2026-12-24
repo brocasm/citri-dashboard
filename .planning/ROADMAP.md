@@ -14,22 +14,22 @@
 - [x] R-05: Controls UI — new "Controls" tab: backend selector, Start/Stop/Restart, engine state, confirmation + audit log
 - [x] R-06: Deploy on cachyos-ia — second systemd service + control daemon, PO gate (deployed; UAT browser checks remain PO)
 
-### Phase 3: CI Release Automation (Planned)
+### Phase 3: CI Release Automation (Completed ✅ 2026-12-24)
 
 PO-approved 2026-12-23: CI builds frontend + gem at release time so the
 published artifact is ready for `gem install` with no local build step.
 
-- [ ] R-07: Build uncommitted — `lib/citri/dashboard/build/` gitignored +
+- [x] R-07: Build uncommitted — `lib/citri/dashboard/build/` gitignored +
   untracked (purges the 10 stale orphan assets); frontend tree rebuilt by CI
-- [ ] R-08: Gitea Actions — test gate on PRs to `dev` (Ruby Docker + frontend);
+- [x] R-08: Gitea Actions — test gate on PRs to `dev` (Ruby Docker + frontend);
   release workflow on push to `main`: auto patch bump → commit → tag `vX.Y.Z`
   → sync mirror (main + tag) to GitHub
-- [ ] R-09: GitHub Actions release on tag `v*` — npm ci → tests → build →
+- [x] R-09: GitHub Actions release on tag `v*` — npm ci → tests → build →
   copy into build root → `gem build` → GitHub Release with `.gem` artifact
   (RubyGems.org optional later add-on, one-line publish step)
-- [ ] R-10: README restructure — Installation = one-liner release-URL install;
+- [x] R-10: README restructure — Installation = one-liner release-URL install;
   build recipe moved to Development; new Release section
-- [ ] R-11: Verification — workflow dry-runs, clean-tree gem build, PO manual
+- [x] R-11: Verification — workflow dry-runs, clean-tree gem build, PO manual
   gate: first merge on main → bump → tag → mirror → Release artifact installs
 
 ### Phase 4: Configuration sans variables d'environnement (Completed ✅ 2026-12-24)

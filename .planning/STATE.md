@@ -46,6 +46,7 @@ progress:
 - Repos renamed by PO on Gitea (Grevire/citri-server) + GitHub (brocasm/citri-server); local remotes updated; dev pushed to Gitea.
 - cachyos-ia: /home/kirosbr/citri-server-live, units updated, gem reinstalled.
 
-## Phase 3 — CI Release Automation (next, PO go 2026-12-24)
-- PLAN.md on disk; repo names updated to citri-server (Gitea + GitHub) per rename.
-- Order decided: Phase 3 first (protects Phase 5 refonte), then Phase 5 (discuss → plan → execute).
+## Phase 3 — CI Release Automation (Completed 2026-12-24)
+- Waves 1-3 merged on dev (ce6734a): build untracked + README release docs (854dd9a), Gitea Actions ci.yml + release.yml (45b8fd9), GitHub Actions release.yml + local sim (ce6734a).
+- Suite green on dev with rebuilt build (193 runs / 1515 assertions). Frontend 79 tests. YAML parses verified. Local release sim passed (gem contains build/index.html, guard fails correctly without build).
+- PO checkpoints remaining: P3 real tag run on main (first merge), P4 real PR gate run, P5 main branch protection. Secrets in place: CI_GITEA_TOKEN (=RELEASE_TOKEN) + GH_MIRROR_TOKEN on Gitea repo.
