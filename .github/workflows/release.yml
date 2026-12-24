@@ -1,0 +1,52 @@
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: frontend tests + build
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci
+          npm test
+          npm run build
+      - name: copy build into gem tree
+        run: |
+          set -euo pipefail
+          rm -rf lib/citri/dashboard/build
+          mkdir -p lib/citri/dashboard/build
+          cp -R frontend/build/. lib/citri/dashboard/build/
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+      - name: version check, gem build, package guard
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#v}"
+          ruby -Ilib -rcitri/dashboard/version -e \
+            'abort "tag #{ARGV[0]} != VERSION #{Citri::Dashboard::VERSION}" unless Citri::Dashboard::VERSION == ARGV[0]' "$tag"
+          gem build citri-server.gemspec
+          gem spec citri-server-*.gem files | grep -q 'lib/citri/dashboard/build/index.html' \
+            || { echo "gem is missing the dashboard build"; exit 1; }
+          cp citri-server-*.gem citri-server.gem
+      - name: create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" citri-server.gem --clobber
+          else
+            gh release create "$tag" citri-server.gem --title "$tag" --generate-notes
+          fi
