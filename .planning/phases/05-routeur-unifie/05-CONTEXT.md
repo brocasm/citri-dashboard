@@ -52,6 +52,12 @@ Chaque `.ru` déclare une liste `MODELS` (constante ou variable) des modèles qu
 - Les `.ru` engines gagnent une liste `MODELS`.
 - La conf d'install Phase 4 gagne `CITRI_AUTOUP_BACKENDS` + `CITRI_BEARER_TOKEN`.
 
+## Décisions post-research (PO, 2026-12-24)
+
+- **Bearer** : nouvelle clé inline `CITRI_BEARER_TOKEN` dans install.conf (valeur en clair, choix PO assumé).
+- **Sans token** : loopback sans auth (127.0.0.1 autorisé sans token, le reste refusé) — pratique en dev local.
+- **Backend occupé** : opt-in **global au serveur**. Par défaut (opt-in OFF) : un nouveau modèle demandé pendant qu'un moteur tourne → **redirect auto vers le modèle chargé** (pas de 409). Opt-in ON : comportement strict (409 busy). Le flag auto-switch (défaut false, acté en explore) pilote ce comportement global.
+
 ## Ouverts pour research/plan
 
 - R-1 : comment le routeur parse le `.ru` sans charger (regex vs eval contrôlé vs AST) — trancher au plan.
