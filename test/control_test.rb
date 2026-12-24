@@ -479,7 +479,7 @@ class ControlDaemonTest < Minitest::Test
   # --- Phase 4 W1-T3: serve paths come from the conf, not the environment ---
 
   def test_serve_paths_ignores_env_and_reads_the_conf
-    conf = File.join(@dir, 'install.conf')
+    conf = File.join(@dir, 'server.conf')
     File.write(conf, <<~CONF)
       CITRI_USER='deploy'
       CITRI_DIR='/srv/citri'
@@ -503,7 +503,7 @@ class ControlDaemonTest < Minitest::Test
   def test_cli_serve_with_missing_conf_exits_1_with_install_remedy
     stderr = StringIO.new
     code = Citri::Dashboard::Control.cli(
-      ['serve', '--conf', '/nonexistent/install.conf'], stdout: StringIO.new, stderr: stderr
+      ['serve', '--conf', '/nonexistent/server.conf'], stdout: StringIO.new, stderr: stderr
     )
     assert_equal 1, code
     assert_match(/citri-control install/, stderr.string)
@@ -578,7 +578,7 @@ class ControlServeMonolithTest < Minitest::Test
 
   def setup
     @dir = Dir.mktmpdir('citri-serve-test')
-    @conf = File.join(@dir, 'install.conf')
+    @conf = File.join(@dir, 'server.conf')
     File.write(@conf, <<~CONF)
       CITRI_USER='deploy'
       CITRI_DIR='#{@dir}'
@@ -587,7 +587,7 @@ class ControlServeMonolithTest < Minitest::Test
       CITRI_CONTROL_SOCKET='#{@dir}/monolith.sock'
       CITRI_CONTROL_TOKEN_FILE='#{@dir}/token'
       CITRI_CONTROL_AUDIT_LOG='#{@dir}/audit.jsonl'
-      CITRI_BEARER_TOKEN='tok-aaaa-1234'
+      CITRI_API_KEY='tok-aaaa-1234'
     CONF
     File.write(File.join(@dir, 'token'), TOKEN)
     File.chmod(0o600, File.join(@dir, 'token'))
@@ -825,7 +825,7 @@ class ControlInstallerTest < Minitest::Test
 
   REQUIRED_KEYS = %w[CITRI_USER CITRI_DIR CITRI_ALLOWED_HOST CITRI_PUBLISHER_URL
                      CITRI_CONTROL_SOCKET CITRI_CONTROL_TOKEN_FILE CITRI_CONTROL_AUDIT_LOG
-                     CITRI_AUTOUP_BACKENDS CITRI_BEARER_TOKEN CITRI_BUSY_STRICT CITRI_AUTO_SWITCH
+                     CITRI_AUTOUP_BACKENDS CITRI_API_KEY CITRI_BUSY_STRICT CITRI_AUTO_SWITCH
                      CITRI_PORT].freeze
 
   def setup
@@ -845,7 +845,7 @@ class ControlInstallerTest < Minitest::Test
       user: 'deploy', dir: '/home/deploy/citri-server-live',
       allowed_host: '203.0.113.10,gpu-box.example.com',
       root: @dir, token_file: File.join(@dir, 'token'),
-      conf_path: File.join(@dir, 'install.conf')
+      conf_path: File.join(@dir, 'server.conf')
     }
     Citri::Dashboard::Control.install(**defaults.merge(args))
   end
@@ -878,7 +878,7 @@ class ControlInstallerTest < Minitest::Test
   # --- W3-T2 + P5 hotfix 10: conf with the 12 keys, in order ---
 
   def test_install_writes_conf_with_twelve_keys_in_order
-    conf = File.join(@dir, 'install.conf')
+    conf = File.join(@dir, 'server.conf')
     install(conf_path: conf)
 
     assert_equal 0o644, File.stat(conf).mode & 0o7777
@@ -897,30 +897,30 @@ class ControlInstallerTest < Minitest::Test
     assert_equal '', values['CITRI_PORT']
   end
 
-  # P5-D16: the bearer token is GENERATED when absent (32 hex chars =
+  # P5-D16: the api key is GENERATED when absent (32 hex chars =
   # SecureRandom.hex(16)) and printed once; it is PRESERVED when the conf
   # already carries one.
-  def test_bearer_token_is_generated_when_absent_and_printed_once
-    conf = File.join(@dir, 'install.conf')
+  def test_api_key_is_generated_when_absent_and_printed_once
+    conf = File.join(@dir, 'server.conf')
     install(conf_path: conf)
 
     values = Citri::Dashboard::Config.load(conf)
-    token = values['CITRI_BEARER_TOKEN']
+    token = values['CITRI_API_KEY']
     assert_match(/\A[0-9a-f]{32}\z/, token)
     # printed exactly once in the install output (P5-D16)
     assert_equal 1, @out.string.scan(token).size
   end
 
-  def test_bearer_token_is_preserved_when_conf_already_has_one
-    conf = File.join(@dir, 'install.conf')
-    install(conf_path: conf, bearer_token: 'tok-keep-me')
+  def test_api_key_is_preserved_when_conf_already_has_one
+    conf = File.join(@dir, 'server.conf')
+    install(conf_path: conf, api_key: 'tok-keep-me')
     values = Citri::Dashboard::Config.load(conf)
-    assert_equal 'tok-keep-me', values['CITRI_BEARER_TOKEN']
+    assert_equal 'tok-keep-me', values['CITRI_API_KEY']
     refute_match(/tok-keep-me/, @out.string, 'a preserved token must not be printed')
 
-    # second install with no --bearer-token keeps the existing value
+    # second install with no --api-key keeps the existing value
     install(conf_path: conf)
-    assert_equal 'tok-keep-me', Citri::Dashboard::Config.load(conf)['CITRI_BEARER_TOKEN']
+    assert_equal 'tok-keep-me', Citri::Dashboard::Config.load(conf)['CITRI_API_KEY']
   end
 
   # --- W3-T2: one controller unit per service, nothing else ---
@@ -978,14 +978,14 @@ class ControlInstallerTest < Minitest::Test
   end
 
   def test_autoup_option_flows_into_the_conf
-    conf = File.join(@dir, 'install.conf')
+    conf = File.join(@dir, 'server.conf')
     install(conf_path: conf, autoup: 'qwen4,muse')
     assert_equal 'qwen4,muse', Citri::Dashboard::Config.load(conf)['CITRI_AUTOUP_BACKENDS']
   end
 
-  def test_bearer_option_validates_and_rejects_bad_values
+  def test_install_api_key_option_validates_and_rejects_bad_values
     err = assert_raises(Citri::Dashboard::Control::Error) do
-      install(bearer_token: "tok\nbreak")
+      install(api_key: "tok\nbreak")
     end
     assert_match(/quote|newline/i, err.message)
   end
@@ -1023,19 +1023,19 @@ class ControlInstallerTest < Minitest::Test
 
   def test_install_conf_chowns_to_named_user_when_root
     skip unless Process.euid == 0
-    conf = File.join(@dir, 'install.conf')
+    conf = File.join(@dir, 'server.conf')
     install(conf_path: conf, user: 'root')
     assert_equal 0, File.stat(conf).uid
   end
 
   def test_install_conf_succeeds_when_chown_user_is_unknown
-    conf = File.join(@dir, 'install.conf')
+    conf = File.join(@dir, 'server.conf')
     assert_equal true, install(conf_path: conf, user: 'no_such_user_xyz')
     assert File.file?(conf), 'install must not fail when conf chown is skipped'
   end
 
   def test_install_rejects_values_with_quote_or_newline_before_writing
-    conf = File.join(@dir, 'install.conf')
+    conf = File.join(@dir, 'server.conf')
     err = assert_raises(Citri::Dashboard::Control::Error) do
       install(conf_path: conf, allowed_host: "ho'st")
     end
@@ -1044,7 +1044,7 @@ class ControlInstallerTest < Minitest::Test
   end
 
   def test_install_rejects_values_with_newline
-    conf = File.join(@dir, 'install.conf')
+    conf = File.join(@dir, 'server.conf')
     err = assert_raises(Citri::Dashboard::Control::Error) do
       install(conf_path: conf, audit_log: "/var/lib/citri-control\naudit.jsonl")
     end
@@ -1053,7 +1053,7 @@ class ControlInstallerTest < Minitest::Test
   end
 
   def test_install_rejects_values_with_carriage_return
-    conf = File.join(@dir, 'install.conf')
+    conf = File.join(@dir, 'server.conf')
     err = assert_raises(Citri::Dashboard::Control::Error) do
       install(conf_path: conf, socket: "/run/citri-control\r.sock")
     end
@@ -1064,7 +1064,7 @@ class ControlInstallerTest < Minitest::Test
   # --- W3-T2: remove deletes the unit, keeps token + conf ---
 
   def test_remove_deletes_the_unit_and_keeps_token_and_conf
-    conf = File.join(@dir, 'install.conf')
+    conf = File.join(@dir, 'server.conf')
     token = File.join(@dir, 'token')
     install(conf_path: conf, token_file: token)
     removed = Citri::Dashboard::Control.remove(root: @dir)
@@ -1096,6 +1096,22 @@ class ControlInstallerTest < Minitest::Test
     assert_equal 2, code
     assert_match(/--allowed-host/, stderr.string)
     refute_match(/CITRI_ALLOWED_HOST/, stderr.string)
+  end
+
+  # HF11 latent bug: parse_options stores flags verbatim with a dash
+  # ('api-key'), while install_cmd read opts['api_key'] — the CLI flag was
+  # silently ignored and install always generated a fresh key. The flag must
+  # land in the generated conf.
+  def test_cli_install_api_key_flag_lands_in_the_generated_conf
+    conf = File.join(@dir, 'server.conf')
+    code = Citri::Dashboard::Control.cli(
+      ['install', '--root', @dir, '--user', 'u', '--dir', '/home/u/citri-server-live',
+       '--allowed-host', 'gpu-box.example.com', '--conf', conf, '--api-key', 'tok-cli-1234'],
+      stdout: @out, stderr: StringIO.new
+    )
+    assert_equal 0, code
+    assert_equal 'tok-cli-1234', Citri::Dashboard::Config.load(conf)['CITRI_API_KEY']
+    refute_match(/tok-cli-1234/, @out.string, 'an explicit api key must not be printed')
   end
 
   def test_cli_unknown_subcommand_exits_2
@@ -1231,7 +1247,7 @@ class ControlHotfix10PortTest < Minitest::Test
 
   def setup
     @dir = Dir.mktmpdir('citri-hf10-test')
-    @conf = File.join(@dir, 'install.conf')
+    @conf = File.join(@dir, 'server.conf')
     File.write(@conf, <<~CONF)
       CITRI_USER='deploy'
       CITRI_DIR='#{@dir}'
@@ -1240,7 +1256,7 @@ class ControlHotfix10PortTest < Minitest::Test
       CITRI_CONTROL_SOCKET='#{@dir}/monolith.sock'
       CITRI_CONTROL_TOKEN_FILE='#{@dir}/token'
       CITRI_CONTROL_AUDIT_LOG='#{@dir}/audit.jsonl'
-      CITRI_BEARER_TOKEN='tok-aaaa-1234'
+      CITRI_API_KEY='tok-aaaa-1234'
     CONF
     File.write(File.join(@dir, 'token'), TOKEN)
     File.chmod(0o600, File.join(@dir, 'token'))
@@ -1284,7 +1300,7 @@ class ControlHotfix10PortTest < Minitest::Test
       Citri::Dashboard::Control.conf_with_overrides({ 'CITRI_USER' => 'deploy' }, { 'CITRI_NOPE' => '1' })
     end
     assert_match(/unknown key CITRI_NOPE/, err.message)
-    %w[CITRI_USER CITRI_DIR CITRI_ALLOWED_HOST CITRI_PORT CITRI_BEARER_TOKEN].each do |k|
+    %w[CITRI_USER CITRI_DIR CITRI_ALLOWED_HOST CITRI_PORT CITRI_API_KEY].each do |k|
       assert_includes err.message, k
     end
   end
@@ -1367,7 +1383,7 @@ class ControlHotfix10PortTest < Minitest::Test
     ) }
     refute_equal 0, code
     assert_match(/unknown key CITRI_NOPE/, @err.string)
-    %w[CITRI_USER CITRI_DIR CITRI_ALLOWED_HOST CITRI_PORT CITRI_BEARER_TOKEN].each do |k|
+    %w[CITRI_USER CITRI_DIR CITRI_ALLOWED_HOST CITRI_PORT CITRI_API_KEY].each do |k|
       assert_includes @err.string, k
     end
   end
@@ -1410,9 +1426,9 @@ class ControlHotfix10PortTest < Minitest::Test
         user: 'deploy', dir: '/home/deploy/citri-server-live',
         allowed_host: '203.0.113.10,gpu-box.example.com',
         root: dir, token_file: File.join(dir, 'token'),
-        conf_path: File.join(dir, 'install.conf'), port: '8081'
+        conf_path: File.join(dir, 'server.conf'), port: '8081'
       )
-      values = Citri::Dashboard::Config.load(File.join(dir, 'install.conf'))
+      values = Citri::Dashboard::Config.load(File.join(dir, 'server.conf'))
       unit = File.read(File.join(dir, 'etc', 'systemd', 'system', 'citri-server.service'))
     ensure
       $stdout = orig
@@ -1433,7 +1449,7 @@ class ControlHotfix10PortTest < Minitest::Test
           user: 'deploy', dir: '/home/deploy/citri-server-live',
           allowed_host: '203.0.113.10,gpu-box.example.com',
           root: dir, token_file: File.join(dir, 'token'),
-          conf_path: File.join(dir, 'install.conf'), port: 'abc'
+          conf_path: File.join(dir, 'server.conf'), port: 'abc'
         )
       end
       assert_match(/CITRI_PORT/, err.message)

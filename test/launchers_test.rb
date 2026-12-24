@@ -43,11 +43,11 @@ class LaunchersTest < Minitest::Test
     assert_match(/usage:/, err)
   end
 
-  # Case 12: missing conf -> exit 1 naming install.conf + install remedy.
-  def test_run_citri_with_missing_conf_exits_1_naming_install_conf
+  # Case 12: missing conf -> exit 1 naming server.conf + install remedy.
+  def test_run_citri_with_missing_conf_exits_1_naming_server_conf
     _out, err, status = run_launcher('run_citri.sh', 'qwen4', 'production')
     assert_equal 1, status.exitstatus
-    assert_match(/install\.conf/, err)
+    assert_match(/server\.conf/, err)
     assert_match(/citri-control install/, err)
   end
 
@@ -55,7 +55,7 @@ class LaunchersTest < Minitest::Test
   def test_run_citri_with_foreign_citri_dir_exits_1_with_rerun_remedy
     conf_dir = File.join(@tmp, '.config', 'citri-control')
     FileUtils.mkdir_p(conf_dir)
-    File.write(File.join(conf_dir, 'install.conf'),
+    File.write(File.join(conf_dir, 'server.conf'),
                "CITRI_DIR='/somewhere/else'\n")
     _out, err, status = run_launcher('run_citri.sh', 'qwen4', 'production')
     assert_equal 1, status.exitstatus
@@ -63,10 +63,10 @@ class LaunchersTest < Minitest::Test
   end
 
   # Case 14: dashboard launcher refuses without a conf.
-  def test_run_dashboard_with_missing_conf_exits_1_naming_install_conf
+  def test_run_dashboard_with_missing_conf_exits_1_naming_server_conf
     _out, err, status = run_launcher('run_dashboard.sh')
     assert_equal 1, status.exitstatus
-    assert_match(/install\.conf/, err)
+    assert_match(/server\.conf/, err)
   end
 
   # W3-T3: run_dashboard.sh is a compatibility wrapper for the monolith —

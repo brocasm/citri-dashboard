@@ -62,7 +62,7 @@ module Citri
       def warn_once
         return if @warned
         @warned = true
-        warn('citri-server: CITRI_BEARER_TOKEN is empty; every route is allowed')
+        warn('citri-server: CITRI_API_KEY is empty; every route is allowed')
       end
 
       def bearer_of(env)
