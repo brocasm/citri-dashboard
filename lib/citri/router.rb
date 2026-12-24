@@ -1,10 +1,159 @@
 # frozen_string_literal: true
 
+require 'json'
 require_relative 'router/catalog'
 require_relative 'router/ports'
 require_relative 'router/supervisor'
+require_relative 'router/forwarder'
 
 module Citri
   module Router
+    # Unified router (Phase 5, W2-T2): one Rack app on the public port.
+    # Named Server because Citri::Router is already a module (catalog/ports/
+    # supervisor live inside it). Dispatch order (05-PLAN W2-T2): HostGuard ->
+    # session (W2-T3 plugs Session in; nil hook allows everything) ->
+    # /dashboard/login|logout (501 stubs until W2-T3) -> /monitor* (delegate,
+    # unmodified PATH_INFO) -> /dashboard* (302 /monitor) -> /control/* ->
+    # /metrics* (relay to the active engine port) -> /v1/* -> 404.
+    # ponytail: /control/* delegates to the dashboard app until W2-T4 wires the
+    # SupervisorRunner adapter (already planned there).
+    class Server
+      include Citri::Dashboard::RackSupport::HostGuard
+
+      def initialize(catalog:, supervisor:, dashboard:, forwarder: nil,
+                   allowed_host: nil, busy_strict: false, session: nil,
+                   engine_host: '127.0.0.1')
+        init_allowed_hosts(allowed_host)
+        @catalog = catalog
+        @supervisor = supervisor
+        @dashboard = dashboard
+        @forwarder = forwarder || Forwarder.new
+        @busy_strict = busy_strict
+        @session = session # nil -> allow everything (W2-T3)
+        @engine_host = engine_host
+      end
+
+      def call(env)
+        return host_guarded unless local_authority?(env['HTTP_HOST'])
+        return unauthorized unless @session.nil? || @session.call(env)
+
+        path = env['PATH_INFO'].to_s
+        return not_implemented if path == '/dashboard/login' || path == '/dashboard/logout'
+        return @dashboard.call(env) if monitor_path?(path)
+        return [302, { 'location' => '/monitor' }, []] if path == '/dashboard' || path == '/dashboard/'
+        return relay_metrics(env, path) if path == '/metrics' || path == '/metrics/stream'
+        return models_json if path == '/v1/models'
+        return completions(env) if path == '/v1/chat/completions'
+        if path == '/control/status' || path == '/control/action'
+          return @dashboard.call(env) # delegated until W2-T4
+        end
+        not_found
+      end
+
+      private
+
+      def monitor_path?(path)
+        path == '/monitor' || path == '/monitor/' || path.start_with?('/monitor/')
+      end
+
+      def host_guarded
+        [400, { 'content-type' => 'text/plain' },
+         ["citri-server: requests to this endpoint are only served on a loopback Host (e.g. \"http://127.0.0.1\" or \"http://localhost\")\n"]]
+      end
+
+      def unauthorized
+        json(401, { error: 'unauthorized', code: 'unauthorized' })
+      end
+
+      def not_implemented
+        json(501, { error: 'not implemented' })
+      end
+
+      def not_found
+        json(404, { error: 'not found' })
+      end
+
+      def json(status, payload)
+        [status,
+         { 'content-type' => 'application/json; charset=utf-8',
+           'cache-control' => 'no-store',
+           'x-content-type-options' => 'nosniff' },
+         [JSON.generate(payload)]]
+      end
+
+      # Union of every catalog's MODELS, no engine loaded (P5 must-haves).
+      def models_json
+        ids = @catalog.values.flat_map { |entry| entry[:models] || [] }.uniq
+        json(200, { object: 'list', data: ids.map { |id| { id: id } } })
+      end
+
+      # One read of the request body, then routing (P5-D8):
+      # strict busy -> 409; known model with its engine mounted -> that engine;
+      # else the mounted engine serves it (fallback, warn); nothing mounted ->
+      # 503 model_not_loaded. Auto-switch loads the requested engine: W3.
+      def completions(env)
+        body = read_body(env['rack.input'])
+        model = model_of(body)
+        mounted = @supervisor.mounted # [name, entry] or nil
+        _name, entry = mounted if mounted
+
+        if entry && entry[:state] == 'ready' && @busy_strict && !model.nil? &&
+           !(entry[:models] || []).include?(model)
+          return json(409, { error: 'busy', code: 'busy' })
+        end
+
+        return json(503, { error: 'model_not_loaded', code: 'model_not_loaded' }) unless entry && entry[:port]
+
+        backend = backend_for(model)
+        target = backend && @supervisor.status(backend)
+        if target && target[:state] == 'ready' && target[:port]
+          return forward_to(target[:port], body, env)
+        end
+
+        warn("citri-server: model #{model.inspect} not routed; served by mounted engine") unless
+          model.nil? || (entry[:models] || []).include?(model)
+        forward_to(entry[:port], body, env)
+      end
+
+      # Catalog backend holding `model`, or nil when unknown.
+      def backend_for(model)
+        return nil if model.nil?
+        @catalog.find { |_name, entry| (entry[:models] || []).include?(model) }&.first
+      end
+
+      def model_of(body)
+        parsed = JSON.parse(body) rescue nil
+        parsed.is_a?(Hash) ? parsed['model'] : nil
+      end
+
+      def forward_to(port, body, env)
+        headers = {}
+        value = env['CONTENT_TYPE'].to_s
+        headers['content-type'] = value unless value.empty?
+        @forwarder.forward(port, '/v1/chat/completions', method: 'POST',
+                           headers: headers, body: body)
+      end
+
+      def relay_metrics(env, path)
+        unless %w[GET HEAD].include?(env['REQUEST_METHOD'].to_s)
+          return [405, { 'content-type' => 'text/plain', 'allow' => 'GET, HEAD' }, ["Method Not Allowed\n"]]
+        end
+        mounted = @supervisor.mounted
+        return json(503, { error: 'engine unavailable' }) unless mounted
+
+        _name, entry = mounted
+        return json(503, { error: 'engine unavailable' }) unless entry[:port]
+
+        upstream = path
+        query = env['QUERY_STRING'].to_s
+        upstream += "?#{query}" unless query.empty?
+        @forwarder.forward(entry[:port], upstream, method: env['REQUEST_METHOD'],
+                           stream: path == '/metrics/stream', host: @engine_host)
+      end
+
+      def read_body(input)
+        input.respond_to?(:read) ? input.read.to_s : ''
+      end
+    end
   end
 end
