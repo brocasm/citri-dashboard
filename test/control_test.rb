@@ -699,6 +699,34 @@ class ControlServeMonolithTest < Minitest::Test
     assert File.absolute_path?(path), "rackup must resolve to an absolute path, got: #{path}"
     assert File.exist?(path), "rackup path must exist: #{path}"
   end
+
+  # P5 hotfix 9 integration: serve with an external CITRI_ALLOWED_HOST really
+  # binds WEBrick on 0.0.0.0 (ephemeral --port 0 path), and the wildcard bind
+  # still answers on loopback so local control keeps working.
+  def test_serve_binds_wildcard_when_allowed_host_is_external
+    File.write(@conf, File.read(@conf)
+                      .sub("CITRI_ALLOWED_HOST='127.0.0.1'", "CITRI_ALLOWED_HOST='203.0.113.10'"))
+    captured = nil
+    server_class = Rackup::Handler::WEBrick::Server
+    original = server_class.method(:new)
+    server_class.define_singleton_method(:new) do |app, opts = {}, *rest|
+      captured = opts
+      original.call(app, opts, *rest)
+    end
+    begin
+      code, out, _err = serve(supervisor: @supervisor, handler: nil)
+    ensure
+      server_class.define_singleton_method(:new, original)
+    end
+    assert_equal 0, code, out.string
+    assert_equal '0.0.0.0', captured[:BindAddress]
+    port = out.string[%r{http://0\.0\.0\.0:(\d+)}, 1]&.to_i
+    refute_nil port, "wildcard bind port not printed: #{out.string.inspect}"
+    uri = URI.parse("http://127.0.0.1:#{port}/control/status")
+    res = Net::HTTP.start(uri.host, uri.port) { |http| http.get(uri.request_uri,
+      'Authorization' => "Bearer tok-aaaa-1234") }
+    assert_equal '200', res.code, '0.0.0.0 bind must still serve loopback clients'
+  end
 end
 
 class ControlInstallerTest < Minitest::Test
@@ -1044,5 +1072,58 @@ class ControlSupervisorRunnerTest < Minitest::Test
     sup = RecordingSupervisor.new
     runner = Citri::Dashboard::Control::SupervisorRunner.new(sup)
     assert_equal 'active', runner.is_active('citri-qwen4.service')
+  end
+end
+
+# P5 hotfix 9 (gpu-box prod crash): serve bound 127.0.0.1 in hardcode while
+# CITRI_ALLOWED_HOST listed external authorities — the server was unreachable
+# through the very hosts it validated. The bind address derives from conf:
+# any non-loopback allowed_host entry binds 0.0.0.0; loopback-only (or
+# absent/empty) keeps 127.0.0.1.
+class ControlBindAddressTest < Minitest::Test
+  def test_external_allowed_host_binds_all_interfaces
+    assert_equal '0.0.0.0', Citri::Dashboard::Control.bind_address(
+      { 'CITRI_ALLOWED_HOST' => '203.0.113.10,gpu-box.example.com' })
+  end
+
+  def test_loopback_only_allowed_host_keeps_loopback
+    ['127.0.0.1', 'localhost', 'localhost.', '::1', '[::1]', '127.0.0.1:8080',
+     'localhost:8080', '[::1]:8080'].each do |value|
+      assert_equal '127.0.0.1',
+                   Citri::Dashboard::Control.bind_address({ 'CITRI_ALLOWED_HOST' => value }),
+                   "allowed_host #{value.inspect} must keep the loopback bind"
+    end
+  end
+
+  def test_mixed_loopback_and_external_entries_bind_all_interfaces
+    assert_equal '0.0.0.0', Citri::Dashboard::Control.bind_address(
+      { 'CITRI_ALLOWED_HOST' => '127.0.0.1,203.0.113.10' })
+  end
+
+  def test_missing_or_empty_allowed_host_keeps_loopback
+    assert_equal '127.0.0.1', Citri::Dashboard::Control.bind_address({})
+    assert_equal '127.0.0.1', Citri::Dashboard::Control.bind_address({ 'CITRI_ALLOWED_HOST' => '' })
+  end
+
+  # Spy: bind_server must forward the derived address to WEBrick instead of
+  # the old '127.0.0.1' literal.
+  def test_bind_server_passes_address_to_webrick
+    captured = nil
+    fake = Object.new
+    def fake.start; end
+    handler = Rackup::Handler::WEBrick
+    original = handler.method(:run)
+    handler.define_singleton_method(:run) do |app, opts, &blk|
+      captured = opts
+      blk&.call(fake)
+    end
+    begin
+      Citri::Dashboard::Control.bind_server(nil, 8123, '0.0.0.0') do |_webrick, port|
+        assert_equal 8123, port
+      end
+    ensure
+      handler.define_singleton_method(:run, original)
+    end
+    assert_equal '0.0.0.0', captured[:Host]
   end
 end
