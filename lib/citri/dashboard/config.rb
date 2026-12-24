@@ -20,7 +20,9 @@ module Citri
       # route passes (Router::Session contract) — it is the ONE inline
       # credential the conf may hold (P5-D7/R-21); the daemon token lives at
       # CITRI_CONTROL_TOKEN_FILE (a path, never the value).
-      OPTIONAL = %w[CITRI_AUTOUP_BACKENDS CITRI_BEARER_TOKEN CITRI_BUSY_STRICT CITRI_AUTO_SWITCH].freeze
+      # P5 hotfix 10: CITRI_PORT — the listen port (integer 1-65535); empty or
+      # absent = the 8080 default. CLI --port/--set override it.
+      OPTIONAL = %w[CITRI_AUTOUP_BACKENDS CITRI_BEARER_TOKEN CITRI_BUSY_STRICT CITRI_AUTO_SWITCH CITRI_PORT].freeze
       OPTIONAL_KEYS = OPTIONAL
 
       class Error < StandardError; end

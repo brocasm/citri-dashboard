@@ -488,11 +488,16 @@ module Citri
       USAGE = <<~USAGE
         usage: citri-control <serve|install|remove> [options]
 
-          serve [--conf PATH] [--port N]   run the monolith: unified router + control daemon (default); paths from the conf
+          serve [--conf PATH] [--port N] [--set KEY=VALUE]
+              run the monolith: unified router + control daemon (default); paths from the conf.
+              port precedence: --port/--set CLI > CITRI_PORT conf > 8080 default.
+              --set KEY=VALUE (repeatable) overrides ANY conf key for this invocation;
+              a key repeated via --set: last wins. Valid keys: the 7 required + the 5
+              optional conf keys (see README).
           install [--user U] [--dir D] [--allowed-host H] [--conf P] [--root R]
-              [--service systemd|openrc] [--autoup b1,b2] [--bearer-token TOK]
+              [--service systemd|openrc] [--autoup b1,b2] [--bearer-token TOK] [--port N]
             render the controller unit/script, provision the daemon token,
-            generate the bearer token when absent (P5-D16), write the 11-key conf
+            generate the bearer token when absent (P5-D16), write the 12-key conf
           remove [--root R]           delete the controller unit; keep token and conf
       USAGE
 
@@ -538,11 +543,13 @@ module Citri
           stderr.puts(USAGE)
           return 2
         end
-        port = opts.fetch('port', '8080').to_i
-        # --port 0 = ephemeral test/dev mode: start, print the port, return.
-        async = port.zero?
         begin
-          conf = Config.load(opts['conf'])
+          # P5 hotfix 10: --set KEY=VALUE overrides any conf key for this
+          # invocation; port precedence: CLI (--port/--set) > CITRI_PORT > 8080.
+          conf = conf_with_overrides(Config.load(opts['conf']), opts['set'])
+          port = resolved_port(conf, opts)
+          # --port 0 = ephemeral test/dev mode: start, print the port, return.
+          async = port.zero?
           paths = { socket_path: conf.fetch('CITRI_CONTROL_SOCKET'),
                     token_path: conf.fetch('CITRI_CONTROL_TOKEN_FILE'),
                     audit_path: conf.fetch('CITRI_CONTROL_AUDIT_LOG') }
@@ -589,14 +596,16 @@ module Citri
             autoup_thread&.join(0.01)
             webrick.start
           end
-          0
         rescue Config::Error => e
           stderr.puts("citri-control serve failed: #{e.message}")
           1
         else
           # Blocking mode only: tear the daemon down when serve returns.
+          # (The else clause IS the begin value: returning 0 here, not the
+          # kill result — serve must exit 0 on a clean blocking run.)
           daemon&.stop
           daemon_thread&.kill
+          0
         end
       end
 
@@ -633,6 +642,41 @@ module Citri
         Rackup::Handler::WEBrick.run(server, Host: address, Port: port) do |webrick|
           yield webrick, port
         end
+      end
+
+      # P5 hotfix 10: merge `--set KEY=VALUE` CLI overrides onto the conf.
+      # Any conf key (KEYS + OPTIONAL) may be overridden; an unknown key raises
+      # listing the valid ones. Repeated --set for one key: last wins (the
+      # parser keeps the last pair, documented in USAGE and README).
+      def self.conf_with_overrides(conf, set)
+        return conf if set.nil? || set.empty?
+
+        valid = Config::KEYS + Config::OPTIONAL
+        set.each_key do |key|
+          unless valid.include?(key)
+            raise Config::Error, "unknown key #{key} (allowed: #{valid.join(', ')})"
+          end
+        end
+        conf.merge(set)
+      end
+
+      # P5 hotfix 10: resolved listen port — CLI (--port) > conf (CITRI_PORT)
+      # > 8080 default. Integer 1-65535; 0 stays valid (ephemeral test/dev
+      # mode). Anything else raises Config::Error naming the source.
+      def self.resolved_port(conf, cli = {})
+        if cli['port']
+          raw = cli['port'].to_s.strip
+          source = '--port'
+        else
+          raw = conf.fetch('CITRI_PORT', '').to_s.strip
+          source = 'CITRI_PORT'
+        end
+        return 8080 if raw.empty?
+
+        unless /\A\d+\z/.match?(raw) && raw.to_i.between?(0, 65535)
+          raise Config::Error, "invalid #{source} value #{raw.inspect}: must be an integer 1-65535 (0 = ephemeral)"
+        end
+        raw.to_i
       end
 
       # P5 hotfix: the production supervisor wiring (was an untested stub that
@@ -865,7 +909,19 @@ module Citri
           unless arg.start_with?('--') && argv.any?
             return [nil, "expected a value after #{arg}"]
           end
-          opts[arg[2..]] = argv.shift
+          key = arg[2..]
+          value = argv.shift
+          # P5 hotfix 10: --set KEY=VALUE (repeatable; a repeated key: last
+          # wins). Collected into a hash for conf_with_overrides.
+          if key == 'set'
+            unless value.include?('=')
+              return [nil, 'expected --set KEY=VALUE']
+            end
+            name, val = value.split('=', 2)
+            (opts['set'] ||= {})[name] = val
+          else
+            opts[key] = value
+          end
         end
         [opts, nil]
       end
@@ -895,7 +951,7 @@ module Citri
         begin
           install(user: user, dir: dir, allowed_host: allowed_host, root: root,
                   conf_path: opts['conf'], service: opts['service'] || 'systemd',
-                  autoup: opts['autoup'], bearer_token: opts['bearer_token'])
+                  autoup: opts['autoup'], bearer_token: opts['bearer_token'], port: opts['port'])
         rescue Error => e
           stderr.puts("citri-control install failed: #{e.message}")
           return 1
@@ -948,9 +1004,14 @@ module Citri
       def self.install(user:, dir:, allowed_host:, root: '/',
                        socket: '/run/citri-control/control.sock',
                        token_file: nil, audit_log: '/var/lib/citri-control/audit.jsonl',
-                       conf_path: nil, service: 'systemd', autoup: nil, bearer_token: nil)
+                       conf_path: nil, service: 'systemd', autoup: nil, bearer_token: nil, port: nil)
         unless SERVICES.include?(service)
           raise Error, "--service must be one of #{SERVICES.join(', ')}"
+        end
+        # P5 hotfix 10: the port lives in the conf (CITRI_PORT), never a unit
+        # flag — the rendered unit stays conf-driven.
+        unless port.nil? || (port.to_s.match?(/\A\d+\z/) && port.to_i.between?(1, 65535))
+          raise Error, "invalid CITRI_PORT #{port.inspect}: must be an integer 1-65535"
         end
         # Dir.home(user) raises for unknown users (containers); fall back to
         # ~ so a test prefix or an out-of-band token path still works.
@@ -1029,7 +1090,8 @@ module Citri
                         'CITRI_AUTOUP_BACKENDS' => autoup.to_s,
                         'CITRI_BEARER_TOKEN' => bearer,
                         'CITRI_BUSY_STRICT' => '',
-                        'CITRI_AUTO_SWITCH' => '' }
+                        'CITRI_AUTO_SWITCH' => '',
+                        'CITRI_PORT' => port.to_s }
         conf_values.each do |key, val|
           if val.to_s.match?(/['\r\n]/)
             raise Error, "conf value for #{key} contains a quote or newline - cannot be written safely"
@@ -1041,7 +1103,7 @@ module Citri
           # CITRI_CONTROL_TOKEN_FILE is the daemon token's path, never the value;
           # CITRI_BEARER_TOKEN is the one inline credential (P5-D7/R-21).
         HEADER
-        # 11 keys in generated-file order: the 7 required, then the 4 optional
+        # 12 keys in generated-file order: the 7 required, then the 5 optional
         # (W3-T1 order matters — Config::KEYS + Config::OPTIONAL).
         (Config::KEYS + Config::OPTIONAL).each { |key| conf_text << "#{key}='#{conf_values.fetch(key)}'\n" }
         FileUtils.mkdir_p(File.dirname(conf_path))

@@ -10,8 +10,8 @@ require 'stringio'
 class ConfigReaderTest < Minitest::Test
   SEVEN = %w[CITRI_USER CITRI_DIR CITRI_ALLOWED_HOST CITRI_PUBLISHER_URL
              CITRI_CONTROL_SOCKET CITRI_CONTROL_TOKEN_FILE CITRI_CONTROL_AUDIT_LOG].freeze
-  # Phase 5 W3-T1: the four optional keys, in generated-file order.
-  OPTIONAL = %w[CITRI_AUTOUP_BACKENDS CITRI_BEARER_TOKEN CITRI_BUSY_STRICT CITRI_AUTO_SWITCH].freeze
+  # Phase 5 W3-T1 + P5 hotfix 10: the five optional keys, in generated-file order.
+  OPTIONAL = %w[CITRI_AUTOUP_BACKENDS CITRI_BEARER_TOKEN CITRI_BUSY_STRICT CITRI_AUTO_SWITCH CITRI_PORT].freeze
 
   def setup
     @dir = Dir.mktmpdir('citri-config-test')
@@ -74,13 +74,14 @@ class ConfigReaderTest < Minitest::Test
     end
   end
 
-  # Phase 5 W3-T1: the 7 required keys + the 4 optional ones, in file order.
-  def test_load_parses_generated_conf_into_seven_plus_four_optional_keys
+  # Phase 5 W3-T1 + P5 hotfix 10: the 7 required keys + the 5 optional ones, in file order.
+  def test_load_parses_generated_conf_into_seven_plus_five_optional_keys
     conf = write_conf(full_conf + <<~CONF)
       CITRI_AUTOUP_BACKENDS='qwen4,muse'
       CITRI_BEARER_TOKEN='tok-aaaa-1234'
       CITRI_BUSY_STRICT='true'
       CITRI_AUTO_SWITCH='true'
+      CITRI_PORT='8081'
     CONF
     values = Citri::Dashboard::Config.load(conf)
 
@@ -89,6 +90,7 @@ class ConfigReaderTest < Minitest::Test
     assert_equal 'tok-aaaa-1234', values['CITRI_BEARER_TOKEN']
     assert_equal 'true', values['CITRI_BUSY_STRICT']
     assert_equal 'true', values['CITRI_AUTO_SWITCH']
+    assert_equal '8081', values['CITRI_PORT']
   end
 
   # A Phase-4 conf WITHOUT the optional keys loads: each yields '' (consumers
@@ -237,8 +239,8 @@ class ConfigReaderTest < Minitest::Test
     end
   end
 
-  # W3-T2: bash source and Ruby also agree on the four optional keys.
-  def test_bash_source_and_ruby_load_agree_on_all_eleven_keys
+  # W3-T2 + P5 hotfix 10: bash source and Ruby also agree on every optional key.
+  def test_bash_source_and_ruby_load_agree_on_all_twelve_keys
     conf = File.join(@dir, 'install.conf')
     install_with_conf(conf)
     values = Citri::Dashboard::Config.load(conf)
