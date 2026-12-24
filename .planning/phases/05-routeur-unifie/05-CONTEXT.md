@@ -58,6 +58,10 @@ Chaque `.ru` déclare une liste `MODELS` (constante ou variable) des modèles qu
 - **Sans token** : loopback sans auth (127.0.0.1 autorisé sans token, le reste refusé) — pratique en dev local.
 - **Backend occupé** : opt-in **global au serveur**. Par défaut (opt-in OFF) : un nouveau modèle demandé pendant qu'un moteur tourne → **redirect auto vers le modèle chargé** (pas de 409). Opt-in ON : comportement strict (409 busy). Le flag auto-switch (défaut false, acté en explore) pilote ce comportement global.
 
+## Décisions post-plan (PO, 2026-12-24)
+
+- **R-21 maintenue : Bearer partout, PAS de déviation loopback-dashboard.** Le planner proposait de garder le dashboard par adresse de pair (EventSource sans en-tête). PO refuse : **cookie de session** pour le dashboard (y compris SSE). Mécanisme minimal (ponytail) : route de login posant un cookie HttpOnly (valeur dérivée du bearer ou session opaque), middleware dashboard vérifiant cookie sur `/dashboard*` et `/monitor*` ; Bearer inline inchangé sur `/v1/*` avec exemption loopback. À intégrer au PLAN W2 par le planner.
+
 ## Ouverts pour research/plan
 
 - R-1 : comment le routeur parse le `.ru` sans charger (regex vs eval contrôlé vs AST) — trancher au plan.
