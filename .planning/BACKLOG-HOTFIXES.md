@@ -1,0 +1,43 @@
+# Backlog hotfixes Phase 5 — exécution SÉRIELLE (mono-slot combo-coding-local)
+
+Règle PO (2026-12-24) : **un seul enfant coding-local à la fois** ; toute demande = tâche dans ce backlog (ou micro-phase), jamais de dispatch parallèle. Ordre ci-dessous à suivre strictement, un enfant terminé → dispatch du suivant.
+
+## File d'attente (ordre d'exécution)
+
+### HF8 — DaemonBridge timeout 30s → 300s (PRIORITÉ)
+- `action_timeout: 30` (control.rb ~809) < boot moteur 40-60s → start après stop répond `start_failed` à 30s alors que le daemon continue et réussit. Masque aussi `engine_exited` (gguf manquant).
+- Fix: timeout 30→300s. Symptôme observé PO: page controls, backend `starting` + `start_failed` historique.
+
+### HF10 — CITRI_PORT conf + `--set KEY=VALUE` CLI override
+- **Worktree `.agents/worktrees/wt-p5-hotfix10` déjà en cours** (branche `feat/p5-hotfix10`, modifications `test/config_test.rb` en cours au moment du freeze). L'enfant p5-hotfix10-exec a été autorisé à terminer seul (il était seul sur le slot au lancement).
+- `CITRI_PORT` clé OPTIONAL (précédence CLI `--port` > conf > défaut 8080) + `--set KEY=VALUE` répétable by-passant toute clé de conf + README.
+- Attendu: commit `feat(conf): CITRI_PORT conf key + generic --set KEY=VALUE CLI override`.
+
+### HF11 — Rename `CITRI_BEARER_TOKEN` → `CITRI_API_KEY` + `install.conf` → `server.conf`
+- Terminologie IA standard. Header `Authorization: Bearer …` inchangé. `CITRI_CONTROL_TOKEN_FILE` reste « token » (socket interne).
+- Migration prod au déploiement: `mv install.conf server.conf` + clé renommée dedans (valeur bonsai reportée).
+
+### HF12 — Header badges: alignement droite + parité avec badge carte
+- Badge header (stateValue/STATE_VARIANT) ≠ badge carte (phaseBadge, `live.busy ? warning : success`). Doivent être copies (même variante + même texte).
+- Badges header non poussés à droite: `.head` flex sans justify-content, Theme button sans `margin-left: auto`.
+
+### HF13 — Page login SvelteKit au design system
+- Remplacer le HTML brut de `session.rb#login_form` par une page Svelte: `frontend/src/routes/login/+page.svelte`, form POST `/dashboard/login`, dark theme par défaut, layout minimal, accessible.
+- DaisyUI 5 ou Tailwind natif cohérent (arbitrage enfant, documenter). POST backend inchangé (pas de breaking change).
+
+### HF14 — Settings: busy_strict + auto_switch (mémoire + persistance)
+- Page Controls: toggles `CITRI_BUSY_STRICT` + `CITRI_AUTO_SWITCH`. Changement à chaud (endpoint `/control/settings` GET/PUT, état mutable runtime) + sauvegarde dans le fichier conf.
+
+### HF15 — Page controls: IP/port + requêtes totales + uptime par engine
+- Pour chaque backend afficher: adresse IP locale (127.0.0.1), port utilisé (le port réservé du child), requêtes totales traitées, uptime.
+- Backend: `supervisor.status` expose déjà pid/port/state; ajouter uptime (start time) + compteur requêtes par backend (recorder ou supervisor). Extension du payload `/control/status` backends[].
+
+## Procédure de dispatch (rappel)
+1. Vérifier qu'aucun enfant `combo-coding-local` n'est `running` (`list_agents`).
+2. Dispatcher UN enfant avec le prompt du backlog.
+3. À la livraison: vérifier RED, gate Docker (baseline 278/1798 + nouveaux tests), merge dev, push, nettoyer le worktree.
+4. Dispatcher le suivant.
+
+## Règles permanentes (doctrine PO)
+- Monotâche: jamais 2 enfants coding-local en parallèle.
+- Toute nouvelle demande PO → ajouter au backlog ici (pas de dispatch immédiat).
