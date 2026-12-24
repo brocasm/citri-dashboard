@@ -32,6 +32,14 @@ Règle PO (2026-12-24) : **un seul enfant coding-local à la fois** ; toute dema
 - **TRUVE HF14 (abort propre)**: worktree vierge supprimé, rien appliqué.
 - Page Controls: toggles `CITRI_BUSY_STRICT` + `CITRI_AUTO_SWITCH`. Changement à chaud (endpoint `/control/settings` GET/PUT, état mutable runtime) + sauvegarde dans le fichier conf.
 
+### HF17 — Queue/pending requests tracking (routeur ou upstream)
+- **Demande PO** (screenshot live): afficher le nombre de requêtes en attente dans la queue sur la page Live.
+- **État actuel**: citri ne tracke qu'un' requête active (`@active`, state idle/decode). Pas de queue/pending exposé.
+- **Options**:
+  1. **Côté routeur**: compter les requêtes reçues mais non commencées (file d'attente avant le premier observe). Ajouter `pending` au snapshot.
+  2. **Upstream citri-core**: demander une issue pour exposer `queue_length` ou `pending_requests`.
+- **Attendu**: investigation + proposition (routeur ou issue), puis implémentation si validée PO.
+
 ### HF16 — Refacto dashboard Live (impeccable + ui-ux-pro-max)
 - **Demande PO** (screenshot): cartes multi-valeurs chargées (mean/last/p95), ajouter RAM dashboard (2e process).
 - **Skill**: impeccable v4.10.0 + ui-ux-pro-max (chargés, lecture seule faite).
