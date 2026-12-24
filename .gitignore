@@ -5,3 +5,4 @@ node_modules/
 .env
 frontend/build/
 frontend/.svelte-kit/
+lib/citri/dashboard/build/
