@@ -82,6 +82,16 @@ Règle PO (2026-12-24) : **un seul enfant coding-local à la fois** ; toute dema
 - **Fix** : supprimer L56, la Session owns la route. Tests GET/POST container.
 - **Dispatché** : `hf-login-fix-exec` (arrêt pour mono-slot, à rejouer après T4). Cartographie conservée.
 
+### HF22 — PWA + service worker (SvelteKit statique)
+- **Demande PO** (2026-12-25) : PWA avec service worker pour l'app SvelteKit build statique — possible ?
+- **Réponse PM** : oui — SvelteKit adapter-static + option `serviceWorker` (ou `vite-plugin-pwa`). Shell applicatif cacheable (offline/réseau lent), données live restent serveur (SSE/metrics).
+- **Points à creuser** :
+  - Scope du cache : shell statique (JS/CSS/HTML) seulement, PAS les données live (SSE + /metrics doivent rester fraîche).
+  - Manifest PWA (nom, icônes, theme-color dark par défaut) + installabilité.
+  - Stratégie cache : cache-first pour les assets hashés, network-first pour /monitor HTML.
+  - Monorepo : le build est copié dans `lib/citri/dashboard/build/` — le SW doit être émis par le build SvelteKit et copié avec.
+- **Attendu** : investigation (options SvelteKit vs vite-plugin-pwa) + implémentation si validée PO. Tâche non planifiée (backlog, à dispatcher en série après T10).
+
 ## Arbitrages PO 2026-12-24 (voir 06-PLAN.md pour le détail)
 
 - HF14: implémenter auto-switch (~20 lignes) — pas de toggle fantôme.
