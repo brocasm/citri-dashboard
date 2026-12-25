@@ -579,7 +579,12 @@ module Citri
           unless autoup.empty?
             sup = supervisor.respond_to?(:autoup!) ? supervisor : supervisor.supervisor
             names = autoup
-            log = stderr
+            # HF21: autoup! calls logger.warn (and the test fake calls
+            # logger.puts); $stderr is an IO without a public warn. Adaptor:
+            # both verbs forward to the injected stderr stream.
+            log = Object.new
+            log.define_singleton_method(:warn) { |msg| stderr.puts(msg) }
+            log.define_singleton_method(:puts) { |msg| stderr.puts(msg) }
             autoup_thread = Thread.new { sup.autoup!(names, logger: log) }
             autoup_thread.abort_on_exception = true
           end
