@@ -37,7 +37,7 @@ module Citri
                      monotonic_clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) },
                      wall_clock: -> { Time.now.to_f },
                      meminfo_path: '/proc/meminfo',
-                     rss_kb: -> { self_process_rss_kb },
+                     rss_kb: -> { parent_process_rss_kb },
                       engine_rss_reader: nil,
                      mode: 'production',
                      citri_repo: 'kazuho/citri',
@@ -378,12 +378,17 @@ module Citri
         rescue StandardError
           nil
         end
-        # HF16 Option B: engine child VmRSS via the injected reader (reads
-        # /proc/<pid>/status, returns the file content). Nil when no reader is
-        # configured or the read fails (child gone); never raises.
+        # Engine child VmRSS (the Recorder's own process). Injected reader
+        # (returns /proc/<pid>/status content) overrides; default is self RSS
+        # so deployed .ru files without a reader still report the engine tile.
+        # Nil on failure (pid gone); never raises.
         engine_rss = begin
-          raw = @engine_rss_reader && @engine_rss_reader.call
-          raw && (m = raw[/VmRSS:\s+(\d+)\s+kB/, 1]) ? m.to_i : nil
+          if @engine_rss_reader
+            raw = @engine_rss_reader.call
+            raw && (m = raw[/VmRSS:\s+(\d+)\s+kB/, 1]) ? m.to_i : nil
+          else
+            pid_rss_kb(Process.pid)
+          end
         rescue StandardError
           nil
         end
@@ -399,27 +404,45 @@ module Citri
         rescue StandardError
           total = available = nil
         end
-        system = { total_kb: total, available_kb: available, process_rss_kb: rss }
-        # Key present only when a reader is configured (snapshot schema stays
-        # 3-key otherwise; readers get nil on failure, never a fabricated value).
-        system[:engine_rss_kb] = engine_rss if @engine_rss_reader
-        system
+        # Both RSS keys always present; nil = unreadable, never fabricated.
+        { total_kb: total, available_kb: available, process_rss_kb: rss,
+          engine_rss_kb: engine_rss }
       end
 
       # Process RSS without Process.getrusage, which is absent on some Ruby
       # builds (production gpu-box Ruby 3.4 raises NoMethodError). Read /proc
-      # directly: /proc/self/status VmRSS is already in kB; /proc/self/statm
-      # resident pages need the page size; fall back to getrusage only where it
-      # responds. Never fabricates: nil when every source is unavailable.
-      def self_process_rss_kb
-        status = (File.read('/proc/self/status') rescue nil)
+      # directly: /proc/<pid>/status VmRSS is already in kB; /proc/<pid>/statm
+      # resident pages need the page size. Never fabricates: nil when every
+      # source is unavailable, the PID is gone, or the read shows a zombie
+      # (VmRSS 0 kB). `proc_root` is injectable for tests.
+      def pid_rss_kb(pid, proc_root: '/proc')
+        status = (File.read(File.join(proc_root, pid.to_s, 'status')) rescue nil)
         if status && (m = status[/VmRSS:\s+(\d+)\s+kB/, 1])
-          return m.to_i
+          return m.to_i.positive? ? m.to_i : nil
         end
-        statm = (File.read('/proc/self/statm').split rescue nil)
+        statm = (File.read(File.join(proc_root, pid.to_s, 'statm')).split rescue nil)
         # statm is in pages; Linux default page size is 4 KiB (x86-64/ARM64).
         return statm[1].to_i * 4 if statm && statm[1]
+        nil
+      end
+
+      # This process (the engine child hosting the Recorder).
+      def self_process_rss_kb
+        rss = pid_rss_kb(Process.pid)
+        # ponytail: getrusage fallback is self-only, so it cannot serve the
+        # parent read; keep it here for the engine tile.
+        return rss if rss
         Process.respond_to?(:getrusage) ? Process.getrusage(Process::RUSAGE_SELF).maxrss : nil
+      end
+
+      # Parent process RSS: the monolith (router + dashboard) that spawned
+      # this engine child. PPID 1 (reparented to init after the monolith dies
+      # or on direct rackup) and vanished PIDs yield nil — never the engine's
+      # own RSS and never a fabricated value.
+      def parent_process_rss_kb(ppid = Process.ppid)
+        return nil if ppid.nil? || ppid <= 1
+
+        pid_rss_kb(ppid)
       end
 
       def read_engine_info(engine)
