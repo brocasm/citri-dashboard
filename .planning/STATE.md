@@ -26,6 +26,7 @@ progress:
 | 2026-12-24 | 261224-hf14-settings | HF14 settings busy_strict + auto_switch hot-toggle with conf persistence (`d1b88e5`, 310 runs / 1949 assertions green; auto_switch behavioral, toggles UI; PO gate: live deploy) |
 | 2026-12-24 | q-hf15 | HF15 controls IP/port/requests/uptime per engine (`30b587d`, 322 runs / 1998 assertions green; option b enrichissement direct Router::Server, table frontend) |
 | 2026-12-24 | q-hf16 | HF16 refacto proposal report-only (`da93a62`, 190 lignes; P1 hiérarchie cartes + P2 rename RAM Server; PO gate avant implémentation) |
+| 2026-12-25 | q-hf16-impl | HF16 impl cards hierarchy + Server/Engine RAM split (`4219029`, 325 runs / 2002 assertions green; engine_rss_reader child .ru, 2 cartes RAM) |
 
 ## Phase 3 — CI Release Automation (Planned 2026-12-23)
 - ROADMAP Phase 3 added (R-07..R-11): CI builds frontend+gem at release; GitHub Releases artifact primary, RubyGems optional later.
