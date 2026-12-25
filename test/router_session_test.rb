@@ -155,8 +155,8 @@ class RouterSessionTest < Minitest::Test
     assert_equal 'text/html; charset=utf-8', headers['content-type']
     assert_empty set_cookie(headers)
     refute_includes body, TOKEN
-    assert_includes body, '<form method="post">'
-    assert_includes body, '<input type="password" name="token">'
+    assert_match %r{<form[^>]*method="post"}, body
+    assert_match %r{<input(?=[^>]*type="password")(?=[^>]*name="token")[^>]*>}, body
     assert_includes body, '<button'
   end
 
