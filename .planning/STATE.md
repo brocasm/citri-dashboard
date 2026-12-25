@@ -30,6 +30,7 @@ progress:
 | 2026-12-25 | q-hf18 | HF18 WIP pieces→tokens + phase color peel/juice-dark (`1cf4b02`, 107 frontend / 325 ruby green; color-mix dérivé phaseColor) |
 | 2026-12-25 | q-hf19 | HF19 stats Mio/Kio/Bio/Tio (`2604d4a`, 111 frontend / 325 ruby green; totalsView+RequestsView, contextInfo exact) |
 | 2026-12-25 | q-hf17 | HF17 queued counter routeur + draft issue upstream (`36a49ed`, 329 runs / 2008 assertions green; carte Queued, draft non publié gate PO) |
+| 2026-12-25 | q-hf21 | HF21 cookbook multi-distro + mock engine + fix autoup logger (`4965878`, 334 runs / 2023 assertions green; 9/9 images, 5 images validées run réel) |
 
 ## Phase 3 — CI Release Automation (Planned 2026-12-23)
 - ROADMAP Phase 3 added (R-07..R-11): CI builds frontend+gem at release; GitHub Releases artifact primary, RubyGems optional later.
