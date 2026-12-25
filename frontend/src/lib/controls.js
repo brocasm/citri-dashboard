@@ -149,7 +149,7 @@ export function createControlsCore(options = {}) {
   }
 
   function start() {
-    if (!stopped) return;
+    if (pollTimer || inFlight) return;
     stopped = false;
     refresh();
   }

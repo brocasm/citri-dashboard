@@ -253,6 +253,28 @@ test('overlapping refreshes are aborted, never double-applied', async () => {
 });
 
 // --- HF14: /control/settings (busy_strict + auto_switch hot toggles) --------
+test('loadSettings() before start() does not suppress status polling', async () => {
+  const fetcher = {
+    calls: [],
+    fn(url) {
+      fetcher.calls.push(url);
+      return Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve(url === '/control/settings' ? { busy_strict: false } : { ok: true, backends: [] })
+      });
+    }
+  };
+  const clock = fakeClock();
+  const core = createControlsCore({ fetchImpl: fetcher.fn, now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer });
+  core.loadSettings();
+  core.start();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.ok(fetcher.calls.includes('/control/status'), 'status polled even after loadSettings()');
+  assert.ok(core.state.data, 'status data populated');
+  assert.equal(core.state.daemonDown, false);
+  assert.deepEqual(core.state.settings, { busy_strict: false, auto_switch: false });
+});
+
 test('core loads settings and exposes them via state', async () => {
   const fetcher = {
     calls: [],
