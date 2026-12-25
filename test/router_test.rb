@@ -348,7 +348,8 @@ class RouterTest < Minitest::Test
     server = build_server(supervisor: supervisor, control: bridge)
     status, _headers, body = server.call(env_for('/control/status'))
     assert_equal 200, status
-    assert_equal({ 'ok' => true, 'action' => 'status', 'backends' => [] }, JSON.parse(read_body(body)))
+    # HF17 adds `queued` (router-side counter) on top of the untouched payload.
+    assert_equal({ 'ok' => true, 'action' => 'status', 'backends' => [], 'queued' => 0 }, JSON.parse(read_body(body)))
   end
 
   def test_unknown_model_without_mounted_engine_is_503
@@ -460,6 +461,66 @@ class RouterTest < Minitest::Test
     assert_equal [{ host: '127.0.0.1', port: 9130, path: '/metrics', method: 'GET', body: nil, stream: false },
                   { host: '127.0.0.1', port: 9130, path: '/metrics/stream', method: 'GET', body: nil, stream: true }],
                  forwarder.calls
+  end
+
+  # --- HF17: router queued-requests counter -----------------------------------
+  # Honest approximation of the queue: completions accepted but not finished
+  # yet. The real queue lives engine-side (citri-core SLOT); this counter
+  # cannot see it. Exposed via /control/status.
+
+  def test_queued_count_starts_at_zero
+    server = build_server
+    assert_equal 0, server.queued_count
+  end
+
+  # Forwarder stand-in that blocks inside forward() until released, so the
+  # queued counter can be observed while a completion is in flight.
+  class BlockingForwarder
+    def initialize(entered, release)
+      @entered = entered
+      @release = release
+    end
+
+    def forward(_port, _path, method:, headers: {}, body: nil, stream: false, host: '127.0.0.1')
+      @entered.push(:in_flight)
+      @release.pop
+      [200, { 'content-type' => 'application/json' }, ['{"ok":true}']]
+    end
+  end
+
+  def test_queued_count_increments_while_forward_in_flight_and_returns_to_zero
+    entered = Queue.new
+    release = Queue.new
+    server = build_server(
+      supervisor: FakeSupervisor.new('qwen4' => { state: 'ready', port: 9130, models: ['qwen3-32b'] }),
+      forwarder: BlockingForwarder.new(entered, release)
+    )
+    worker = Thread.new { server.call(env_for('/v1/chat/completions', method: 'POST', body: '{"model":"qwen3-32b"}')) }
+    entered.pop             # forward is in flight
+    assert_equal 1, server.queued_count
+    release.push(:go)
+    worker.join             # ensure ran; counter back to 0
+    assert_equal 0, server.queued_count
+  end
+
+  def test_queued_count_exposed_on_control_status
+    control = ->(_action, _backend, _confirm) { { ok: true } }
+    server = build_server(
+      supervisor: FakeSupervisor.new('qwen4' => { state: 'ready', port: 9130, models: ['qwen3-32b'] }),
+      control: control
+    )
+    status, _headers, body = server.call(env_for('/control/status'))
+    assert_equal 200, status
+    assert_equal 0, JSON.parse(read_body(body))['queued']
+  end
+
+  def test_queued_count_returns_to_zero_on_refused_completions
+    server = build_server(
+      supervisor: FakeSupervisor.new('qwen4' => { state: 'ready', port: 9130, models: ['qwen3-32b'] }),
+      busy_strict: true
+    )
+    server.call(env_for('/v1/chat/completions', method: 'POST', body: '{"model":"muse"}'))
+    assert_equal 0, server.queued_count
   end
 
   # --- Forwarder: stream relay byte-for-byte ---

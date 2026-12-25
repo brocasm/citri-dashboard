@@ -99,6 +99,7 @@
           intervalMs={live.intervalMs}
           dropsEnabled={drops}
           onDropsChange={onDropsChange}
+          queued={controls.data ? controls.data.queued : null}
         />
       </Tabs.Content>
 

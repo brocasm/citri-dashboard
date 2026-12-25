@@ -30,6 +30,13 @@ module Citri
       # instead of falling back to the mounted one.
       attr_accessor :busy_strict, :auto_switch
 
+      # HF17: completions accepted but not finished yet. Approximation of the
+      # queue — the real queue lives engine-side (citri-core SLOT), which the
+      # router cannot see. Read by /control/status.
+      def queued_count
+        @queued
+      end
+
       def initialize(catalog:, supervisor:, dashboard:, forwarder: nil, control: nil,
                      allowed_host: nil, busy_strict: false, auto_switch: false,
                      session: nil, settings_persist: nil,
@@ -47,6 +54,7 @@ module Citri
         @busy_strict = busy_strict
         @auto_switch = auto_switch
         @settings_persist = settings_persist
+        @queued = 0
         # nil -> permissive allow-all hook (tests, T2 contract). Production
         # wiring passes a Session built from the conf (05-PLAN W2-T3); the token
         # is never read from ENV inside lib/ (Phase 4 no-env gate).
@@ -115,6 +123,7 @@ module Citri
 
           reply = @control.call('status', nil, nil)
           reply = enrich_status(reply)
+          reply = reply.merge('queued' => @queued) if reply.is_a?(Hash)
         else # /control/action
           return [405, { 'content-type' => 'text/plain', 'allow' => 'POST' }, ["Method Not Allowed\n"]] unless
             env['REQUEST_METHOD'].to_s == 'POST'
@@ -257,6 +266,8 @@ module Citri
       # else the mounted engine serves it (fallback, warn); nothing mounted ->
       # 503 model_not_loaded. Auto-switch loads the requested engine: W3.
       def completions(env)
+        @queued += 1 # ponytail: unsynchronized counter, single-process server; display metric only
+        begin
         body = read_body(env['rack.input'])
         model = model_of(body)
         mounted = @supervisor.mounted # [name, entry] or nil
@@ -295,6 +306,9 @@ module Citri
           model.nil? || (entry[:models] || []).include?(model)
         count_routed(mounted&.first)
         forward_to(entry[:port], body, env)
+        ensure
+        @queued -= 1
+        end
       end
 
       # HF15: the serving backend owns the count. Best-effort: a supervisor
