@@ -78,19 +78,22 @@
   </div>
   <div class="card">
     <div class="label">Requests kept</div>
-    <div class="value num">{fmtInt(snapshot ? snapshot.requests_kept : null)} / {fmtInt(totals ? totals.requests : null)}</div>
+    <div class="value main num">{fmtInt(snapshot ? snapshot.requests_kept : null)} <small>/ {fmtInt(totals ? totals.requests : null)} kept</small></div>
   </div>
   <div class="card">
     <div class="label">Wall time</div>
-    <div class="value wrap num">mean {agg(stats?.wall_s, 'mean', 2)} s · last {newest ? fmt(newest.duration_s, 2) : EM_DASH} s</div>
+    <div class="value main num">{agg(stats?.wall_s, 'mean', 2)} s <small>mean</small></div>
+    <p class="side-line num">last {newest ? fmt(newest.duration_s, 2) : EM_DASH} s</p>
   </div>
   <div class="card">
     <div class="label">Decode tok/s</div>
-    <div class="value wrap num">mean {agg(stats?.decode_tok_s, 'mean', 1)} · p95 {agg(stats?.decode_tok_s, 'p95', 1)} tok/s</div>
+    <div class="value main num">{agg(stats?.decode_tok_s, 'mean', 1)} <small>mean tok/s</small></div>
+    <p class="side-line num">p95 {agg(stats?.decode_tok_s, 'p95', 1)} tok/s</p>
   </div>
   <div class="card">
     <div class="label">Prompt tok/s</div>
-    <div class="value wrap num">mean {agg(stats?.prompt_tok_s, 'mean', 1)} · last {newest ? fmt(newest.prefill_tok_s, 1) : EM_DASH}</div>
+    <div class="value main num">{agg(stats?.prompt_tok_s, 'mean', 1)} <small>mean tok/s</small></div>
+    <p class="side-line num">last {newest ? fmt(newest.prefill_tok_s, 1) : EM_DASH}</p>
   </div>
   <div class="card">
     <div class="label">Drafts (acc/offered)</div>
@@ -98,11 +101,18 @@
   </div>
   <div class="card">
     <div class="label">RAM available</div>
-    <div class="value wrap num">{ram.available} · {ram.percent}</div>
+    <div class="value main num">{ram.available} <small>{ram.percent}</small></div>
+    <p class="side-line num">of {ram.total} total</p>
   </div>
   <div class="card">
-    <div class="label">Engine process RAM</div>
-    <div class="value num">{ram.process}</div>
+    <div class="label">Server RAM (dashboard+router)</div>
+    <div class="value main num">{ram.process} <small>VmRSS</small></div>
+    <p class="side-line">router + dashboard, même process</p>
+  </div>
+  <div class="card">
+    <div class="label">Engine RAM (child)</div>
+    <div class="value main num">{ram.engine} <small>VmRSS</small></div>
+    <p class="side-line">child engine process</p>
   </div>
 </section>
 

@@ -38,6 +38,7 @@ module Citri
                      wall_clock: -> { Time.now.to_f },
                      meminfo_path: '/proc/meminfo',
                      rss_kb: -> { self_process_rss_kb },
+                      engine_rss_reader: nil,
                      mode: 'production',
                      citri_repo: 'kazuho/citri',
                      dashboard_repo: 'brocasm/citri-dashboard',
@@ -53,6 +54,7 @@ module Citri
         @wall_clock = wall_clock
         @meminfo_path = meminfo_path
         @rss_kb = rss_kb
+        @engine_rss_reader = engine_rss_reader
         @mode = mode.to_s
         @citri_repo = citri_repo
         @dashboard_repo = dashboard_repo
@@ -376,6 +378,15 @@ module Citri
         rescue StandardError
           nil
         end
+        # HF16 Option B: engine child VmRSS via the injected reader (reads
+        # /proc/<pid>/status, returns the file content). Nil when no reader is
+        # configured or the read fails (child gone); never raises.
+        engine_rss = begin
+          raw = @engine_rss_reader && @engine_rss_reader.call
+          raw && (m = raw[/VmRSS:\s+(\d+)\s+kB/, 1]) ? m.to_i : nil
+        rescue StandardError
+          nil
+        end
         total = nil
         available = nil
         begin
@@ -388,7 +399,11 @@ module Citri
         rescue StandardError
           total = available = nil
         end
-        { total_kb: total, available_kb: available, process_rss_kb: rss }
+        system = { total_kb: total, available_kb: available, process_rss_kb: rss }
+        # Key present only when a reader is configured (snapshot schema stays
+        # 3-key otherwise; readers get nil on failure, never a fabricated value).
+        system[:engine_rss_kb] = engine_rss if @engine_rss_reader
+        system
       end
 
       # Process RSS without Process.getrusage, which is absent on some Ruby

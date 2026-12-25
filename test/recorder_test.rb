@@ -687,6 +687,32 @@ class RecorderTest < Minitest::Test
     assert_equal({ total_kb: nil, available_kb: nil, process_rss_kb: 9999 }, rec.snapshot[:system])
   end
 
+  # HF16 Option B: engine child VmRSS (reader injected; /proc/<pid>/status shape).
+  def test_system_memory_includes_engine_rss_from_child_reader
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'meminfo')
+      File.write(path, "MemTotal:       16384000 kB\nMemAvailable:    4194304 kB\n")
+      status = File.join(dir, 'engine-status')
+      File.write(status, "Name: rackup\nVmRSS:     204800 kB\n")
+      rec = Recorder.new(FakeEngine.new, meminfo_path: path, rss_kb: -> { 12_345 },
+                         engine_rss_reader: -> { File.read(status) })
+      system = rec.snapshot[:system]
+      assert_equal 204_800, system[:engine_rss_kb]
+      assert_equal 12_345, system[:process_rss_kb]
+    end
+  end
+
+  def test_engine_rss_reader_failure_yields_nil_without_raising
+    rec = Recorder.new(FakeEngine.new, meminfo_path: '/nonexistent/meminfo',
+                       engine_rss_reader: -> { raise Errno::ENOENT, 'no such pid' })
+    assert_nil rec.snapshot[:system][:engine_rss_kb]
+  end
+
+  def test_engine_rss_absent_key_is_nil_when_no_reader_configured
+    rec = Recorder.new(FakeEngine.new, meminfo_path: '/nonexistent/meminfo')
+    assert_nil rec.snapshot[:system][:engine_rss_kb]
+  end
+
   def test_system_memory_missing_memavailable_is_nil_not_fabricated
     Dir.mktmpdir do |dir|
       path = File.join(dir, 'meminfo')

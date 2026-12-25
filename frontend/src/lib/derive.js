@@ -270,11 +270,14 @@ export function ramInfo(system) {
   const total = system && isNum(system.total_kb) ? system.total_kb : null;
   const available = system && isNum(system.available_kb) ? system.available_kb : null;
   const process = system && isNum(system.process_rss_kb) ? system.process_rss_kb : null;
+  const engine = system && isNum(system.engine_rss_kb) ? system.engine_rss_kb : null;
   return {
     available: available === null ? EM_DASH : `${fmt(available / KB_PER_GIB, 1)} GiB`,
     percent: pct(available, total),
     total: total === null ? EM_DASH : `${fmt(total / KB_PER_GIB, 1)} GiB`,
-    process: process === null ? EM_DASH : `${fmt(process / 1024)} MiB`
+    process: process === null ? EM_DASH : `${fmt(process / 1024)} MiB`,
+    // HF16 Option B: engine child VmRSS; absent/invalid → EM_DASH.
+    engine: engine === null ? EM_DASH : `${fmt(engine / 1024)} MiB`
   };
 }
 
