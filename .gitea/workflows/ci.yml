@@ -15,8 +15,8 @@ jobs:
         run: |
           set -euo pipefail
           npm ci
-          npm test
           npm run build
+          npm test
       - name: copy build into gem tree
         run: |
           set -euo pipefail
