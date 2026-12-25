@@ -28,6 +28,7 @@ progress:
 | 2026-12-24 | q-hf16 | HF16 refacto proposal report-only (`da93a62`, 190 lignes; P1 hiérarchie cartes + P2 rename RAM Server; PO gate avant implémentation) |
 | 2026-12-25 | q-hf16-impl | HF16 impl cards hierarchy + Server/Engine RAM split (`4219029`, 325 runs / 2002 assertions green; engine_rss_reader child .ru, 2 cartes RAM) |
 | 2026-12-25 | q-hf18 | HF18 WIP pieces→tokens + phase color peel/juice-dark (`1cf4b02`, 107 frontend / 325 ruby green; color-mix dérivé phaseColor) |
+| 2026-12-25 | q-hf19 | HF19 stats Mio/Kio/Bio/Tio (`2604d4a`, 111 frontend / 325 ruby green; totalsView+RequestsView, contextInfo exact) |
 
 ## Phase 3 — CI Release Automation (Planned 2026-12-23)
 - ROADMAP Phase 3 added (R-07..R-11): CI builds frontend+gem at release; GitHub Releases artifact primary, RubyGems optional later.
