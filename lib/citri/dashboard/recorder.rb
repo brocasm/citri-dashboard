@@ -41,7 +41,7 @@ module Citri
                       engine_rss_reader: nil,
                      mode: 'production',
                      citri_repo: 'kazuho/citri',
-                     dashboard_repo: 'brocasm/citri-dashboard',
+                     dashboard_repo: 'brocasm/citri-server',
                      http_get: ->(url) { github_get(url) })
         raise ArgumentError, 'engine must respond to #observe (citri >= 0.1.4 required)' unless engine.respond_to?(:observe)
 
@@ -501,13 +501,47 @@ module Citri
         { available: nil, latest: nil, checked_at: nil }
       end
 
+      # Version-based availability, which works on gem installs (no .git):
+      # FIRST try GET /repos/#{repo}/releases/latest and compare its tag_name
+      # (leading 'v' stripped, semver compared numerically) against the
+      # installed version — VERSION for dashboard, installed_gem_version for
+      # citri. Both parseable → available = (latest > installed); installed
+      # version nil/unparseable → available: nil (never fabricate). If the
+      # releases fetch fails (exception, 403/404, no tag_name), FALL BACK to
+      # the existing commit-sha comparison via local_head. `latest` is the
+      # release tag name when using releases, the remote sha when falling back.
+      # Never raises: update_status rescues around this.
       def check_repo_updates(repo, local_kind)
+        release = begin
+          data = JSON.parse(@http_get.call("https://api.github.com/repos/#{repo}/releases/latest"))
+          data.is_a?(Hash) ? data['tag_name'] : nil
+        rescue StandardError
+          nil
+        end
+        if release.is_a?(String) && !release.empty?
+          latest_v = parse_version(release)
+          installed = parse_version(local_kind == :dashboard ? VERSION : installed_gem_version)
+          if latest_v && installed
+            return { available: (latest_v <=> installed) == 1, latest: release,
+                     checked_at: @wall_clock.call.to_f.round(3) }
+          end
+        end
+
         data = JSON.parse(@http_get.call("https://api.github.com/repos/#{repo}/commits?per_page=1"))
         sha = data.is_a?(Array) && data.first.is_a?(Hash) ? data.first['sha'] : nil
         return { available: nil, latest: nil, checked_at: nil } unless sha.is_a?(String) && !sha.empty?
 
         local = local_head(local_kind)
         { available: local ? local != sha : nil, latest: sha, checked_at: @wall_clock.call.to_f.round(3) }
+      end
+
+      # Parse 'v1.2.3' / '1.2' into [1, 2, 3] / [1, 2]; nil when not semver-ish.
+      # Ruby arrays compare element-wise, so zero-padding keeps 1.2 == 1.2.0.
+      def parse_version(value)
+        parts = value.to_s.strip.sub(/\Av/i, '').split('.')
+        return nil if parts.empty? || parts.any? { |p| !p.match?(/\A\d+\z/) }
+
+        parts.map(&:to_i).then { |v| v + [0] * (3 - v.length) }.first(3)
       end
 
       # Local checkout tip for sha comparison: nil when the repo is not a git
@@ -530,23 +564,35 @@ module Citri
       end
 
       # Stdlib Net::HTTP GET of a GitHub API URL. Hardened: https-only, the
-      # host must be api.github.com and the path must stay under /repos/<repo>/
-      # (no userinfo/host smuggling, no redirects to other hosts). Raises on
-      # anything unexpected; callers rescue.
+      # host must be api.github.com and the path must stay under /repos/<repo>/.
+      # Follows up to 3 redirects (301/302/307/308), re-validating the same
+      # rules on every hop (renamed repos answer 301). Raises on anything
+      # unexpected; callers rescue.
       def github_get(url)
+        uri = validate_github_uri(url)
+        4.times do
+          response = Net::HTTP.start(uri.host, uri.port, use_ssl: true, open_timeout: 5, read_timeout: 5) do |http|
+            request = Net::HTTP::Get.new(uri)
+            request['accept'] = 'application/vnd.github+json'
+            http.request(request)
+          end
+          return response.body.to_s if response.is_a?(Net::HTTPSuccess)
+          if response.is_a?(Net::HTTPRedirection) && response['location']
+            uri = validate_github_uri(URI.join(uri, response['location']))
+            next
+          end
+          raise "github responded #{response.code}"
+        end
+        raise 'too many github redirects'
+      end
+
+      def validate_github_uri(url)
         uri = URI.parse(url.to_s)
         raise ArgumentError, 'only https api.github.com URLs allowed' unless uri.is_a?(URI::HTTPS)
         raise ArgumentError, 'host must be api.github.com' unless uri.host == 'api.github.com'
         raise ArgumentError, 'path not under /repos/' unless uri.path.start_with?('/repos/')
 
-        Net::HTTP.start(uri.host, uri.port, use_ssl: true, open_timeout: 5, read_timeout: 5) do |http|
-          request = Net::HTTP::Get.new(uri)
-          request['accept'] = 'application/vnd.github+json'
-          response = http.request(request)
-          raise "github responded #{response.code}" unless response.is_a?(Net::HTTPSuccess)
-
-          response.body.to_s
-        end
+        uri
       end
 
       def int_value(value, default)
