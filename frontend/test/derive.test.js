@@ -63,12 +63,13 @@ test('fmtInt: integers via toLocaleString, else —', () => {
   assert.equal(fmtInt(1e21), EM_DASH);
 });
 
-test('fmtCount: K/M compact with one decimal', () => {
+test('fmtCount: Kio/Mio/Bio/Tio compact with one decimal (HF19)', () => {
   assert.equal(fmtCount(999), '999');
-  assert.equal(fmtCount(1000), '1.0K');
-  assert.equal(fmtCount(1234), '1.2K');
-  assert.equal(fmtCount(3400000), '3.4M');
-  assert.equal(fmtCount(1e9), '1000.0M');
+  assert.equal(fmtCount(1000), '1.0Kio');
+  assert.equal(fmtCount(1234), '1.2Kio');
+  assert.equal(fmtCount(3400000), '3.4Mio');
+  assert.equal(fmtCount(1e9), '1.0Bio');
+  assert.equal(fmtCount(1e12), '1.0Tio');
   assert.equal(fmtCount(null), EM_DASH);
 });
 
@@ -215,9 +216,9 @@ test('pct: one decimal, — on zero denominator', () => {
 test('totalsView: total, prefilled = prompt − cached, cache usage 1-decimal %', () => {
   const t = totalsView(sampleSnapshot().totals);
   assert.equal(t.total, fmtCount(2090));
-  assert.equal(t.prefilled, fmtInt(1048));
-  assert.equal(t.cached, fmtInt(1000));
-  assert.equal(t.decoded, fmtInt(42));
+  assert.equal(t.prefilled, fmtCount(1048));
+  assert.equal(t.cached, fmtCount(1000));
+  assert.equal(t.decoded, fmtCount(42));
   assert.equal(t.cacheUsage, '48.8%');
   assert.equal(totalsView({ prompt_tokens: 0, cached_tokens: 0, output_tokens: 0 }).cacheUsage, EM_DASH);
   assert.equal(totalsView(null).total, EM_DASH);
@@ -362,7 +363,7 @@ test('no source file reads forbidden fields (derive.js + live.js + prefs.js)', (
 test('sample snapshot maps cleanly', () => {
   const s = sampleSnapshot();
   assert.equal(agg(s.stats.wall_s, 'mean', 2), '2.35');
-  assert.equal(fmtCount(s.totals.prompt_tokens + s.totals.output_tokens), '2.1K');
+  assert.equal(fmtCount(s.totals.prompt_tokens + s.totals.output_tokens), '2.1Kio');
 });
 
 test('ramInfo: kB → GiB (1 decimal) / MiB (int), percent 1 decimal', () => {

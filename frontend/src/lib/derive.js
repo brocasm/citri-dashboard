@@ -91,8 +91,12 @@ export function fmtInt(n) {
 
 export function fmtCount(n) {
   if (!isNum(n) || n < 0) return EM_DASH;
-  if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
-  if (n >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
+  // HF19 (R-30): French abbreviations, base 10 (Mi/Bi are strictly binary —
+  // noted once, PO chose common French usage).
+  if (n >= 1e12) return `${(n / 1e12).toFixed(1)}Tio`;
+  if (n >= 1e9) return `${(n / 1e9).toFixed(1)}Bio`;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)}Mio`;
+  if (n >= 1e3) return `${(n / 1e3).toFixed(1)}Kio`;
   return String(Math.trunc(n));
 }
 
@@ -239,9 +243,10 @@ export function totalsView(totals) {
   const total = prompt === null && output === null ? null : (prompt || 0) + (output || 0);
   return {
     total: fmtCount(total),
-    prefilled: prompt === null ? EM_DASH : fmtInt(Math.max(0, prompt - (cached || 0))),
-    cached: cached === null ? EM_DASH : fmtInt(cached),
-    decoded: output === null ? EM_DASH : fmtInt(output),
+    // HF19: abbreviations like `total`; contextInfo keeps fmtInt (exact digits).
+    prefilled: prompt === null ? EM_DASH : fmtCount(Math.max(0, prompt - (cached || 0))),
+    cached: cached === null ? EM_DASH : fmtCount(cached),
+    decoded: output === null ? EM_DASH : fmtCount(output),
     cacheUsage: pct(cached, prompt)
   };
 }
@@ -305,9 +310,10 @@ export function mapRequestRow(request) {
     time: timeLabel(request.time),
     finish: finishLabel(request.finish),
     finishVariant: finishVariant(request.finish),
-    prompt: fmtInt(request.prompt_tokens),
-    cached: fmtInt(request.cached_tokens),
-    output: fmtInt(request.output_tokens),
+    // HF19: abbreviations in the request table (PO arbitrage).
+    prompt: fmtCount(request.prompt_tokens),
+    cached: fmtCount(request.cached_tokens),
+    output: fmtCount(request.output_tokens),
     prefillTokS: fmt(request.prefill_tok_s, 1),
     decodeTokS: fmt(request.decode_tok_s, 1),
     wall: fmt(request.duration_s, 2),
