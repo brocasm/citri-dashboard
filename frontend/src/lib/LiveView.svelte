@@ -162,7 +162,7 @@
         <div class={live?.state === 'decode' ? 'wip-row active' : 'wip-row'}>
           <Counter
             value={live && finite(live.output_pieces) ? live.output_pieces : null}
-            suffix={` pieces / ${EM_DASH}`}
+            suffix={` tokens / ${EM_DASH}`}
             durationMs={duration}
             {stateKey}
           />
