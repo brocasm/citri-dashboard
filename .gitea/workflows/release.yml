@@ -22,7 +22,7 @@ jobs:
           set -euo pipefail
           git config user.name  "citri-release-bot"
           git config user.email "release-bot@grevire.dev"
-          last_subject=$(git log -1 --format=%s)
+          last_subject=$(git log --no-merges -1 --format=%s)
           if [[ "$last_subject" =~ ^chore\(release\):\ v([0-9]+\.[0-9]+\.[0-9]+)(\ \[skip\ ci\])?$ ]]; then
             tag="v${BASH_REMATCH[1]}"
             echo "main already bumped to $tag — skipping bump, only tagging/mirroring"
