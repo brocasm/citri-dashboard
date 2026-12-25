@@ -8,9 +8,13 @@
     ramInfo, totalsView, tweenDuration
   } from '#lib/derive.js';
 
-  let { snapshot = null, status = 'connecting', intervalMs = 2000, dropsEnabled = true, onDropsChange = () => {} } = $props();
+  let { snapshot = null, status = 'connecting', intervalMs = 2000, dropsEnabled = true, onDropsChange = () => {}, queued = null } = $props();
 
   const finite = (v) => typeof v === 'number' && Number.isFinite(v);
+
+  // HF17: router queued counter (approximation — real queue is engine-side).
+  // Card only when the data is present.
+  const queuedValue = $derived(finite(queued) ? queued : null);
 
   const live = $derived(snapshot ? snapshot.live : null);
   const engine = $derived(snapshot ? snapshot.engine : null);
@@ -114,6 +118,13 @@
     <div class="value main num">{ram.engine} <small>VmRSS</small></div>
     <p class="side-line">child engine process</p>
   </div>
+  {#if queuedValue !== null}
+    <div class="card">
+      <div class="label">Queued</div>
+      <div class="value num">{fmtInt(queuedValue)} <small>pending</small></div>
+      <p class="side-line">router approximation (engine queue is upstream)</p>
+    </div>
+  {/if}
 </section>
 
 <section class="grid pair">
