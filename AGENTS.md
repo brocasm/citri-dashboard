@@ -20,7 +20,7 @@
 - CHANGELOG.md (Keep a Changelog) lives on dev and main; every PR adds an entry under `## Unreleased`; released sections are written only by the release workflow.
 - Branching model (main + dev + live, set 2026-12-23):
   - `main` = delivery. Never committed directly; changes land via PRs from `dev`.
-    Mirrored to GitHub (`brocasm/citri-dashboard`) on `main` only.
+    Mirrored to GitHub (`brocasm/citri-server`) on `main` only.
   - `dev` = integration. All feature work branches from `dev`; work merges back
     to `dev`, then `dev` → `main` via PR when validated. `dev` is Gitea-only.
   - `live` = deployment marker for gpu-box production. Points at a validated

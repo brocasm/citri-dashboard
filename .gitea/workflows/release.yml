@@ -35,7 +35,7 @@ jobs:
           if [[ "$last_subject" =~ ^chore\(release\):\ (v[0-9]+\.[0-9]+\.[0-9]+)(\ \[skip\ ci\])?$ ]]; then
             tag="${BASH_REMATCH[1]}"
             cur=$(cur_version)
-            if [ "v$cur" = "$tag" ] && { [ "$release_sha" = "$(git rev-parse HEAD)" ] || git diff --quiet "$release_sha" HEAD; }; then
+            if [ "v$cur" = "$tag" ] && [ "$release_sha" = "$(git rev-parse HEAD)" ]; then
               echo "main already released at $tag — resuming (re-run)"
               resume=1
             fi
