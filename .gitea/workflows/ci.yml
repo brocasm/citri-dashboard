@@ -23,12 +23,10 @@ jobs:
           rm -rf lib/citri/dashboard/build
           mkdir -p lib/citri/dashboard/build
           cp -R frontend/build/. lib/citri/dashboard/build/
-      - name: install ruby and run ruby tests
+      - name: ruby tests (docker ruby:3.3)
         run: |
           set -euo pipefail
-          apt-get update && apt-get install -y ruby-full
-          gem install 'minitest:5.25.5' rake rack rackup webrick --no-document -q
-          rake test
+          docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work ruby:3.3 bash -c "gem install 'minitest:5.25.5' rake rack rackup webrick --no-document -q && rake test"
       - name: build must stay untracked
         run: |
           set -euo pipefail
