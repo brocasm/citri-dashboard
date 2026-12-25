@@ -341,6 +341,33 @@ class RouterTest < Minitest::Test
     assert_nil muse['uptime'], 'no started_at => no uptime, never fabricated'
   end
 
+  # P5-D9: /control/status must report publisher_reachable from the active
+  # engine's supervisor state (`ready`), never by probing the router's own port.
+  def test_control_status_publisher_reachable_true_when_mounted_engine_is_ready
+    bridge = ->(_action, _backend, _confirm) do
+      { ok: true, action: 'status',
+        backends: [{ 'backend' => 'qwen4', 'unit' => 'citri-qwen4.service', 'state' => 'active', 'active' => true }] }
+    end
+    supervisor = FakeSupervisor.new('qwen4' => { state: 'ready', port: 9130 })
+    server = build_server(supervisor: supervisor, control: bridge)
+    status, _headers, body = server.call(env_for('/control/status'))
+    assert_equal 200, status
+    assert_equal true, JSON.parse(read_body(body))['publisher_reachable']
+  end
+
+  def test_control_status_publisher_reachable_false_when_no_mounted_engine
+    bridge = ->(_action, _backend, _confirm) do
+      { ok: true, action: 'status',
+        backends: [{ 'backend' => 'qwen4', 'unit' => 'citri-qwen4.service', 'state' => 'inactive', 'active' => false }] }
+    end
+    [FakeSupervisor.new, FakeSupervisor.new('qwen4' => { state: 'starting', port: 9130 })].each do |supervisor|
+      server = build_server(supervisor: supervisor, control: bridge)
+      status, _headers, body = server.call(env_for('/control/status'))
+      assert_equal 200, status
+      assert_equal false, JSON.parse(read_body(body))['publisher_reachable']
+    end
+  end
+
   def test_control_status_without_supervisor_table_is_unchanged
     bridge = ->(_action, _backend, _confirm) { { ok: true, action: 'status', backends: [] } }
     supervisor = FakeSupervisor.new
@@ -348,8 +375,9 @@ class RouterTest < Minitest::Test
     server = build_server(supervisor: supervisor, control: bridge)
     status, _headers, body = server.call(env_for('/control/status'))
     assert_equal 200, status
-    # HF17 adds `queued` (router-side counter) on top of the untouched payload.
-    assert_equal({ 'ok' => true, 'action' => 'status', 'backends' => [], 'queued' => 0 }, JSON.parse(read_body(body)))
+    # HF17 adds `queued` and P5-D9 adds `publisher_reachable` on top of the untouched payload.
+    assert_equal({ 'ok' => true, 'action' => 'status', 'backends' => [], 'queued' => 0,
+                   'publisher_reachable' => false }, JSON.parse(read_body(body)))
   end
 
   def test_unknown_model_without_mounted_engine_is_503

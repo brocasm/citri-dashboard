@@ -124,6 +124,7 @@ module Citri
           reply = @control.call('status', nil, nil)
           reply = enrich_status(reply)
           reply = reply.merge('queued' => @queued) if reply.is_a?(Hash)
+          reply = reply.merge('publisher_reachable' => publisher_reachable?) if reply.is_a?(Hash)
         else # /control/action
           return [405, { 'content-type' => 'text/plain', 'allow' => 'POST' }, ["Method Not Allowed\n"]] unless
             env['REQUEST_METHOD'].to_s == 'POST'
@@ -226,6 +227,16 @@ module Citri
         table.is_a?(Hash) ? table : nil
       rescue StandardError
         nil
+      end
+
+      # P5-D9: publisher_reachable = the active engine's supervisor state is
+      # `ready` (readiness already TCP-probed by Supervisor#wait_ready; no
+      # loopback self-probe false positive). No mounted backend -> false.
+      def publisher_reachable?
+        mounted = @supervisor.mounted
+        mounted.is_a?(Array) && mounted[1].is_a?(Hash) && mounted[1][:state] == 'ready'
+      rescue StandardError
+        false
       end
 
       # Daemon reply -> HTTP status (02-PLAN §3.5 mapping, kept by W2-T4).
