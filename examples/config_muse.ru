@@ -22,5 +22,8 @@ engine = Citri::Launcher.load_engine('MuseGlimmer15/RX7900XTX').new(
 )
 warn "REAL_ENGINE_READY model=#{engine.model_id} ctx=#{engine.context_size}"
 use Citri::Dashboard::Publisher, engine,
-    allowed_host: Citri::Dashboard::Config.load['CITRI_ALLOWED_HOST'], mode: 'production'
+    allowed_host: Citri::Dashboard::Config.load['CITRI_ALLOWED_HOST'], mode: 'production',
+    # HF16 Option B: engine child VmRSS (this process) for the dashboard's
+    # "Engine RAM (child)" card; nil when /proc is unavailable.
+    engine_rss_reader: -> { File.read("/proc/#{Process.pid}/status") }
 run Citri::Server.app(engine, host: nil)

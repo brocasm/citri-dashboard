@@ -368,16 +368,28 @@ test('sample snapshot maps cleanly', () => {
 test('ramInfo: kB → GiB (1 decimal) / MiB (int), percent 1 decimal', () => {
   assert.deepEqual(
     ramInfo({ total_kb: 16384000, available_kb: 4194304, process_rss_kb: 12345 }),
-    { available: '4.0 GiB', percent: '25.6%', total: '15.6 GiB', process: '12 MiB' });
+    // HF16: ramInfo gained the `engine` key (Option B); expected shape updated.
+    { available: '4.0 GiB', percent: '25.6%', total: '15.6 GiB', process: '12 MiB', engine: EM_DASH });
   assert.deepEqual(ramInfo(null),
-    { available: EM_DASH, percent: EM_DASH, total: EM_DASH, process: EM_DASH });
+    { available: EM_DASH, percent: EM_DASH, total: EM_DASH, process: EM_DASH, engine: EM_DASH });
   assert.deepEqual(ramInfo(undefined),
-    { available: EM_DASH, percent: EM_DASH, total: EM_DASH, process: EM_DASH });
+    { available: EM_DASH, percent: EM_DASH, total: EM_DASH, process: EM_DASH, engine: EM_DASH });
   assert.deepEqual(ramInfo({}),
-    { available: EM_DASH, percent: EM_DASH, total: EM_DASH, process: EM_DASH });
+    { available: EM_DASH, percent: EM_DASH, total: EM_DASH, process: EM_DASH, engine: EM_DASH });
   assert.equal(ramInfo({ total_kb: 0, available_kb: 0, process_rss_kb: null }).percent, EM_DASH);
   assert.equal(ramInfo({ total_kb: 1048576, available_kb: null, process_rss_kb: null }).process, EM_DASH);
   assert.equal(ramInfo({ total_kb: NaN, available_kb: Infinity, process_rss_kb: 'x' }).total, EM_DASH);
+});
+
+// HF16 Option B: engine child VmRSS (snapshot.system.engine_rss_kb).
+test('ramInfo: engine_rss_kb maps to engine MiB, absent → EM_DASH', () => {
+  assert.equal(ramInfo({ engine_rss_kb: 204800 }).engine, '200 MiB');
+  assert.equal(ramInfo({ engine_rss_kb: 12345 }).engine, '12 MiB');
+  assert.equal(ramInfo({ engine_rss_kb: null }).engine, EM_DASH);
+  assert.equal(ramInfo(null).engine, EM_DASH);
+  assert.equal(ramInfo({ engine_rss_kb: 'x' }).engine, EM_DASH);
+  // Existing keys unchanged.
+  assert.equal(ramInfo({ process_rss_kb: 12345 }).process, '12 MiB');
 });
 
 test('updateBadge: available → warning, up-to-date → success, unknown → secondary', () => {
