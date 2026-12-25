@@ -90,23 +90,23 @@ Ordre d'arrivée vs Phases 3/4 à trancher (PO).
 Plans:
 - [ ] TBD (run /gsd-plan-phase 5 to break down)
 
-### Phase 6: Hotfix backlog — contrôles, UI polish, cookbook (Planned)
+### Phase 6: Hotfix backlog — contrôles, UI polish, cookbook (Completed ✅ 2026-12-25)
 
 Transcription du backlog 2026-12-24 (`.planning/BACKLOG-HOTFIXES.md`) en phase
 GSD. Exécution **sérielle mono-slot** (`omniroute/combo-coding-local`), un
 enfant à la fois, merge dev par le PM à chaque livraison. HF8 (timeout bridge)
 est déjà en vol hors phase (hotfix direct) — la phase commence à HF11.
 
-- [ ] R-23: HF11 — rename `CITRI_BEARER_TOKEN`→`CITRI_API_KEY` + `install.conf`→`server.conf` (+ fix bug latent `--api-key` CLI ignoré).
-- [ ] R-24: HF12 — header badges: alignement droite + parité avec badge carte (source unique derive.js).
-- [ ] R-25: HF13 — page login SvelteKit au design system (remplace HTML brut session.rb).
-- [ ] R-26: HF14 — settings busy_strict + auto_switch: toggles Controls, changement à chaud + persistance conf.
-- [ ] R-27: HF15 — page controls: IP/port + requêtes totales + uptime par engine.
-- [ ] R-28: HF16 — refacto dashboard Live (impeccable + ui-ux-pro-max): cartes multi-valeurs, RAM dashboard.
-- [ ] R-29: HF18 — WIP panel: rename pieces→tokens + distinction couleur phase citron.
-- [ ] R-30: HF19 — stats: abréviations Mio/Kio/Bio/Tio partout.
-- [ ] R-31: HF17 — queue/pending requests: investigation routeur vs issue upstream, puis implémentation si validée.
-- [ ] R-32: HF21 — cookbook installation multi-distro (ruby:3.3/3.4, fedora, ubuntu, alpine) + mock engine.
+- [x] R-23: HF11 — rename `CITRI_BEARER_TOKEN`→`CITRI_API_KEY` + `install.conf`→`server.conf` (+ fix bug latent `--api-key` CLI ignoré).
+- [x] R-24: HF12 — header badges: alignement droite + parité avec badge carte (source unique derive.js).
+- [x] R-25: HF13 — page login SvelteKit au design system (remplace HTML brut session.rb).
+- [x] R-26: HF14 — settings busy_strict + auto_switch: toggles Controls, changement à chaud + persistance conf.
+- [x] R-27: HF15 — page controls: IP/port + requêtes totales + uptime par engine.
+- [x] R-28: HF16 — refacto dashboard Live (impeccable + ui-ux-pro-max): cartes multi-valeurs, RAM dashboard.
+- [x] R-29: HF18 — WIP panel: rename pieces→tokens + distinction couleur phase citron.
+- [x] R-30: HF19 — stats: abréviations Mio/Kio/Bio/Tio partout.
+- [x] R-31: HF17 — queue/pending requests: investigation routeur vs issue upstream, puis implémentation si validée.
+- [x] R-32: HF21 — cookbook installation multi-distro (ruby:3.3/3.4, fedora, ubuntu, alpine) + mock engine.
 
 Gate PO: validation visuelle light/dark + busy à chaque tâche UI ; déploiement
 cachyos (avec migration conf HF11) = gate final.
