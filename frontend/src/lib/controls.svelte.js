@@ -54,6 +54,7 @@ export function createControls() {
     stop: () => core.stop(),
     refresh: () => core.refresh(),
     action: (kind, backend) => core.action(kind, backend),
+    loadSettings: () => core.loadSettings(),
     setSetting: (name, value) => core.setSetting(name, value)
   };
 }

@@ -115,6 +115,8 @@ test('ControlsView toggles read the settings flags and write through controls', 
   assert.match(controlsView, /controls\.setSetting\(/);
   // The component loads the flags on mount (PUT then re-read lives in the core).
   assert.match(controlsView, /controls\.loadSettings\(\)/);
+  // The rune wrapper must forward the core method, or mount throws TypeError.
+  assert.match(controlsSvelte, /loadSettings:\s*\(\)\s*=>\s*core\.loadSettings\(\)/);
 });
 
 // --- HF15: per-backend engine table (IP/port/requests/uptime) ---------------
