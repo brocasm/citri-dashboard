@@ -1,0 +1,41 @@
+name: release
+on:
+  push:
+    branches: [main]
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+jobs:
+  bump:
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN }}
+      - name: bump version, tag, push and mirror
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          GH_MIRROR_TOKEN: ${{ secrets.GH_MIRROR_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config user.name  "citri-release-bot"
+          git config user.email "release-bot@grevire.dev"
+          cur=$(sed -n "s/.*VERSION = '\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)'.*/\1/p" lib/citri/dashboard/version.rb)
+          [ -n "$cur" ] || { echo "VERSION not found in version.rb"; exit 1; }
+          IFS=. read -r maj min pat <<<"$cur"
+          new="$maj.$min.$((pat + 1))"
+          tag="v$new"
+          if git ls-remote --tags origin "refs/tags/$tag" | grep -q .; then
+            echo "tag $tag already exists — refusing to re-release"; exit 1
+          fi
+          sed -i "s/VERSION = '$cur'/VERSION = '$new'/" lib/citri/dashboard/version.rb
+          git add lib/citri/dashboard/version.rb
+          git commit -m "chore(release): $tag [skip ci]"
+          git tag "$tag"
+          git remote add github "https://x-access-token:${GH_MIRROR_TOKEN}@github.com/brocasm/citri-server.git"
+          git push origin HEAD:main
+          git push github HEAD:main
+          git push origin "refs/tags/$tag"
+          git push github "refs/tags/$tag"

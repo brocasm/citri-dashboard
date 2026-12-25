@@ -1,5 +1,6 @@
 <script>
-  import { ENGINE_STATE_VARIANT, engineState, currentBackend, timeLabel, EM_DASH } from '#lib/derive.js';
+  import { Switch } from 'bits-ui';
+  import { ENGINE_STATE_VARIANT, engineState, currentBackend, timeLabel, fmtUptime, EM_DASH } from '#lib/derive.js';
 
   let { controls, engine = null } = $props();
   let selected = $state('qwen4');
@@ -75,6 +76,27 @@
       if (state === 'running') openConfirm('switch');
     }
   }
+
+  // HF14 settings: read from the core (loaded on mount via $effect below),
+  // written through setSetting (PUT then re-read — the server value wins,
+  // never optimistic).
+  const settings = $derived(controls.settings);
+  const settingsErrorText = $derived(controls.settingsError);
+  const busyStrictOn = $derived(settings?.busy_strict === true);
+  const autoSwitchOn = $derived(settings?.auto_switch === true);
+  const settingsEnabled = $derived(!daemonDown);
+
+  $effect(() => {
+    controls.loadSettings();
+  });
+
+  function onBusyStrictChange(next) {
+    controls.setSetting('busy_strict', next).catch(() => {});
+  }
+
+  function onAutoSwitchChange(next) {
+    controls.setSetting('auto_switch', next).catch(() => {});
+  }
 </script>
 
 <svelte:window onkeydown={onKeydown} />
@@ -115,12 +137,63 @@
     </div>
   {/if}
 
+  <div style="margin-top:14px;" class="table-wrap">
+    <table aria-label="Backend details">
+      <thead><tr><th>Backend</th><th>IP</th><th>Port</th><th>Requests</th><th>Uptime</th><th>State</th></tr></thead>
+      <tbody>
+        {#each backends as b (b.backend)}
+          <tr>
+            <td class="num">{b.backend || EM_DASH}</td>
+            <td class="num">127.0.0.1</td>
+            <td class="num">{b.port ?? EM_DASH}</td>
+            <td class="num">{b.requests ?? EM_DASH}</td>
+            <td class="num">{fmtUptime(b.uptime)}</td>
+            <td><span class={`badge ${b.active ? 'success' : 'secondary'}`}>{b.state}</span></td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+    {#if backends.length === 0}
+      <p class="side-line">No backend reported yet.</p>
+    {/if}
+  </div>
+
   <div class="btn-row" style="margin-top:12px;">
     <button type="button" class="btn success" disabled={!startEnabled} onclick={() => controls.action('start', selected)}>Start</button>
     <button type="button" class="btn danger" disabled={!stopEnabled} onclick={() => openConfirm('stop')}>Stop</button>
     <button type="button" class="btn warning" disabled={!restartEnabled} onclick={() => openConfirm('restart')}>Restart</button>
   </div>
   <p class="side-line">Stop and hot-switch always confirm. Restart confirms too (recommended for consistency). Buttons disable while an action is in flight.</p>
+
+  <section class="settings-section" aria-label="Settings" aria-busy={busy}>
+    <h2>Settings</h2>
+    <div class="drops-control" style="margin-top:8px;">
+      <Switch.Root
+        id="settings-busy-strict"
+        class="drops-pill"
+        checked={busyStrictOn}
+        disabled={!settingsEnabled}
+        onCheckedChange={onBusyStrictChange}
+        aria-labelledby="settings-busy-strict-label"
+      ><span class="drops-knob"></span></Switch.Root>
+      <span id="settings-busy-strict-label" class="text-muted">Strict mode — refuse cross-model requests (409)</span>
+    </div>
+    <div class="drops-control" style="margin-top:8px;">
+      <Switch.Root
+        id="settings-auto-switch"
+        class="drops-pill"
+        checked={autoSwitchOn}
+        disabled={!settingsEnabled}
+        onCheckedChange={onAutoSwitchChange}
+        aria-labelledby="settings-auto-switch-label"
+      ><span class="drops-knob"></span></Switch.Root>
+      <span id="settings-auto-switch-label" class="text-muted">Auto-switch — load the requested engine on demand</span>
+    </div>
+    {#if settingsErrorText}
+      <p class="side-line" role="alert">{settingsErrorText}</p>
+    {/if}
+    <p class="side-line">Hot toggles — applied immediately and persisted to the server conf.</p>
+  </section>
 
   {#if confirmKind !== null}
     <div class="inline-confirm" role="alertdialog" aria-modal="false" aria-labelledby="controls-confirm-title">

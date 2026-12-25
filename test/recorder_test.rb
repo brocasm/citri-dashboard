@@ -676,23 +676,59 @@ class RecorderTest < Minitest::Test
         MemFree:         1000000 kB
         MemAvailable:    4194304 kB
       MEMINFO
-      rec = Recorder.new(FakeEngine.new, meminfo_path: path, rss_kb: -> { 12_345 })
-      assert_equal({ total_kb: 16_384_000, available_kb: 4_194_304, process_rss_kb: 12_345 },
+      rec = Recorder.new(FakeEngine.new, meminfo_path: path, rss_kb: -> { 12_345 },
+                         engine_rss_reader: -> { "VmRSS:     555 kB\n" })
+      assert_equal({ total_kb: 16_384_000, available_kb: 4_194_304, process_rss_kb: 12_345,
+                     engine_rss_kb: 555 },
                    rec.snapshot[:system])
     end
   end
 
   def test_system_memory_missing_file_falls_back_to_nil_without_raising
-    rec = Recorder.new(FakeEngine.new, meminfo_path: '/nonexistent/meminfo', rss_kb: -> { 9999 })
-    assert_equal({ total_kb: nil, available_kb: nil, process_rss_kb: 9999 }, rec.snapshot[:system])
+    rec = Recorder.new(FakeEngine.new, meminfo_path: '/nonexistent/meminfo', rss_kb: -> { 9999 },
+                       engine_rss_reader: -> { "VmRSS:     555 kB\n" })
+    assert_equal({ total_kb: nil, available_kb: nil, process_rss_kb: 9999,
+                   engine_rss_kb: 555 }, rec.snapshot[:system])
+  end
+
+  # HF16 Option B: engine child VmRSS (reader injected; /proc/<pid>/status shape).
+  def test_system_memory_includes_engine_rss_from_child_reader
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'meminfo')
+      File.write(path, "MemTotal:       16384000 kB\nMemAvailable:    4194304 kB\n")
+      status = File.join(dir, 'engine-status')
+      File.write(status, "Name: rackup\nVmRSS:     204800 kB\n")
+      rec = Recorder.new(FakeEngine.new, meminfo_path: path, rss_kb: -> { 12_345 },
+                         engine_rss_reader: -> { File.read(status) })
+      system = rec.snapshot[:system]
+      assert_equal 204_800, system[:engine_rss_kb]
+      assert_equal 12_345, system[:process_rss_kb]
+    end
+  end
+
+  def test_engine_rss_reader_failure_yields_nil_without_raising
+    rec = Recorder.new(FakeEngine.new, meminfo_path: '/nonexistent/meminfo',
+                       engine_rss_reader: -> { raise Errno::ENOENT, 'no such pid' })
+    assert_nil rec.snapshot[:system][:engine_rss_kb]
+  end
+
+  # Both keys always present: engine defaults to self RSS when no reader is
+  # configured (deployed .ru files without a reader must not render '—').
+  def test_engine_rss_key_present_and_defaults_to_self_when_no_reader_configured
+    rec = Recorder.new(FakeEngine.new, meminfo_path: '/nonexistent/meminfo')
+    system = rec.snapshot[:system]
+    assert system.key?(:engine_rss_kb)
+    assert_equal rec.send(:self_process_rss_kb), system[:engine_rss_kb]
   end
 
   def test_system_memory_missing_memavailable_is_nil_not_fabricated
     Dir.mktmpdir do |dir|
       path = File.join(dir, 'meminfo')
       File.write(path, "MemTotal:       16384000 kB\nMemFree:         1000000 kB\n")
-      rec = Recorder.new(FakeEngine.new, meminfo_path: path, rss_kb: -> { 777 })
-      assert_equal({ total_kb: 16_384_000, available_kb: nil, process_rss_kb: 777 }, rec.snapshot[:system])
+      rec = Recorder.new(FakeEngine.new, meminfo_path: path, rss_kb: -> { 777 },
+                         engine_rss_reader: -> { "VmRSS:     555 kB\n" })
+      assert_equal({ total_kb: 16_384_000, available_kb: nil, process_rss_kb: 777,
+                     engine_rss_kb: 555 }, rec.snapshot[:system])
     end
   end
 
@@ -705,8 +741,10 @@ class RecorderTest < Minitest::Test
 
   def test_rss_lambda_failure_yields_nil_without_raising
     rec = Recorder.new(FakeEngine.new, meminfo_path: '/nonexistent/meminfo',
-                       rss_kb: -> { raise NoMethodError, "undefined method 'getrusage'" })
-    assert_equal({ total_kb: nil, available_kb: nil, process_rss_kb: nil }, rec.snapshot[:system])
+                       rss_kb: -> { raise NoMethodError, "undefined method 'getrusage'" },
+                       engine_rss_reader: -> { "VmRSS:     555 kB\n" })
+    assert_equal({ total_kb: nil, available_kb: nil, process_rss_kb: nil,
+                   engine_rss_kb: 555 }, rec.snapshot[:system])
   end
 
   def test_close_flag_is_idempotent

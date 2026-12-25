@@ -63,12 +63,13 @@ test('fmtInt: integers via toLocaleString, else —', () => {
   assert.equal(fmtInt(1e21), EM_DASH);
 });
 
-test('fmtCount: K/M compact with one decimal', () => {
+test('fmtCount: Kio/Mio/Bio/Tio compact with one decimal (HF19)', () => {
   assert.equal(fmtCount(999), '999');
-  assert.equal(fmtCount(1000), '1.0K');
-  assert.equal(fmtCount(1234), '1.2K');
-  assert.equal(fmtCount(3400000), '3.4M');
-  assert.equal(fmtCount(1e9), '1000.0M');
+  assert.equal(fmtCount(1000), '1.0Kio');
+  assert.equal(fmtCount(1234), '1.2Kio');
+  assert.equal(fmtCount(3400000), '3.4Mio');
+  assert.equal(fmtCount(1e9), '1.0Bio');
+  assert.equal(fmtCount(1e12), '1.0Tio');
   assert.equal(fmtCount(null), EM_DASH);
 });
 
@@ -118,15 +119,15 @@ test('prefillInfo: n / d tokens; pct rounded; total 0 or absent → —', () => 
   assert.equal(prefillInfo(null).pct, null);
 });
 
-test('decodeInfo: pieces, never tokens, % always —, tok_s null → —', () => {
+test('decodeInfo: tokens, % always —, tok_s null → —', () => {
   const d = decodeInfo({ output_pieces: 37, tok_s: null, state: 'decode', phase: 'writing' });
   assert.deepEqual(d, {
-    text: '37 pieces / —', pct: null, tok_s: EM_DASH,
-    aria: 'writing, 37 pieces, percentage unavailable'
+    text: '37 tokens / —', pct: null, tok_s: EM_DASH,
+    aria: 'writing, 37 tokens, percentage unavailable'
   });
-  assert.ok(!d.text.toLowerCase().includes('tok'));
+  assert.ok(d.text.includes('tokens'), 'decode text uses "tokens" (HF18)');
   const idle = decodeInfo({ output_pieces: 0, tok_s: 0.0, state: 'idle', phase: null });
-  assert.equal(idle.text, '0 pieces / —');
+  assert.equal(idle.text, '0 tokens / —');
   assert.equal(idle.pct, null);
   assert.equal(idle.tok_s, '0.0');
 });
@@ -215,9 +216,9 @@ test('pct: one decimal, — on zero denominator', () => {
 test('totalsView: total, prefilled = prompt − cached, cache usage 1-decimal %', () => {
   const t = totalsView(sampleSnapshot().totals);
   assert.equal(t.total, fmtCount(2090));
-  assert.equal(t.prefilled, fmtInt(1048));
-  assert.equal(t.cached, fmtInt(1000));
-  assert.equal(t.decoded, fmtInt(42));
+  assert.equal(t.prefilled, fmtCount(1048));
+  assert.equal(t.cached, fmtCount(1000));
+  assert.equal(t.decoded, fmtCount(42));
   assert.equal(t.cacheUsage, '48.8%');
   assert.equal(totalsView({ prompt_tokens: 0, cached_tokens: 0, output_tokens: 0 }).cacheUsage, EM_DASH);
   assert.equal(totalsView(null).total, EM_DASH);
@@ -312,8 +313,8 @@ test('progressbarAttrs: connecting/idle/prefill/decode per PLAN §7', () => {
   const dec = progressbarAttrs(
     { state: 'decode', phase: 'writing', output_pieces: 37 });
   assert.equal(dec.now, null, 'decode omits aria-valuenow (indeterminate)');
-  assert.equal(dec.label, 'writing, 37 pieces, percentage unavailable');
-  assert.equal(dec.valuetext, 'writing, 37 pieces, percentage unavailable');
+  assert.equal(dec.label, 'writing, 37 tokens, percentage unavailable');
+  assert.equal(dec.valuetext, 'writing, 37 tokens, percentage unavailable');
 });
 
 test('phaseLabel: whitelist map only', () => {
@@ -362,22 +363,34 @@ test('no source file reads forbidden fields (derive.js + live.js + prefs.js)', (
 test('sample snapshot maps cleanly', () => {
   const s = sampleSnapshot();
   assert.equal(agg(s.stats.wall_s, 'mean', 2), '2.35');
-  assert.equal(fmtCount(s.totals.prompt_tokens + s.totals.output_tokens), '2.1K');
+  assert.equal(fmtCount(s.totals.prompt_tokens + s.totals.output_tokens), '2.1Kio');
 });
 
 test('ramInfo: kB → GiB (1 decimal) / MiB (int), percent 1 decimal', () => {
   assert.deepEqual(
     ramInfo({ total_kb: 16384000, available_kb: 4194304, process_rss_kb: 12345 }),
-    { available: '4.0 GiB', percent: '25.6%', total: '15.6 GiB', process: '12 MiB' });
+    // HF16: ramInfo gained the `engine` key (Option B); expected shape updated.
+    { available: '4.0 GiB', percent: '25.6%', total: '15.6 GiB', process: '12 MiB', engine: EM_DASH });
   assert.deepEqual(ramInfo(null),
-    { available: EM_DASH, percent: EM_DASH, total: EM_DASH, process: EM_DASH });
+    { available: EM_DASH, percent: EM_DASH, total: EM_DASH, process: EM_DASH, engine: EM_DASH });
   assert.deepEqual(ramInfo(undefined),
-    { available: EM_DASH, percent: EM_DASH, total: EM_DASH, process: EM_DASH });
+    { available: EM_DASH, percent: EM_DASH, total: EM_DASH, process: EM_DASH, engine: EM_DASH });
   assert.deepEqual(ramInfo({}),
-    { available: EM_DASH, percent: EM_DASH, total: EM_DASH, process: EM_DASH });
+    { available: EM_DASH, percent: EM_DASH, total: EM_DASH, process: EM_DASH, engine: EM_DASH });
   assert.equal(ramInfo({ total_kb: 0, available_kb: 0, process_rss_kb: null }).percent, EM_DASH);
   assert.equal(ramInfo({ total_kb: 1048576, available_kb: null, process_rss_kb: null }).process, EM_DASH);
   assert.equal(ramInfo({ total_kb: NaN, available_kb: Infinity, process_rss_kb: 'x' }).total, EM_DASH);
+});
+
+// HF16 Option B: engine child VmRSS (snapshot.system.engine_rss_kb).
+test('ramInfo: engine_rss_kb maps to engine MiB, absent → EM_DASH', () => {
+  assert.equal(ramInfo({ engine_rss_kb: 204800 }).engine, '200 MiB');
+  assert.equal(ramInfo({ engine_rss_kb: 12345 }).engine, '12 MiB');
+  assert.equal(ramInfo({ engine_rss_kb: null }).engine, EM_DASH);
+  assert.equal(ramInfo(null).engine, EM_DASH);
+  assert.equal(ramInfo({ engine_rss_kb: 'x' }).engine, EM_DASH);
+  // Existing keys unchanged.
+  assert.equal(ramInfo({ process_rss_kb: 12345 }).process, '12 MiB');
 });
 
 test('updateBadge: available → warning, up-to-date → success, unknown → secondary', () => {

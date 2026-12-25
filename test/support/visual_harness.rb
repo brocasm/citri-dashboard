@@ -10,7 +10,7 @@
 # test-harness convenience only; production Host validation is untouched.
 #
 # Run (from repo root):
-#   docker run --rm -p 100.144.94.151:18080:18080 -v "$PWD":/repo -w /repo \
+#   docker run --rm -p 203.0.113.20:18080:18080 -v "$PWD":/repo -w /repo \
 #     ruby:3.3 sh -c "gem install --no-document rack rackup webrick >/dev/null && \
 #                     ruby -Ilib test/support/visual_harness.rb"
 

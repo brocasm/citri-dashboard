@@ -4,13 +4,17 @@
   import Counter from './Counter.svelte';
   import {
     EM_DASH, agg, contextInfo, decodeInfo, draftsView, elapsedAnchor,
-    finishCounts, fmt, fmtInt, phaseLabel, prefillInfo, prefillTiming, progressbarAttrs,
+    finishCounts, fmt, fmtInt, phaseBadge, phaseLabel, phaseVariant, prefillInfo, prefillTiming, progressbarAttrs,
     ramInfo, totalsView, tweenDuration
   } from '#lib/derive.js';
 
-  let { snapshot = null, status = 'connecting', intervalMs = 2000, dropsEnabled = true, onDropsChange = () => {} } = $props();
+  let { snapshot = null, status = 'connecting', intervalMs = 2000, dropsEnabled = true, onDropsChange = () => {}, queued = null } = $props();
 
   const finite = (v) => typeof v === 'number' && Number.isFinite(v);
+
+  // HF17: router queued counter (approximation — real queue is engine-side).
+  // Card only when the data is present.
+  const queuedValue = $derived(finite(queued) ? queued : null);
 
   const live = $derived(snapshot ? snapshot.live : null);
   const engine = $derived(snapshot ? snapshot.engine : null);
@@ -48,11 +52,6 @@
   });
   const bar = $derived(progressbarAttrs(live));
   const duration = $derived(tweenDuration(intervalMs));
-  const phaseBadge = $derived(
-    live
-      ? (live.busy ? (phaseLabel(live.phase) === EM_DASH ? phaseLabel(live.state) : phaseLabel(live.phase)) : 'idle')
-      : EM_DASH
-  );
   const phaseColor = $derived(
     !live || !live.busy ? 'var(--muted)' :
     live.phase === 'thinking' ? 'var(--warning)' :
@@ -83,19 +82,22 @@
   </div>
   <div class="card">
     <div class="label">Requests kept</div>
-    <div class="value num">{fmtInt(snapshot ? snapshot.requests_kept : null)} / {fmtInt(totals ? totals.requests : null)}</div>
+    <div class="value main num">{fmtInt(snapshot ? snapshot.requests_kept : null)} <small>/ {fmtInt(totals ? totals.requests : null)} kept</small></div>
   </div>
   <div class="card">
     <div class="label">Wall time</div>
-    <div class="value wrap num">mean {agg(stats?.wall_s, 'mean', 2)} s · last {newest ? fmt(newest.duration_s, 2) : EM_DASH} s</div>
+    <div class="value main num">{agg(stats?.wall_s, 'mean', 2)} s <small>mean</small></div>
+    <p class="side-line num">last {newest ? fmt(newest.duration_s, 2) : EM_DASH} s</p>
   </div>
   <div class="card">
     <div class="label">Decode tok/s</div>
-    <div class="value wrap num">mean {agg(stats?.decode_tok_s, 'mean', 1)} · p95 {agg(stats?.decode_tok_s, 'p95', 1)} tok/s</div>
+    <div class="value main num">{agg(stats?.decode_tok_s, 'mean', 1)} <small>mean tok/s</small></div>
+    <p class="side-line num">p95 {agg(stats?.decode_tok_s, 'p95', 1)} tok/s</p>
   </div>
   <div class="card">
     <div class="label">Prompt tok/s</div>
-    <div class="value wrap num">mean {agg(stats?.prompt_tok_s, 'mean', 1)} · last {newest ? fmt(newest.prefill_tok_s, 1) : EM_DASH}</div>
+    <div class="value main num">{agg(stats?.prompt_tok_s, 'mean', 1)} <small>mean tok/s</small></div>
+    <p class="side-line num">last {newest ? fmt(newest.prefill_tok_s, 1) : EM_DASH}</p>
   </div>
   <div class="card">
     <div class="label">Drafts (acc/offered)</div>
@@ -103,12 +105,26 @@
   </div>
   <div class="card">
     <div class="label">RAM available</div>
-    <div class="value wrap num">{ram.available} · {ram.percent}</div>
+    <div class="value main num">{ram.available} <small>{ram.percent}</small></div>
+    <p class="side-line num">of {ram.total} total</p>
   </div>
   <div class="card">
-    <div class="label">Engine process RAM</div>
-    <div class="value num">{ram.process}</div>
+    <div class="label">Server RAM (dashboard+router)</div>
+    <div class="value main num">{ram.process} <small>VmRSS</small></div>
+    <p class="side-line">router + dashboard, même process</p>
   </div>
+  <div class="card">
+    <div class="label">Engine RAM (child)</div>
+    <div class="value main num">{ram.engine} <small>VmRSS</small></div>
+    <p class="side-line">child engine process</p>
+  </div>
+  {#if queuedValue !== null}
+    <div class="card">
+      <div class="label">Queued</div>
+      <div class="value num">{fmtInt(queuedValue)} <small>pending</small></div>
+      <p class="side-line">router approximation (engine queue is upstream)</p>
+    </div>
+  {/if}
 </section>
 
 <section class="grid pair">
@@ -140,8 +156,8 @@
       </div>
       <div class="wip-stats">
         <div class="wip-row">
-          <div class="tok num">{liveTokS} <small>tok/s</small></div>
-          <span class={`badge ${live ? (live.busy ? 'warning' : 'success') : 'secondary'}`}>{phaseBadge}</span>
+        <div class="tok num">{liveTokS} <small>tok/s</small></div>
+        <span class={`badge ${phaseVariant(live)}`}>{phaseBadge(live)}</span>
           <span class="timing num"><span>{displayedElapsed}</span><span>{timing.eta}</span></span>
         </div>
         <div class={live?.state === 'prefill' ? 'wip-row active' : 'wip-row'}>
@@ -157,7 +173,7 @@
         <div class={live?.state === 'decode' ? 'wip-row active' : 'wip-row'}>
           <Counter
             value={live && finite(live.output_pieces) ? live.output_pieces : null}
-            suffix={` pieces / ${EM_DASH}`}
+            suffix={` tokens / ${EM_DASH}`}
             durationMs={duration}
             {stateKey}
           />

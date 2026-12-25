@@ -1,0 +1,25 @@
+# Re-apply the expected branch protection after every push to main.
+name: Branch Protection
+
+on:
+  push:
+    branches: [main]
+  # Manual dispatch: re-apply protection without pushing on main.
+  workflow_dispatch:
+
+jobs:
+  apply-protection:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Apply branch protection
+        run: node scripts/apply-branch-protection.mjs
+        env:
+          GITEA_TOKEN: ${{ secrets.CI_GITEA_TOKEN }}

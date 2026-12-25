@@ -17,6 +17,9 @@ class InfoTest < Minitest::Test
     rec = Recorder.new(FakeEngine.new, wall_clock: -> { wall.call }, mode: 'development',
                        http_get: http, citri_repo: 'kazuho/citri',
                        dashboard_repo: 'brocasm/citri-dashboard')
+    # Isolate from any real git checkout (e.g. a dev's own clone) so the
+    # dashboard sha comparison stays deterministic: local_head -> nil.
+    rec.define_singleton_method(:local_head) { |_kind| nil }
 
     info = rec.snapshot[:info]
     assert_equal %i[citri_version dashboard_version mode updates].sort, info.keys.sort

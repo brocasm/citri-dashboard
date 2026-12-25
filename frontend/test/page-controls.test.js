@@ -45,9 +45,33 @@ test('app.css carries the Variant B control classes, no new palette tokens', () 
   }
 });
 
-test('LiveView RAM label renamed (D-7)', () => {
-  assert.match(liveView, /Engine process RAM/);
+test('LiveView RAM cards renamed (HF16 P2: Server RAM replaces Engine process RAM)', () => {
+  assert.match(liveView, /Server RAM \(dashboard\+router\)/);
+  assert.doesNotMatch(liveView, /Engine process RAM/);
   assert.doesNotMatch(liveView, /Server \+ Dashboard RAM/);
+});
+
+// --- HF16 P1: multi-value card hierarchy (main value + side-line) -----------
+test('HF16 P1: multi-value cards use .value.main with <small> and side-line', () => {
+  assert.match(liveView, /class="value main num"/);
+  const mains = [...liveView.matchAll(/class="value main num">([^<]+?)<small>([^<]+)<\/small>/g)];
+  assert.ok(mains.length >= 5, `expected >= 5 main-value cards, got ${mains.length}`);
+  // Secondary values render in .side-line (11px muted, existing class).
+  assert.match(liveView, /class="side-line num"/);
+  const sideLines = [...liveView.matchAll(/class="side-line num">([^<]+)<\/p>/g)].map((m) => m[1]);
+  assert.ok(sideLines.some((s) => /last/.test(s)), 'Wall time secondary line shows last');
+  assert.ok(sideLines.some((s) => /p95/.test(s)), 'Decode secondary line shows p95');
+  assert.ok(sideLines.some((s) => /total/.test(s)), 'RAM available secondary line shows total');
+  assert.ok(appCss.includes('.card .value.main'), 'app.css must define .card .value.main');
+});
+
+// --- HF16 Option B: two RAM cards (server + engine child) -------------------
+test('HF16 Option B: two RAM cards — Server RAM and Engine RAM (child)', () => {
+  assert.match(liveView, /Server RAM \(dashboard\+router\)/);
+  assert.match(liveView, /Engine RAM \(child\)/);
+  // Engine card reads ram.engine (snapshot.system.engine_rss_kb); fallback EM_DASH.
+  assert.match(liveView, /\{ram\.engine\}/);
+  assert.match(liveView, /VmRSS/);
 });
 
 test('ControlsView: daemon down disables all action buttons (E-16)', () => {
@@ -73,4 +97,37 @@ test('controls.svelte.js holds no module-scope $state', () => {
     .split('\n')
     .filter((line) => /^\s*(let|const|var)\s/.test(line) && !/^\s{2,}/.test(line));
   assert.deepEqual(topLevel, []);
+});
+
+// --- HF14: settings section (busy_strict + auto_switch toggles) -------------
+test('ControlsView renders a Settings section with two Switch toggles', () => {
+  assert.match(controlsView, /Settings/);
+  const roots = [...controlsView.matchAll(/<Switch\.Root/g)];
+  assert.equal(roots.length, 2, 'exactly two Switch.Root toggles (busy_strict, auto_switch)');
+  assert.match(controlsView, /id="settings-busy-strict"/);
+  assert.match(controlsView, /id="settings-auto-switch"/);
+  // bits-ui Switch pattern (LiveView L114-120): onCheckedChange wiring, no on:click.
+  assert.match(controlsView, /onCheckedChange=/);
+});
+
+test('ControlsView toggles read the settings flags and write through controls', () => {
+  assert.match(controlsView, /controls\.settings/);
+  assert.match(controlsView, /controls\.setSetting\(/);
+  // The component loads the flags on mount (PUT then re-read lives in the core).
+  assert.match(controlsView, /controls\.loadSettings\(\)/);
+  // The rune wrapper must forward the core method, or mount throws TypeError.
+  assert.match(controlsSvelte, /loadSettings:\s*\(\)\s*=>\s*core\.loadSettings\(\)/);
+});
+
+// --- HF15: per-backend engine table (IP/port/requests/uptime) ---------------
+test('ControlsView renders a per-backend table with IP, port, requests, uptime columns', () => {
+  assert.match(controlsView, /aria-label="Backend details"/);
+  for (const header of ['Backend', 'IP', 'Port', 'Requests', 'Uptime', 'State']) {
+    assert.match(controlsView, new RegExp(`<th>${header}</th>`), `missing column ${header}`);
+  }
+  // Rows come from the status payload backends; IP is the constant child bind.
+  assert.match(controlsView, /\{#each backends as b/);
+  assert.match(controlsView, /127\.0\.0\.1/);
+  assert.match(controlsView, /b\.requests/);
+  assert.match(controlsView, /fmtUptime/);
 });

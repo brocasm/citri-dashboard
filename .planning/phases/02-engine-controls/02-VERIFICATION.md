@@ -1,7 +1,7 @@
 # 02-VERIFICATION.md — Phase 2 Engine Controls: deploy runbook & verification
 
-**Target:** cachyos-ia (kirosbr@cachyos-ia.netbird.grevire, fish shell → wrap in `bash -lc`)
-**Deploy dir:** `/home/kirosbr/citri-dashboard-live` (git checkout, remote GitHub `brocasm/citri-dashboard`)
+**Target:** gpu-box (deploy@gpu-box.example.com, fish shell → wrap in `bash -lc`)
+**Deploy dir:** `/home/deploy/citri-server-live` (git checkout, remote GitHub `brocasm/citri-dashboard`)
 **Branch:** `live` @ `1b70729` (Phase 2 Waves 1-4 merged)
 
 > PO gate — no agent runs remote commands. Execute each step, record output below.
@@ -12,7 +12,7 @@
 
 ```bash
 # 0. Confirm branch state
-cd /home/kirosbr/citri-dashboard-live && git fetch origin && git log --oneline -1 origin/live
+cd /home/deploy/citri-server-live && git fetch origin && git log --oneline -1 origin/live
 # expect: 1b70729 merge dev: Phase 2 Engine Controls (Waves 1-4)
 git checkout -B live origin/live
 
@@ -24,7 +24,7 @@ readlink -f $(command -v systemctl)
 ## Step 1 — Build & install gem
 
 ```bash
-cd /home/kirosbr/citri-dashboard-live
+cd /home/deploy/citri-server-live
 gem build citri-dashboard.gemspec          # no --no-cache
 gem install --local citri-dashboard-0.1.0.gem --no-document -q
 citri-control --version                     # expect: 0.1.0
@@ -34,9 +34,9 @@ citri-control --version                     # expect: 0.1.0
 
 ```bash
 sudo citri-control install \
-  --user kirosbr \
-  --dir /home/kirosbr/citri-dashboard-live \
-  --allowed-host 100.144.33.185,cachyos-ia.netbird.grevire
+  --user deploy \
+  --dir /home/deploy/citri-server-live \
+  --allowed-host 203.0.113.10,gpu-box.example.com
 ```
 
 Writes: `citri-qwen4.service`, `citri-muse.service`, `citri-dashboard.service`, `citri-control.service` (0644), `/etc/sudoers.d/citri-control` (0440), token (0600, 64 hex).
@@ -45,7 +45,7 @@ Writes: `citri-qwen4.service`, `citri-muse.service`, `citri-dashboard.service`, 
 
 ```bash
 sudo visudo -cf /etc/sudoers.d/citri-control        # expect: parsed successfully
-sudo -l -U kirosbr                                  # expect: exactly 8 CITRI_SYSTEMCTL commands
+sudo -l -U deploy                                  # expect: exactly 8 CITRI_SYSTEMCTL commands
 sudo -n systemctl stop sshd                         # expect: denied (not in alias)
 ```
 
@@ -57,7 +57,7 @@ sudo systemctl enable --now citri-control.service citri-dashboard.service
 systemctl is-active citri-control citri-dashboard   # expect: active active
 ```
 
-Dashboard reachable at `http://100.144.33.185:8082/monitor` (NetBird). Verify `/metrics` proxies from engine 8080 and `/control/status` answers.
+Dashboard reachable at `http://203.0.113.10:8082/monitor` (NetBird). Verify `/metrics` proxies from engine 8080 and `/control/status` answers.
 
 ## Step 5 — Point engine units at the real launcher
 
@@ -65,8 +65,8 @@ Dashboard reachable at `http://100.144.33.185:8082/monitor` (NetBird). Verify `/
 systemctl cat citri-qwen4.service citri-muse.service
 # Fix ExecStart to the real launcher (~/llm-lab/scripts/start_llm.sh or
 # examples/run_citri.sh with MODE that does NOT gem install). Re-install if needed:
-sudo citri-control install --user kirosbr --dir /home/kirosbr/citri-dashboard-live \
-  --allowed-host 100.144.33.185,cachyos-ia.netbird.grevire
+sudo citri-control install --user deploy --dir /home/deploy/citri-server-live \
+  --allowed-host 203.0.113.10,gpu-box.example.com
 sudo systemctl daemon-reload
 ```
 
@@ -82,7 +82,7 @@ curl -s http://127.0.0.1:8082/metrics | head -c 80   # dashboard proxies it
 
 ## Step 7 — UAT (Controls tab)
 
-Open `http://100.144.33.185:8082/monitor` → **Controls** tab. For each action, confirm the audit + journal:
+Open `http://203.0.113.10:8082/monitor` → **Controls** tab. For each action, confirm the audit + journal:
 
 | Action | Expected |
 |---|---|
@@ -122,3 +122,22 @@ sudo systemctl enable --now llm-lab.service
 - Step 6 output: _
 - Step 7 UAT results: _
 - Rollback reviewed: _
+
+## Incident 2026-12-23 — post-install production (cachyos)
+- Symptom: `citri-qwen4.service` crash-looping with `config not found`.
+- Root cause (two repo-level defects):
+  1. Engine units did not receive `Environment=DASHBOARD_DIR`, so `run_citri.sh`
+     fell back to `~/citri-project/citri-dashboard` (does not exist on cachyos).
+  2. `citri-control install` run via sudo created the token at
+     `~/.config/citri-control/token` owned by root 0600; the dashboard runs as
+     `%{user}` and got EACCES.
+- Fix applied live: `Environment=DASHBOARD_DIR=/home/deploy/citri-server-live`
+  added to both engine units; token + its directory chowned to `deploy`, mode 0600.
+- Repo follow-up (branch `phase2-dashboard-dir-fix`):
+  - `Environment=DASHBOARD_DIR=%{dir}` in engine templates + test asserts (15e36ec).
+  - `StartLimitIntervalSec`/`StartLimitBurst` moved from `[Service]` to `[Unit]`
+    in both engine templates (systemd ignores them in `[Service]`).
+  - `Control.ensure_token_owned`: when installer runs as root, chown token and its
+    directory to the target user (skip if user unknown). Daemon owner-only check unchanged.
+- Standing rule: NEVER include sshd stop/restart in remote verification commands.
+  Verify via separate SSH sessions and `systemctl` states only.

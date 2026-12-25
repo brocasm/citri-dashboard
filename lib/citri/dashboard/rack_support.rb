@@ -18,8 +18,8 @@ module Citri
         def init_allowed_hosts(value)
           @allowed_hosts = if value
             entries = value.to_s.split(',', -1)
-            raise ArgumentError, "citri-dashboard: allowed_host must not be empty" if value.to_s.strip.empty?
-            raise ArgumentError, "citri-dashboard: allowed_host has an empty entry (stray comma) in #{value.inspect}" if entries.any? { |entry| entry.strip.empty? }
+            raise ArgumentError, "citri-server: allowed_host must not be empty" if value.to_s.strip.empty?
+            raise ArgumentError, "citri-server: allowed_host has an empty entry (stray comma) in #{value.inspect}" if entries.any? { |entry| entry.strip.empty? }
             entries.flat_map do |entry|
               raw = entry.strip
               ip = begin
@@ -29,12 +29,12 @@ module Citri
                      nil
                    end
               if ip
-                raise ArgumentError, "citri-dashboard: allowed_host must be a specific address, not #{ip}" if ip.to_s == '0.0.0.0' || ip.to_s == '::'
+                raise ArgumentError, "citri-server: allowed_host must be a specific address, not #{ip}" if ip.to_s == '0.0.0.0' || ip.to_s == '::'
                 ip.ipv6? ? ["#{ip}", "[#{ip}]"] : ["#{ip}"]
               elsif raw.match?(FQDN_RE)
                 [raw.downcase]
               else
-                raise ArgumentError, "citri-dashboard: allowed_host entries must be an IP literal or a DNS name, got #{entry.inspect}"
+                raise ArgumentError, "citri-server: allowed_host entries must be an IP literal or a DNS name, got #{entry.inspect}"
               end
             end
           end

@@ -91,8 +91,12 @@ export function fmtInt(n) {
 
 export function fmtCount(n) {
   if (!isNum(n) || n < 0) return EM_DASH;
-  if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
-  if (n >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
+  // HF19 (R-30): French abbreviations, base 10 (Mi/Bi are strictly binary —
+  // noted once, PO chose common French usage).
+  if (n >= 1e12) return `${(n / 1e12).toFixed(1)}Tio`;
+  if (n >= 1e9) return `${(n / 1e9).toFixed(1)}Bio`;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)}Mio`;
+  if (n >= 1e3) return `${(n / 1e3).toFixed(1)}Kio`;
   return String(Math.trunc(n));
 }
 
@@ -107,6 +111,18 @@ export function timeLabel(epochSeconds) {
   const d = new Date(epochSeconds * 1000);
   const p = (x) => String(x).padStart(2, '0');
   return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+// HF15: engine uptime from seconds since start (consumer-derived).
+export function fmtUptime(seconds) {
+  if (!isNum(seconds) || seconds < 0) return EM_DASH;
+  const s = Math.floor(seconds);
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m ${s % 60}s`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ${m % 60}m`;
+  return `${Math.floor(h / 24)}d ${h % 24}h`;
 }
 
 // --- info tab (snapshot.info) ----------------------------------------------
@@ -138,6 +154,20 @@ export function finishLabel(finish) {
 
 export function phaseLabel(phase) {
   return PHASE_LABELS[phase] || EM_DASH;
+}
+
+// HF12: single source of truth for the work-in-progress badge — the header
+// and the WIP card both render these, so they can never diverge.
+export function phaseBadge(live) {
+  if (!live) return EM_DASH;
+  if (!live.busy) return 'idle';
+  const label = phaseLabel(live.phase);
+  return label === EM_DASH ? phaseLabel(live.state) : label;
+}
+
+export function phaseVariant(live) {
+  if (!live) return 'secondary';
+  return live.busy ? 'warning' : 'success';
 }
 
 // --- live rows -------------------------------------------------------------
@@ -180,16 +210,16 @@ export function elapsedAnchor(live) {
   return { base: live.elapsed_s, at: Date.now() };
 }
 
-// Decode: pieces, never tokens; % always —; tok_s null during decode → —.
+// Decode: tokens; % always —; tok_s null during decode → —.
 export function decodeInfo(live) {
   const pieces = live && isNum(live.output_pieces) ? live.output_pieces : null;
   const tokS = live && isNum(live.tok_s) ? live.tok_s.toFixed(1) : EM_DASH;
   const label = live ? phaseLabel(live.phase) : EM_DASH;
   return {
-    text: `${pieces === null ? EM_DASH : pieces} pieces / ${EM_DASH}`,
+    text: `${pieces === null ? EM_DASH : pieces} tokens / ${EM_DASH}`,
     pct: null,
     tok_s: tokS,
-    aria: `${label}, ${pieces === null ? EM_DASH : pieces} pieces, percentage unavailable`
+    aria: `${label}, ${pieces === null ? EM_DASH : pieces} tokens, percentage unavailable`
   };
 }
 
@@ -213,9 +243,10 @@ export function totalsView(totals) {
   const total = prompt === null && output === null ? null : (prompt || 0) + (output || 0);
   return {
     total: fmtCount(total),
-    prefilled: prompt === null ? EM_DASH : fmtInt(Math.max(0, prompt - (cached || 0))),
-    cached: cached === null ? EM_DASH : fmtInt(cached),
-    decoded: output === null ? EM_DASH : fmtInt(output),
+    // HF19: abbreviations like `total`; contextInfo keeps fmtInt (exact digits).
+    prefilled: prompt === null ? EM_DASH : fmtCount(Math.max(0, prompt - (cached || 0))),
+    cached: cached === null ? EM_DASH : fmtCount(cached),
+    decoded: output === null ? EM_DASH : fmtCount(output),
     cacheUsage: pct(cached, prompt)
   };
 }
@@ -244,11 +275,14 @@ export function ramInfo(system) {
   const total = system && isNum(system.total_kb) ? system.total_kb : null;
   const available = system && isNum(system.available_kb) ? system.available_kb : null;
   const process = system && isNum(system.process_rss_kb) ? system.process_rss_kb : null;
+  const engine = system && isNum(system.engine_rss_kb) ? system.engine_rss_kb : null;
   return {
     available: available === null ? EM_DASH : `${fmt(available / KB_PER_GIB, 1)} GiB`,
     percent: pct(available, total),
     total: total === null ? EM_DASH : `${fmt(total / KB_PER_GIB, 1)} GiB`,
-    process: process === null ? EM_DASH : `${fmt(process / 1024)} MiB`
+    process: process === null ? EM_DASH : `${fmt(process / 1024)} MiB`,
+    // HF16 Option B: engine child VmRSS; absent/invalid → EM_DASH.
+    engine: engine === null ? EM_DASH : `${fmt(engine / 1024)} MiB`
   };
 }
 
@@ -276,9 +310,10 @@ export function mapRequestRow(request) {
     time: timeLabel(request.time),
     finish: finishLabel(request.finish),
     finishVariant: finishVariant(request.finish),
-    prompt: fmtInt(request.prompt_tokens),
-    cached: fmtInt(request.cached_tokens),
-    output: fmtInt(request.output_tokens),
+    // HF19: abbreviations in the request table (PO arbitrage).
+    prompt: fmtCount(request.prompt_tokens),
+    cached: fmtCount(request.cached_tokens),
+    output: fmtCount(request.output_tokens),
     prefillTokS: fmt(request.prefill_tok_s, 1),
     decodeTokS: fmt(request.decode_tok_s, 1),
     wall: fmt(request.duration_s, 2),

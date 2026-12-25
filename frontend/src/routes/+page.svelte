@@ -4,7 +4,7 @@
   import { createLive } from '#lib/live.svelte.js';
   import { createControls } from '#lib/controls.svelte.js';
   import { currentTheme, setTheme, dropsEnabled, setDrops } from '#lib/prefs.js';
-  import { EM_DASH, STATE_VARIANT, TRANSPORT_LABELS, phaseLabel, timeLabel } from '#lib/derive.js';
+  import { EM_DASH, TRANSPORT_LABELS, phaseBadge, phaseLabel, phaseVariant, timeLabel } from '#lib/derive.js';
   import LiveView from '#lib/LiveView.svelte';
   import RequestsView from '#lib/RequestsView.svelte';
   import StatsView from '#lib/StatsView.svelte';
@@ -50,8 +50,8 @@
 
   const transportLabel = $derived(TRANSPORT_LABELS[live.status] || TRANSPORT_LABELS.connecting);
   const badgeVariant = $derived(BADGE_VARIANT[live.status] || 'secondary');
-  const stateValue = $derived(live.snapshot?.live.state || EM_DASH);
-  const stateBadge = $derived(STATE_VARIANT[live.snapshot?.live.state] || 'secondary');
+  const stateBadge = $derived(phaseBadge(live.snapshot?.live));
+  const stateVariant = $derived(phaseVariant(live.snapshot?.live));
   const footerText = $derived(FOOTER_TEXT[live.status] || FOOTER_TEXT.connecting);
   const updatedLabel = $derived(live.updatedAt === null ? EM_DASH : timeLabel(live.updatedAt / 1000));
   const phaseAnnouncement = $derived.by(() => {
@@ -74,7 +74,7 @@
     </button>
     <div class="head-badges">
       <span class={`badge ${badgeVariant}`}>{transportLabel}</span>
-      <span class={`badge ${stateBadge}`}>{stateValue}</span>
+      <span class={`badge ${stateVariant}`}>{stateBadge}</span>
     </div>
   </header>
 
@@ -99,6 +99,7 @@
           intervalMs={live.intervalMs}
           dropsEnabled={drops}
           onDropsChange={onDropsChange}
+          queued={controls.data ? controls.data.queued : null}
         />
       </Tabs.Content>
 

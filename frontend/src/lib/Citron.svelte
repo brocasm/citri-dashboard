@@ -24,7 +24,7 @@
   aria-valuetext={ariaValuetext}
   aria-label={ariaLabel}
   class="lemon"
-  style={`--citron-juice: ${phaseColor}`}
+  style={`--citron-juice: ${phaseColor}; --citron-peel: ${phaseColor}; --citron-juice-dark: color-mix(in srgb, ${phaseColor} 60%, black)`}
 >
   <defs>
     <clipPath id="citron-clip">
@@ -61,8 +61,8 @@
 <style>
   .lemon {
     width: 100%; max-width: 165px; height: auto; display: block;
-    --citron-pulp: var(--card); --citron-peel: var(--juice);
-    --citron-juice-dark: var(--warning); --citron-leaf: var(--success);
+    --citron-pulp: var(--card); --citron-peel: var(--citron-peel, var(--juice));
+    --citron-juice-dark: var(--citron-juice-dark, var(--warning)); --citron-leaf: var(--success);
   }
   .lemon .pulp { fill: var(--citron-pulp); }
   .lemon .peel { fill: none; stroke: var(--citron-peel); stroke-width: 3; stroke-linejoin: round; }

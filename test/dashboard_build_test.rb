@@ -3,7 +3,8 @@
 require_relative 'test_helper'
 require 'citri/dashboard/middleware'
 
-# Contract test for the committed static build (Phase 2, 02-PLAN §2/§10).
+# Contract test for the built static dashboard (produced from frontend/ by the
+# build recipe; not tracked in git) (Phase 2, 02-PLAN §2/§10).
 # Runs in Docker ruby:3.3: `rake test`. Asserts the build tree invariant,
 # build-output honesty, and serving through the real Phase-1 Middleware.
 class DashboardBuildTest < Minitest::Test
@@ -25,7 +26,7 @@ class DashboardBuildTest < Minitest::Test
   # --- tree + reference invariant (02-PLAN §2) ---
 
   def test_build_tree_exists_with_index_html
-    assert File.directory?(BUILD_ROOT), 'lib/citri/dashboard/build must be committed'
+    assert File.directory?(BUILD_ROOT), 'lib/citri/dashboard/build must exist — build frontend/ first (see README Development)'
     assert File.file?(File.join(BUILD_ROOT, 'index.html'))
     refute_empty build_files, 'build tree must not be empty'
   end

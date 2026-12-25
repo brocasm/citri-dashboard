@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-# Example config.ru for citri-dashboard.
+# Example config.ru for citri-server.
 #
 # The maintainer's illustrative snippet for the (abandoned) core-side metrics
 # used `require 'citri/metrics'` and `Citri::Metrics::Middleware`. This gem is
-# named `citri-dashboard`, so the canonical mapping is:
+# named `citri-server`, so the canonical mapping is:
 #
 #   require 'citri/dashboard'          ->  Citri::Dashboard::Middleware
 #

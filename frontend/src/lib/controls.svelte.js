@@ -9,6 +9,8 @@ export function createControls() {
   let pendingKind = $state(null);
   let updatedAt = $state(null);
   let daemonDown = $state(false);
+  let settings = $state(null);
+  let settingsError = $state(null);
 
   const core = createControlsCore({
     onChange: (state) => {
@@ -18,6 +20,8 @@ export function createControls() {
       pendingKind = state.pendingKind;
       updatedAt = state.updatedAt;
       daemonDown = state.daemonDown;
+      settings = state.settings;
+      settingsError = state.settingsError;
     }
   });
 
@@ -40,9 +44,17 @@ export function createControls() {
     get daemonDown() {
       return daemonDown;
     },
+    get settings() {
+      return settings;
+    },
+    get settingsError() {
+      return settingsError;
+    },
     start: () => core.start(),
     stop: () => core.stop(),
     refresh: () => core.refresh(),
-    action: (kind, backend) => core.action(kind, backend)
+    action: (kind, backend) => core.action(kind, backend),
+    loadSettings: () => core.loadSettings(),
+    setSetting: (name, value) => core.setSetting(name, value)
   };
 }
