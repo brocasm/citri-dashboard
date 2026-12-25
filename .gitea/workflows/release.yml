@@ -22,6 +22,18 @@ jobs:
           set -euo pipefail
           git config user.name  "citri-release-bot"
           git config user.email "release-bot@grevire.dev"
+          last_subject=$(git log -1 --format=%s)
+          if [[ "$last_subject" =~ ^chore\(release\):\ v([0-9]+\.[0-9]+\.[0-9]+)(\ \[skip\ ci\])?$ ]]; then
+            tag="v${BASH_REMATCH[1]}"
+            echo "main already bumped to $tag — skipping bump, only tagging/mirroring"
+            git tag -a "$tag" -m "release $tag" HEAD 2>/dev/null || true
+            git remote add github "https://x-access-token:${GH_MIRROR_TOKEN}@github.com/brocasm/citri-server.git" 2>/dev/null || true
+            git push origin HEAD:main || true
+            git push github HEAD:main
+            git ls-remote --tags origin "refs/tags/$tag" | grep -q . || git push origin "refs/tags/$tag"
+            git ls-remote --tags github "refs/tags/$tag" | grep -q . || git push github "refs/tags/$tag"
+            exit 0
+          fi
           cur=$(sed -n "s/.*VERSION = '\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)'.*/\1/p" lib/citri/dashboard/version.rb)
           [ -n "$cur" ] || { echo "VERSION not found in version.rb"; exit 1; }
           IFS=. read -r maj min pat <<<"$cur"
