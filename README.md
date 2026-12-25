@@ -336,14 +336,18 @@ docker run --rm -v "$PWD":/src -w /src ruby:3.3 bash -lc \
 ## Release
 
 Merge to `main` **is** the publish authorization: a PO merge produces a public
-release. On every push to `main`, the Gitea Actions release workflow bumps the
-patch version automatically, commits `chore(release): vX.Y.Z [skip ci]`, tags
-`vX.Y.Z`, and pushes both to Gitea and mirrors `main` + the tag to GitHub.
-GitHub Actions, triggered by the tag, runs `npm ci` + `npm test` + `npm run
-build` on `frontend/`, copies `frontend/build/.` into
-`lib/citri/dashboard/build/`, runs `gem build citri-server.gemspec`, and
-creates the GitHub Release with the asset `citri-server.gem`. Every push to
-`main` creates a release; there is no "merge without release".
+release. On every push to `main`, the Gitea Actions release workflow is the
+single release path: it bumps the patch version, promotes `## Unreleased` to
+`## vX.Y.Z — YYYY-MM-DD` in `CHANGELOG.md` in the same `chore(release): vX.Y.Z
+[skip ci]` commit, tags `vX.Y.Z`, and mirrors `main` + the tag to GitHub. It
+builds the frontend and the gem in Docker and publishes the same release notes
+and assets on Gitea and on the GitHub mirror: `citri-server.gem` +
+`SHA256SUMS`. Verify a download with `sha256sum -c SHA256SUMS`. `CHANGELOG.md`
+lives on `dev` and `main`; every PR adds an entry under `## Unreleased` and
+release bodies are promoted from it, never model-generated. GitHub Apps/Actions
+are not involved: GitHub release objects are mirrored via the GitHub API by the
+Gitea workflow. Every push to `main` creates a release; there is no "merge
+without release".
 
 Production (gpu-box) keeps building from source in the `live` checkout —
 `git pull` no longer brings the build, so run the frontend build before

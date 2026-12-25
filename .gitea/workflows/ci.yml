@@ -33,3 +33,8 @@ jobs:
           if [ -n "$(git ls-files lib/citri/dashboard/build)" ]; then
             echo "lib/citri/dashboard/build is tracked — it must stay gitignored"; exit 1
           fi
+      - name: release script tests (docker node:22)
+        run: |
+          set -euo pipefail
+          tar cf - --exclude=.git --exclude=frontend/node_modules --exclude=frontend/build . \
+            | docker run -i --rm -w /work node:22 bash -c "tar xf - && node --test scripts/release-notes.test.mjs scripts/publish-release.test.mjs"
