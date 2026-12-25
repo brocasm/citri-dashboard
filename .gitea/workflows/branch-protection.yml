@@ -11,15 +11,11 @@ jobs:
   apply-protection:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repository code
-        uses: actions/checkout@v4
-
-      - name: Set up Node 22
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Apply branch protection
-        run: node scripts/apply-branch-protection.mjs
+      - name: Apply branch protection (docker node:22)
+        run: |
+          set -euo pipefail
+          tar cf - --exclude=.git --exclude=frontend/node_modules --exclude=frontend/build . | docker run -i --rm -w /work -e GITEA_TOKEN -e GITHUB_REPOSITORY -e GITHUB_SERVER_URL node:22 bash -c "tar xf - && node scripts/apply-branch-protection.mjs"
         env:
           GITEA_TOKEN: ${{ secrets.CI_GITEA_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
