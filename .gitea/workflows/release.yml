@@ -1,53 +1,163 @@
 name: release
+
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+
 concurrency:
   group: release-main
   cancel-in-progress: false
+
 jobs:
-  bump:
-    if: "!contains(github.event.head_commit.message, '[skip ci]')"
+  release:
+    if: "github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip ci]')"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           token: ${{ secrets.RELEASE_TOKEN }}
-      - name: bump version, tag, push and mirror
+
+      - name: prepare release (bump, changelog, tag, mirrors)
         env:
-          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
           GH_MIRROR_TOKEN: ${{ secrets.GH_MIRROR_TOKEN }}
         run: |
           set -euo pipefail
           git config user.name  "citri-release-bot"
           git config user.email "release-bot@grevire.dev"
+
+          cur_version() { sed -n "s/.*VERSION = '\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)'.*/\1/p" lib/citri/dashboard/version.rb; }
+
+          resume=0
           last_subject=$(git log --no-merges -1 --format=%s)
-          if [[ "$last_subject" =~ ^chore\(release\):\ v([0-9]+\.[0-9]+\.[0-9]+)(\ \[skip\ ci\])?$ ]]; then
-            tag="v${BASH_REMATCH[1]}"
-            echo "main already bumped to $tag — skipping bump, only tagging/mirroring"
-            git tag -a "$tag" -m "release $tag" HEAD 2>/dev/null || true
-            git remote add github "https://x-access-token:${GH_MIRROR_TOKEN}@github.com/brocasm/citri-server.git" 2>/dev/null || true
+          release_sha=$(git log --no-merges -1 --format=%H)
+          if [[ "$last_subject" =~ ^chore\(release\):\ (v[0-9]+\.[0-9]+\.[0-9]+)(\ \[skip\ ci\])?$ ]]; then
+            tag="${BASH_REMATCH[1]}"
+            cur=$(cur_version)
+            if [ "v$cur" = "$tag" ] && { [ "$release_sha" = "$(git rev-parse HEAD)" ] || git diff --quiet "$release_sha" HEAD; }; then
+              echo "main already released at $tag — resuming (re-run)"
+              resume=1
+            fi
+          fi
+
+          if [ "$resume" = 0 ]; then
+            cur=$(cur_version)
+            [ -n "$cur" ] || { echo "VERSION not found in version.rb"; exit 1; }
+            IFS=. read -r maj min pat <<<"$cur"
+            tag="v$maj.$min.$((pat + 1))"
+            if git ls-remote --tags origin "refs/tags/$tag" | grep -q .; then
+              echo "tag $tag already exists — refusing to re-release"; exit 1
+            fi
+            prev_tag=$(git describe --tags --abbrev=0 HEAD 2>/dev/null || true)
+          else
+            if ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+              git tag -a "$tag" -m "release $tag" "$release_sha"
+            fi
+            prev_tag=$(git describe --tags --abbrev=0 "$tag^" 2>/dev/null || true)
+          fi
+
+          if [ -n "${prev_tag:-}" ]; then
+            git log --no-merges --format=%s "$prev_tag..HEAD" > release-commits.txt
+          else
+            git log --no-merges --format=%s HEAD > release-commits.txt
+          fi
+
+          date_utc=$(date -u +%F)
+          tar cf - CHANGELOG.md release-commits.txt scripts/release-notes.mjs \
+            | docker run -i --rm -w /work -e TAG="$tag" -e DATE="$date_utc" node:22 bash -c '
+                set -euo pipefail
+                tar xf -
+                node scripts/release-notes.mjs promote --version "$TAG" --date "$DATE" --commits release-commits.txt --out release-notes.md >&2
+                tar cf - CHANGELOG.md release-notes.md
+              ' > release-notes.tar
+          tar xf release-notes.tar
+          rm -f release-notes.tar release-commits.txt
+
+          if [ "$resume" = 0 ]; then
+            sed -i "s/VERSION = '$cur'/VERSION = '${tag#v}'/" lib/citri/dashboard/version.rb
+            git add lib/citri/dashboard/version.rb CHANGELOG.md
+            git commit -m "chore(release): $tag [skip ci]"
+            git tag -a "$tag" -m "release $tag"
+          else
+            if ! git diff --quiet -- CHANGELOG.md lib/citri/dashboard/version.rb; then
+              echo "resume: release commit already exists but working tree changed — refusing"; exit 1
+            fi
+          fi
+
+          git remote add github "https://x-access-token:${GH_MIRROR_TOKEN}@github.com/brocasm/citri-server.git" 2>/dev/null || true
+          if [ "$resume" = 0 ]; then
+            git push origin HEAD:main
+            git push github HEAD:main
+            git push origin "refs/tags/$tag"
+            git push github "refs/tags/$tag"
+          else
             git push origin HEAD:main || true
             git push github HEAD:main
             git ls-remote --tags origin "refs/tags/$tag" | grep -q . || git push origin "refs/tags/$tag"
             git ls-remote --tags github "refs/tags/$tag" | grep -q . || git push github "refs/tags/$tag"
-            exit 0
           fi
-          cur=$(sed -n "s/.*VERSION = '\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)'.*/\1/p" lib/citri/dashboard/version.rb)
-          [ -n "$cur" ] || { echo "VERSION not found in version.rb"; exit 1; }
-          IFS=. read -r maj min pat <<<"$cur"
-          new="$maj.$min.$((pat + 1))"
-          tag="v$new"
-          if git ls-remote --tags origin "refs/tags/$tag" | grep -q .; then
-            echo "tag $tag already exists — refusing to re-release"; exit 1
-          fi
-          sed -i "s/VERSION = '$cur'/VERSION = '$new'/" lib/citri/dashboard/version.rb
-          git add lib/citri/dashboard/version.rb
-          git commit -m "chore(release): $tag [skip ci]"
-          git tag "$tag"
-          git remote add github "https://x-access-token:${GH_MIRROR_TOKEN}@github.com/brocasm/citri-server.git"
-          git push origin HEAD:main
-          git push github HEAD:main
-          git push origin "refs/tags/$tag"
-          git push github "refs/tags/$tag"
+          printf '%s\n' "$tag" > release-version.txt
+
+      - name: frontend tests + build (docker node:22)
+        run: |
+          set -euo pipefail
+          tar cf - --exclude=.git --exclude=frontend/node_modules --exclude=frontend/build --exclude=lib/citri/dashboard/build . \
+            | docker run -i --rm -w /work node:22 bash -c '
+                set -euo pipefail
+                tar xf -
+                cd frontend
+                npm ci >&2
+                npm run build >&2
+                npm test >&2
+                cd ..
+                rm -rf lib/citri/dashboard/build
+                mkdir -p lib/citri/dashboard/build
+                cp -R frontend/build/. lib/citri/dashboard/build/
+                tar cf - lib/citri/dashboard/build
+              ' > build.tar
+          rm -rf lib/citri/dashboard/build
+          tar xf build.tar
+          rm -f build.tar
+          test -f lib/citri/dashboard/build/index.html
+
+      - name: build gem + checksum (docker ruby:3.3)
+        run: |
+          set -euo pipefail
+          tag=$(cat release-version.txt)
+          version="${tag#v}"
+          tar cf - --exclude=.git --exclude=frontend/node_modules --exclude=frontend/build . \
+            | docker run -i --rm -w /work -e VERSION="$version" ruby:3.3 bash -c '
+                set -euo pipefail
+                tar xf -
+                ruby -Ilib -rcitri/dashboard/version -e "abort %q(version mismatch) unless Citri::Dashboard::VERSION == ARGV[0]" "$VERSION"
+                gem build citri-server.gemspec -o citri-server.gem >&2
+                gem spec citri-server.gem files >&2
+                gem spec citri-server.gem files | grep -q "lib/citri/dashboard/build/index.html"
+                gem spec citri-server.gem files | grep -q "CHANGELOG.md"
+                sha256sum citri-server.gem > SHA256SUMS
+                sha256sum -c SHA256SUMS >&2
+                tar cf - citri-server.gem SHA256SUMS
+              ' > release-assets.tar
+          rm -rf release-assets
+          mkdir -p release-assets
+          tar xf release-assets.tar -C release-assets
+          rm -f release-assets.tar
+          test -s release-assets/citri-server.gem
+          grep -q "  citri-server.gem$" release-assets/SHA256SUMS
+
+      - name: publish releases (Gitea + GitHub mirror)
+        env:
+          GITEA_TOKEN: ${{ secrets.CI_GITEA_TOKEN }}
+          GITEA_API_URL: ${{ github.server_url }}/api/v1
+          GITEA_REPO: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ secrets.GH_MIRROR_TOKEN }}
+          GITHUB_REPO: brocasm/citri-server
+        run: |
+          set -euo pipefail
+          tag=$(cat release-version.txt)
+          tar cf - release-assets release-notes.md scripts/publish-release.mjs \
+            | docker run -i --rm -w /work \
+                -e TAG="$tag" -e GITEA_TOKEN -e GITEA_API_URL -e GITEA_REPO \
+                -e GITHUB_TOKEN -e GITHUB_REPO \
+                node:22 bash -c 'set -euo pipefail; tar xf -; node scripts/publish-release.mjs'
