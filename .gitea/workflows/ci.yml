@@ -26,7 +26,7 @@ jobs:
       - name: ruby tests (docker ruby:3.3)
         run: |
           set -euo pipefail
-          docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work ruby:3.3 bash -c "gem install 'minitest:5.25.5' rake rack rackup webrick --no-document -q && rake test"
+          docker run --rm -v "$(pwd):/work" -w /work ruby:3.3 bash -c "gem install 'minitest:5.25.5' rake rack rackup webrick --no-document -q && rake test"
       - name: build must stay untracked
         run: |
           set -euo pipefail
