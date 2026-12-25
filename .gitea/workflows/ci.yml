@@ -23,12 +23,10 @@ jobs:
           rm -rf lib/citri/dashboard/build
           mkdir -p lib/citri/dashboard/build
           cp -R frontend/build/. lib/citri/dashboard/build/
-      - uses: ruby/setup-ruby@v1
-        with:
-          ruby-version: '3.3'
-      - name: ruby tests
+      - name: install ruby and run ruby tests
         run: |
           set -euo pipefail
+          sudo apt-get update && sudo apt-get install -y ruby-full
           gem install 'minitest:5.25.5' rake rack rackup webrick --no-document -q
           rake test
       - name: build must stay untracked
