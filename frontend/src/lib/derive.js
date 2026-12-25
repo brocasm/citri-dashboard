@@ -206,16 +206,16 @@ export function elapsedAnchor(live) {
   return { base: live.elapsed_s, at: Date.now() };
 }
 
-// Decode: pieces, never tokens; % always —; tok_s null during decode → —.
+// Decode: tokens; % always —; tok_s null during decode → —.
 export function decodeInfo(live) {
   const pieces = live && isNum(live.output_pieces) ? live.output_pieces : null;
   const tokS = live && isNum(live.tok_s) ? live.tok_s.toFixed(1) : EM_DASH;
   const label = live ? phaseLabel(live.phase) : EM_DASH;
   return {
-    text: `${pieces === null ? EM_DASH : pieces} pieces / ${EM_DASH}`,
+    text: `${pieces === null ? EM_DASH : pieces} tokens / ${EM_DASH}`,
     pct: null,
     tok_s: tokS,
-    aria: `${label}, ${pieces === null ? EM_DASH : pieces} pieces, percentage unavailable`
+    aria: `${label}, ${pieces === null ? EM_DASH : pieces} tokens, percentage unavailable`
   };
 }
 

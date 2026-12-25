@@ -118,15 +118,15 @@ test('prefillInfo: n / d tokens; pct rounded; total 0 or absent → —', () => 
   assert.equal(prefillInfo(null).pct, null);
 });
 
-test('decodeInfo: pieces, never tokens, % always —, tok_s null → —', () => {
+test('decodeInfo: tokens, % always —, tok_s null → —', () => {
   const d = decodeInfo({ output_pieces: 37, tok_s: null, state: 'decode', phase: 'writing' });
   assert.deepEqual(d, {
-    text: '37 pieces / —', pct: null, tok_s: EM_DASH,
-    aria: 'writing, 37 pieces, percentage unavailable'
+    text: '37 tokens / —', pct: null, tok_s: EM_DASH,
+    aria: 'writing, 37 tokens, percentage unavailable'
   });
-  assert.ok(!d.text.toLowerCase().includes('tok'));
+  assert.ok(d.text.includes('tokens'), 'decode text uses "tokens" (HF18)');
   const idle = decodeInfo({ output_pieces: 0, tok_s: 0.0, state: 'idle', phase: null });
-  assert.equal(idle.text, '0 pieces / —');
+  assert.equal(idle.text, '0 tokens / —');
   assert.equal(idle.pct, null);
   assert.equal(idle.tok_s, '0.0');
 });
@@ -312,8 +312,8 @@ test('progressbarAttrs: connecting/idle/prefill/decode per PLAN §7', () => {
   const dec = progressbarAttrs(
     { state: 'decode', phase: 'writing', output_pieces: 37 });
   assert.equal(dec.now, null, 'decode omits aria-valuenow (indeterminate)');
-  assert.equal(dec.label, 'writing, 37 pieces, percentage unavailable');
-  assert.equal(dec.valuetext, 'writing, 37 pieces, percentage unavailable');
+  assert.equal(dec.label, 'writing, 37 tokens, percentage unavailable');
+  assert.equal(dec.valuetext, 'writing, 37 tokens, percentage unavailable');
 });
 
 test('phaseLabel: whitelist map only', () => {
