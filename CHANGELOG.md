@@ -18,10 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Update check uses numeric version comparison, follows redirects and targets the `citri-server` repo.
-<<<<<<< HEAD
 - `Supervisor#stop`/`#switch`/`#restart` now wait for the engine child's real exit (TERM, grace, then KILL): a dying engine can hold its GPU memory tens of seconds past TERM, and the next engine's boot-time memory plan (muse 0.3.2) aborted with "GPU memory is full" when switch booted it too early.
-=======
 - Engine gem versions/update badges resolve gems whose extension lives
   under `ext/citri/engine/`; dashboard update status now uses RubyGems instead
   of the rate-limited GitHub API.
->>>>>>> 00d33a9 (build(release): push citri-server gem to RubyGems on release)
