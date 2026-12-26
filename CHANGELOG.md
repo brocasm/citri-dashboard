@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## v0.1.7 — 2026-12-26
+
 ### Added
 - Info tab update button: manually install available updates for the
   dashboard, `citri` and catalog backends from RubyGems (SHA-256 verified), then
