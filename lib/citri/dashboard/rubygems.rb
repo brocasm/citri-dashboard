@@ -14,8 +14,8 @@ module Citri
     # the Updater (delegation keeps one hardened client).
     module RubyGems
       MAX_REDIRECTS = 3
-      API_PATH = %r{\A/api/v1/gems/[a-z0-9][a-z0-9._-]*\.json\z}
-      GEM_PATH = %r{\A/gems/[a-z0-9][a-z0-9._-]*-[0-9][0-9A-Za-z.-]*\.gem\z}
+      API_PATH = %r{\A/api/v1/gems/[A-Za-z0-9][A-Za-z0-9._-]*\.json\z}
+      GEM_PATH = %r{\A/gems/[A-Za-z0-9][A-Za-z0-9._-]*-[0-9][0-9A-Za-z.-]*\.gem\z}
 
       def self.validate_uri(url)
         uri = URI.parse(url.to_s)

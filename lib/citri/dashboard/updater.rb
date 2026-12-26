@@ -39,8 +39,10 @@ module Citri
       #   failure { ok: false, installed: [...], failed: {gem:, code: ...} }
       def update
         installed = []
+        current_gem = nil
         Dir.mktmpdir do |dir|
           (@gems || default_gems).uniq.each do |gem|
+            current_gem = gem
             code, version, sha, bytes = fetch_gem(gem)
             unless code.nil?
               return { ok: false, installed: installed, failed: { gem: gem, code: code } }
@@ -68,7 +70,7 @@ module Citri
         end
         { ok: true, installed: installed }
       rescue StandardError
-        { ok: false, installed: [], failed: { gem: nil, code: 'metadata_failed' } }
+        { ok: false, installed: installed, failed: { gem: current_gem, code: 'metadata_failed' } }
       end
 
       # Server-owned, ordered, unique: base gems + catalog engine gems.

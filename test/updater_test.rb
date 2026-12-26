@@ -165,6 +165,31 @@ class UpdaterTest < Minitest::Test
     assert_equal 2, calls
   end
 
+  # An exception escaping the per-gem inner rescue (here: Digest::SHA256
+  # blowing up on the 2nd gem) must not discard earlier installs nor lose the
+  # failing gem: the outer rescue returns the hoisted installed list and the
+  # current gem, not gem: nil / installed: [] (review fix).
+  def test_outer_rescue_keeps_partial_installs_and_failed_gem
+    http, _ = fake_http({ 'citri-server' => ok_meta, 'citri' => ok_meta })
+    install = ->(_path) { [true, ''] }
+    original = Digest::SHA256.method(:hexdigest)
+    calls = 0
+    Digest::SHA256.define_singleton_method(:hexdigest) do |*args|
+      calls += 1
+      raise RuntimeError, 'checksum exploded' if calls == 2
+      original.call(*args)
+    end
+    begin
+      result = Updater.new(gems: %w[citri-server citri], config_dir: false,
+                          http_get: http, install: install).update
+    ensure
+      Digest::SHA256.define_singleton_method(:hexdigest, original)
+    end
+    assert_equal false, result[:ok]
+    assert_equal [{ gem: 'citri-server', version: '0.2.1' }], result[:installed]
+    assert_equal({ gem: 'citri', code: 'metadata_failed' }, result[:failed])
+  end
+
   # gem_install must not TERM a still-running process before the deadline:
   # a real `gem install` of a valid .gem (which takes >0.1 s) must succeed.
   def test_gem_install_completes_a_real_install_without_premature_term
@@ -216,6 +241,11 @@ class UpdaterTest < Minitest::Test
   def test_rubygems_accepts_api_and_gem_paths
     RubyGems.validate_uri('https://rubygems.org/api/v1/gems/citri-server.json')
     RubyGems.validate_uri('https://rubygems.org/gems/citri-server-0.2.1.gem')
+    # RubyGems permits uppercase gem names (review fix).
+    RubyGems.validate_uri('https://rubygems.org/api/v1/gems/ZenTest.json')
+    RubyGems.validate_uri('https://rubygems.org/gems/ZenTest-1.1.1.gem')
+    RubyGems.validate_uri('https://rubygems.org/api/v1/gems/Citri-Server.json')
+    RubyGems.validate_uri('https://rubygems.org/gems/Citri-Server-0.2.1.gem')
   end
 
   def test_rubygems_rejects_non_allowlisted_urls
@@ -228,8 +258,6 @@ class UpdaterTest < Minitest::Test
       'https://rubygems.org/api/v1/gems/citri',
       'https://rubygems.org/gems/citri-server.gem',          # no version
       'https://rubygems.org/gems/../etc.gem',                # traversal
-      'https://rubygems.org/gems/Citri-Server-0.2.1.gem',    # uppercase gem name
-      'https://rubygems.org/api/v1/gems/Citri.json'          # uppercase gem name
     ].each do |url|
       assert_raises(ArgumentError, url) { RubyGems.validate_uri(url) }
     end
