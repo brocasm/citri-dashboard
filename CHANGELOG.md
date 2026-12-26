@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   token only as `GEM_HOST_API_KEY` in an ephemeral container).
 
 ### Fixed
+- Gem build now hard-requires `lib/citri/dashboard/build/index.html` (build stays gitignored; the gate prevents shipping a dashboard-less gem).
 - Engine gem versions/update badges resolve gems whose extension lives
   under `ext/citri/engine/`; dashboard update status now uses RubyGems instead
   of the rate-limited GitHub API.
