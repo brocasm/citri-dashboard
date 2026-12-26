@@ -3,4 +3,4 @@
 
 require 'citri/dashboard'
 
-exit Citri::Dashboard::Control.cli(ARGV)
+exit Citri::Dashboard::Server.cli(ARGV)
