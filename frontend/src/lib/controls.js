@@ -23,12 +23,13 @@ export function createControlsCore(options = {}) {
   let daemonDown = false;
   let settings = null; // HF14: { busy_strict, auto_switch } from /control/settings
   let settingsError = null;
+  let updateMessage = null;
   let pollTimer = null;
   let inFlight = null; // abort controller of the running refresh
   let stopped = true;
 
   function emit() {
-    onChange({ data, error, busy, pendingKind, updatedAt, daemonDown, settings, settingsError });
+    onChange({ data, error, busy, pendingKind, updatedAt, daemonDown, settings, settingsError, updateMessage });
   }
 
   // Poll/refresh. Overlapping refreshes are aborted; every failure (network,
@@ -101,6 +102,45 @@ export function createControlsCore(options = {}) {
       });
   }
 
+  // Manual update (info-update-release): POST {action:'update', confirm:true}
+  // — no backend, no configurable target; the server owns the gem list. Never
+  // throws and never touches `error` (ControlsView unaffected); the outcome
+  // lands in `updateMessage`. A fetch rejection is expected when the service
+  // exits before replying (systemd restart) — reported as "restarting".
+  function update() {
+    if (busy) return Promise.resolve(); // no overlapping POSTs
+    busy = true;
+    pendingKind = 'update';
+    updateMessage = null;
+    emit();
+    return Promise.resolve()
+      .then(() =>
+        fetchImpl(actionUrl, {
+          method: 'POST',
+          cache: 'no-store',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: 'update', confirm: true })
+        })
+      )
+      .then((response) => {
+        updateMessage = response && response.ok
+          ? 'Update installed — service restarting'
+          : 'Update failed — see the service log';
+        emit();
+      })
+      .catch(() => {
+        updateMessage = 'Update requested — service restarting; reconnecting…';
+        emit();
+      })
+      .finally(() => {
+        busy = false;
+        pendingKind = null;
+        emit();
+        refresh();
+      });
+  }
+
+
   // HF14: read the settings flags (best-effort: a failure leaves settings
   // null and is surfaced through settingsError, never daemonDown). Also
   // marks the core as running so late replies are not discarded — the
@@ -169,10 +209,11 @@ export function createControlsCore(options = {}) {
     stop,
     refresh,
     action,
+    update,
     loadSettings,
     setSetting,
     get state() {
-      return { data, error, busy, pendingKind, updatedAt, daemonDown, settings, settingsError };
+      return { data, error, busy, pendingKind, updatedAt, daemonDown, settings, settingsError, updateMessage };
     }
   };
 }

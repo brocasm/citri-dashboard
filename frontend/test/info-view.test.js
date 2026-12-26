@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const view = readFileSync(new URL('../src/lib/InfoView.svelte', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../src/app.css', import.meta.url), 'utf8');
+const page = readFileSync(new URL('../src/routes/+page.svelte', import.meta.url), 'utf8');
 
 test('InfoView imports and calls backendsView (no hardcoded backend/gem names)', () => {
   assert.match(view, /from\s+['"]#lib\/derive\.js['"]/);
@@ -37,4 +38,24 @@ test('InfoView keeps the six existing info cards', () => {
 
 test('app.css defines the full-width backends card', () => {
   assert.ok(css.includes('.card.backends-card'), 'app.css missing .card.backends-card');
+});
+
+test('InfoView renders the update card with confirm dialog and live status', () => {
+  for (const needle of [
+    'hasUpdates(', 'class="card update-card"', 'disabled={!canUpdate}',
+    'role="status"', 'aria-live="polite"', 'role="alertdialog"', 'controls.update()',
+    'Install available updates for the dashboard, core and backends, then restart the service?'
+  ]) {
+    assert.ok(view.includes(needle), `InfoView.svelte missing: ${needle}`);
+  }
+  // No hardcoded gem name in the update card (forbidden backend names already checked above).
+  assert.ok(!view.includes('citri-server'), 'update card must not hardcode a gem name');
+});
+
+test('+page.svelte passes controls to InfoView', () => {
+  assert.match(page, /<InfoView[^>]*controls=\{controls\}/);
+});
+
+test('app.css defines the full-width update card', () => {
+  assert.ok(css.includes('.card.update-card'), 'app.css missing .card.update-card');
 });

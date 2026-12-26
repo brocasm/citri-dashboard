@@ -508,6 +508,208 @@ class ControlDaemonTest < Minitest::Test
     assert_equal 1, code
     assert_match(/citri-control install/, stderr.string)
   end
+
+  # --- info-update-release Task C: the manual update action ---
+
+  # Fake updater: records calls, returns a canned result (or raises).
+  class FakeUpdater
+    attr_reader :calls
+
+    def initialize(result: { ok: true, installed: [{ gem: 'citri-server', version: '0.2.1' }] }, raise_error: nil)
+      @result = result
+      @raise_error = raise_error
+      @calls = 0
+    end
+
+    def update
+      @calls += 1
+      raise @raise_error if @raise_error
+      @result
+    end
+  end
+
+  def update_daemon(updater:, restarts: nil, guard: Citri::Dashboard::Control::UPDATE_TIMEOUT)
+    socket = File.join(@dir, 'update.sock')
+    daemon = Citri::Dashboard::Control::Daemon.new(
+      socket_path: socket, token_path: @token_path, audit_path: @audit_path,
+      runner: @runner, logger: @logger, guard: guard,
+      updater: updater,
+      on_restart: restarts ? -> { restarts << 1 } : nil
+    )
+    thread = daemon.serve_thread
+    [daemon, thread, socket]
+  end
+
+  def request_on(socket, payload)
+    reply = nil
+    UNIXSocket.open(socket) do |sock|
+      sock.write("#{JSON.generate(payload)}\n")
+      reply = JSON.parse(sock.gets)
+    end
+    reply
+  end
+
+  def test_update_success_replies_installed_list_and_restarts_once
+    updater = FakeUpdater.new
+    restarts = []
+    daemon, thread, socket = update_daemon(updater: updater, restarts: restarts)
+    begin
+      reply = request_on(socket, { 'action' => 'update', 'token' => TOKEN, 'confirm' => true })
+      assert_equal true, reply['ok']
+      assert_equal 'update', reply['action']
+      assert_equal true, reply['restart']
+      assert_equal [{ 'gem' => 'citri-server', 'version' => '0.2.1' }], reply['installed']
+      assert_equal 1, updater.calls
+      sleep 0.1
+      assert_equal [1], restarts, 'on_restart invoked exactly once after the reply'
+      entry = last_audit
+      assert_equal 'update', entry['action']
+      assert_equal 'ok', entry['result']
+      assert_nil entry['code']
+      refute_includes JSON.generate(entry), TOKEN
+    ensure
+      daemon.stop
+      thread&.kill
+    end
+  end
+
+  def test_update_without_confirm_is_rejected_and_updater_not_called
+    updater = FakeUpdater.new
+    restarts = []
+    daemon, thread, socket = update_daemon(updater: updater, restarts: restarts)
+    begin
+      reply = request_on(socket, { 'action' => 'update', 'token' => TOKEN })
+      assert_equal false, reply['ok']
+      assert_equal 'invalid_request', reply['code']
+      assert_equal 0, updater.calls
+      assert_empty restarts
+      assert_equal 'invalid_request', last_audit['code']
+    ensure
+      daemon.stop
+      thread&.kill
+    end
+  end
+
+  def test_update_ignores_any_backend_field
+    updater = FakeUpdater.new
+    restarts = []
+    daemon, thread, socket = update_daemon(updater: updater, restarts: restarts)
+    begin
+      %w[qwen4 bogus].each do |backend|
+        reply = request_on(socket, { 'action' => 'update', 'token' => TOKEN,
+                                     'confirm' => true, 'backend' => backend })
+        assert_equal true, reply['ok'], backend
+        assert_equal 'update', reply['action']
+      end
+      assert_equal 2, updater.calls
+      assert_equal [1, 1], restarts
+    ensure
+      daemon.stop
+      thread&.kill
+    end
+  end
+
+  def test_update_failure_reports_update_failed_without_restart
+    updater = FakeUpdater.new(result: { ok: false, installed: [],
+                                        failed: { gem: 'citri', code: 'checksum_mismatch' } })
+    restarts = []
+    daemon, thread, socket = update_daemon(updater: updater, restarts: restarts)
+    begin
+      reply = request_on(socket, { 'action' => 'update', 'token' => TOKEN, 'confirm' => true })
+      assert_equal false, reply['ok']
+      assert_equal 'update_failed', reply['code']
+      assert_equal 'update failed: citri (checksum_mismatch)', reply['error']
+      assert_empty restarts, 'no restart on failure'
+      entry = last_audit
+      assert_equal 'update_failed', entry['code']
+      assert_equal 'error', entry['result']
+      assert_includes entry['error'], 'citri: checksum_mismatch'
+      refute_includes JSON.generate(entry), TOKEN
+    ensure
+      daemon.stop
+      thread&.kill
+    end
+  end
+
+  def test_update_updater_raising_reports_update_failed_without_restart
+    updater = FakeUpdater.new(raise_error: RuntimeError.new('boom'))
+    restarts = []
+    daemon, thread, socket = update_daemon(updater: updater, restarts: restarts)
+    begin
+      reply = request_on(socket, { 'action' => 'update', 'token' => TOKEN, 'confirm' => true })
+      assert_equal false, reply['ok']
+      assert_equal 'update_failed', reply['code']
+      assert_equal 'boom', reply['error']
+      assert_empty restarts
+      assert_equal 'update_failed', last_audit['code']
+    ensure
+      daemon.stop
+      thread&.kill
+    end
+  end
+
+  def test_update_while_another_action_holds_the_lock_is_busy
+    gate = Queue.new
+    runner = SlowRunner.new(states: {}, gate: gate)
+    socket = File.join(@dir, 'busy.sock')
+    updater = FakeUpdater.new
+    daemon = Citri::Dashboard::Control::Daemon.new(
+      socket_path: socket, token_path: @token_path, audit_path: @audit_path,
+      runner: runner, logger: @logger, updater: updater
+    )
+    thread = daemon.serve_thread
+    begin
+      action_thread = Thread.new do
+        UNIXSocket.open(socket) do |sock|
+          sock.write(JSON.generate({ 'action' => 'stop', 'backend' => 'qwen4',
+                                     'token' => TOKEN, 'confirm' => true }))
+          sock.write("\n")
+          sock.gets
+        end
+      end
+      sleep 0.2 # the mutating action holds the mutex inside the runner
+      reply = request_on(socket, { 'action' => 'update', 'token' => TOKEN, 'confirm' => true })
+      assert_equal false, reply['ok']
+      assert_equal 'busy', reply['code']
+      assert_equal 0, updater.calls
+      gate.push(:done)
+      action_thread.join(5)
+    ensure
+      daemon.stop
+      thread&.kill
+      action_thread&.kill
+    end
+  end
+
+  def test_update_with_bad_token_is_rejected
+    updater = FakeUpdater.new
+    restarts = []
+    daemon, thread, socket = update_daemon(updater: updater, restarts: restarts)
+    begin
+      reply = request_on(socket, { 'action' => 'update', 'token' => 'wrong', 'confirm' => true })
+      assert_equal false, reply['ok']
+      assert_equal 'bad_token', reply['code']
+      assert_equal 0, updater.calls
+      assert_empty restarts
+    ensure
+      daemon.stop
+      thread&.kill
+    end
+  end
+
+  def test_invalid_action_still_invalid_action
+    updater = FakeUpdater.new
+    daemon, thread, socket = update_daemon(updater: updater)
+    begin
+      reply = request_on(socket, { 'action' => 'explode', 'token' => TOKEN, 'confirm' => true })
+      assert_equal false, reply['ok']
+      assert_equal 'invalid_action', reply['code']
+      assert_equal 0, updater.calls
+    ensure
+      daemon.stop
+      thread&.kill
+    end
+  end
 end
 
 # Phase 5 W2-T4: `citri-control serve` runs the monolith — the unified router

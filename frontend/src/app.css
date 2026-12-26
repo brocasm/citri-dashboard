@@ -283,6 +283,8 @@ html[data-theme="light"] {
   .backends-card tbody tr.selected th,
   .backends-card tbody tr.selected td { background: var(--bg); }
   .backends-card tbody tr.selected th { color: var(--info); }
+  .card.update-card { grid-column: 1 / -1; }
+  .update-card .btn { margin-top: 8px; }
 }
 
 /* Reduced motion: no transitions/animations anywhere (UI-SPEC §7). */

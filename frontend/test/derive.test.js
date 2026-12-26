@@ -6,7 +6,7 @@ import {
   fmt, fmtInt, fmtCount, agg, timeLabel, finishVariant, finishLabel,
   prefillInfo, prefillTiming, elapsedAnchor, decodeInfo, contextInfo, pct, totalsView, draftsView,
   finishCounts, statsRow, mapRequestRow, filterRequests, searchRequests,
-  progressbarAttrs, phaseLabel, tweenDuration, ramInfo, updateBadge, infoValue, backendsView, TRANSPORT_LABELS,
+  progressbarAttrs, phaseLabel, tweenDuration, ramInfo, updateBadge, infoValue, backendsView, hasUpdates, TRANSPORT_LABELS,
   STATE_VARIANT, FINISH_VARIANT,
   EM_DASH, PLACEHOLDER_ROW_MESSAGES
 } from '../src/lib/derive.js';
@@ -460,5 +460,30 @@ test('backendsView: missing/malformed info → empty view, no throw', () => {
   for (const bad of [null, undefined, {}, { backends: null }, { backends: 'x' }, { backends: [] },
                     { backends: [null, { name: '' }, { name: 42 }, {}] }]) {
     assert.deepEqual(backendsView(bad), { rows: [], activeIndex: -1 });
+  }
+});
+
+// --- hasUpdates (info-update-release Task C) --------------------------------
+
+test('hasUpdates: true when any component reports available === true', () => {
+  assert.equal(hasUpdates({ updates: { citri: { available: true } } }), true);
+  assert.equal(hasUpdates({ updates: { dashboard: { available: true } } }), true);
+  assert.equal(hasUpdates({ backends: [{ updates: { available: true } }] }), true);
+  assert.equal(
+    hasUpdates({ updates: { citri: { available: false }, dashboard: { available: false } },
+                 backends: [{ updates: { available: false } }, { updates: { available: true } }] }),
+    true
+  );
+});
+
+test('hasUpdates: false for null, {}, missing updates, false/null/string available, malformed backends', () => {
+  for (const bad of [null, undefined, {},
+                     { updates: {} },
+                     { updates: { citri: { available: false }, dashboard: { available: false } } },
+                     { updates: { citri: { available: null }, dashboard: { available: null } } },
+                     { updates: { citri: { available: 'true' } } },
+                     { backends: null }, { backends: 'x' }, { backends: [null, {}, { updates: null }] },
+                     { backends: [{ updates: { available: false } }, { updates: { available: 'true' } }] }]) {
+    assert.equal(hasUpdates(bad), false, JSON.stringify(bad));
   }
 });

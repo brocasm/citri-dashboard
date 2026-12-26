@@ -318,6 +318,50 @@ class RouterSessionTest < Minitest::Test
     assert_equal 1, calls.size
   end
 
+  # info-update-release Task C: the update action rides the same auth + CSRF
+  # gates as every other /control/action — session cookie or Bearer, JSON body.
+  def test_control_update_action_reaches_the_handler_with_session_cookie
+    calls = []
+    handler = lambda do |action, backend, confirm|
+      calls << [action, backend, confirm]
+      { ok: true, action: action }
+    end
+    server = build_server(control: handler)
+    status, = call(server, '/control/action', method: 'POST',
+                   headers: cookie_header(TOKEN).merge('CONTENT_TYPE' => 'application/json'),
+                   body: JSON.generate({ 'action' => 'update', 'confirm' => true }))
+    assert_equal 200, status
+    assert_equal [['update', nil, true]], calls
+  end
+
+  def test_control_update_action_without_cookie_or_bearer_is_401
+    calls = []
+    handler = lambda do |action, _backend, _confirm|
+      calls << [action]
+      { ok: true, action: action }
+    end
+    server = build_server(control: handler)
+    status, = call(server, '/control/action', method: 'POST',
+                   headers: { 'CONTENT_TYPE' => 'application/json' },
+                   body: JSON.generate({ 'action' => 'update', 'confirm' => true }))
+    assert_equal 401, status
+    assert_empty calls, 'handler must not be reached without auth'
+  end
+
+  def test_control_update_action_with_plain_content_type_is_415
+    calls = []
+    handler = lambda do |action, _backend, _confirm|
+      calls << [action]
+      { ok: true, action: action }
+    end
+    server = build_server(control: handler)
+    status, = call(server, '/control/action', method: 'POST',
+                   headers: cookie_header(TOKEN).merge('CONTENT_TYPE' => 'text/plain'),
+                   body: JSON.generate({ 'action' => 'update', 'confirm' => true }))
+    assert_equal 415, status
+    assert_empty calls
+  end
+
   # --- Bearer header works in place of the cookie on the dashboard surface ---
 
   def test_bearer_header_works_on_dashboard_surface

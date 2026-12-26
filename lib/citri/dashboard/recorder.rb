@@ -4,6 +4,7 @@ require 'net/http'
 require 'json'
 require 'uri'
 require_relative 'config'
+require_relative 'rubygems'
 require_relative '../router/catalog'
 
 module Citri
@@ -626,38 +627,11 @@ module Citri
         NIL_UPDATE.dup
       end
 
-      # Stdlib Net::HTTP GET of a RubyGems API URL. Hardened: https-only, the
-      # host must be exactly rubygems.org and the path must be the single
-      # /api/v1/gems/<gem>.json endpoint. Follows up to 3 redirects,
-      # re-validating on every hop. Raises on anything unexpected; callers
-      # rescue.
+      # Delegates to the shared hardened RubyGems client (Task C): https-only,
+      # exact host, exact path allowlist, <= 3 re-validated redirects. Raises on
+      # anything unexpected; callers rescue.
       def rubygems_get(url)
-        uri = validate_rubygems_uri(url)
-        4.times do
-          response = Net::HTTP.start(uri.host, uri.port, use_ssl: true, open_timeout: 5, read_timeout: 5) do |http|
-            request = Net::HTTP::Get.new(uri)
-            request['accept'] = 'application/json'
-            http.request(request)
-          end
-          return response.body.to_s if response.is_a?(Net::HTTPSuccess)
-          if response.is_a?(Net::HTTPRedirection) && response['location']
-            uri = validate_rubygems_uri(URI.join(uri, response['location']))
-            next
-          end
-          raise "rubygems responded #{response.code}"
-        end
-        raise 'too many rubygems redirects'
-      end
-
-      def validate_rubygems_uri(url)
-        uri = URI.parse(url.to_s)
-        raise ArgumentError, 'only https rubygems.org URLs allowed' unless uri.is_a?(URI::HTTPS)
-        raise ArgumentError, 'host must be rubygems.org' unless uri.host == 'rubygems.org'
-        unless uri.path.match?(%r{\A/api/v1/gems/[a-z0-9][a-z0-9._-]*\.json\z}) && uri.query.nil?
-          raise ArgumentError, 'path not a rubygems gem metadata endpoint'
-        end
-
-        uri
+        RubyGems.get(url)
       end
 
       # Parse 'v1.2.3' / '1.2' into [1, 2, 3] / [1, 2]; nil when not semver-ish.
