@@ -540,7 +540,7 @@ module Citri
       # (tests / no conf). Errors are swallowed: backends discovery must never
       # break the snapshot path.
       def resolved_config_dir
-        return @config_dir if @config_dir
+        return @config_dir unless @config_dir.nil?
         return @resolved_config_dir if @config_dir_checked
 
         @config_dir_checked = true
@@ -606,8 +606,6 @@ module Citri
         result = check_rubygems_update(gem, installed)
         @update_cache[key] = { at: now, result: result }
         result
-      rescue StandardError
-        NIL_UPDATE.dup
       end
 
       def check_rubygems_update(gem, installed)

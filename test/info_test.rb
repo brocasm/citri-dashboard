@@ -346,6 +346,24 @@ class InfoTest < Minitest::Test
     end
   end
 
+  # config_dir: false must disable discovery even when Config.load would
+  # resolve a real config dir containing config_*.ru files (tests must never
+  # read productive conf).
+  def test_config_dir_false_disables_discovery_despite_config_load
+    Dir.mktmpdir do |root|
+      File.write(File.join(root, 'config_qwen4.ru'), "MODELS = ['q1']\n")
+      orig_load = Citri::Dashboard::Config.method(:load)
+      Citri::Dashboard::Config.define_singleton_method(:load) { |*_args| { 'CITRI_CONFIG_DIR' => root } }
+      begin
+        rec = info_recorder(config_dir: false)
+        rec.define_singleton_method(:loaded_engine_gems) { [] }
+        assert_equal [], rec.send(:build_info)[:backends]
+      ensure
+        Citri::Dashboard::Config.define_singleton_method(:load, &orig_load)
+      end
+    end
+  end
+
   def test_duplicate_model_catalog_error_rescued
     Dir.mktmpdir do |root|
       File.write(File.join(root, 'config_a.ru'), "MODELS = ['dup']\n")
