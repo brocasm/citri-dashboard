@@ -10,7 +10,7 @@ Gem::Specification.new do |spec|
   spec.license = 'MIT'
   spec.author = 'citri-server contributors'
   spec.required_ruby_version = '>= 3.2'
-  spec.files = Dir['lib/**/*', 'exe/*', 'LICENSE', 'README.md'].select { |f| File.file?(f) }
+  spec.files = Dir['lib/**/*', 'exe/*', 'LICENSE', 'README.md', 'CHANGELOG.md'].select { |f| File.file?(f) }
   spec.bindir = 'exe'
   spec.executables = ['citri-control']
   spec.add_dependency 'rack', '~> 3.0'
