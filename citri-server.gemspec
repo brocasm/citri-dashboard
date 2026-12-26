@@ -20,7 +20,7 @@ Gem::Specification.new do |spec|
   spec.required_ruby_version = '>= 3.2'
   spec.files = Dir['lib/**/*', 'exe/*', 'LICENSE', 'README.md', 'CHANGELOG.md'].select { |f| File.file?(f) }
   spec.bindir = 'exe'
-  spec.executables = ['citri-control']
+  spec.executables = ['citri-server']
   spec.add_dependency 'rack', '~> 3.0'
   spec.add_dependency 'rackup'
   spec.add_dependency 'webrick'

@@ -93,11 +93,11 @@ module ControlTestHelpers
   end
 end
 
-class ControlDaemonTest < Minitest::Test
+class ServerDaemonTest < Minitest::Test
   include ControlTestHelpers
 
   def setup
-    @dir = Dir.mktmpdir('citri-control-test')
+    @dir = Dir.mktmpdir('citri-server-test')
     @socket_path = File.join(@dir, 'control.sock')
     @token_path = File.join(@dir, 'token')
     @audit_path = File.join(@dir, 'audit.jsonl')
@@ -107,7 +107,7 @@ class ControlDaemonTest < Minitest::Test
     @runner = FakeRunner.new
     @runner.instance_variable_set(:@status_ok,
                                   Struct.new(:exitstatus, :success?).new(0, true))
-    @daemon = Citri::Dashboard::Control::Daemon.new(
+    @daemon = Citri::Dashboard::Server::Daemon.new(
       socket_path: @socket_path, token_path: @token_path,
       audit_path: @audit_path, runner: @runner, logger: @logger
     )
@@ -268,7 +268,7 @@ class ControlDaemonTest < Minitest::Test
     gate = Queue.new
     runner = SlowRunner.new(states: {}, gate: gate)
     socket2 = File.join(@dir, 'control2.sock')
-    daemon = Citri::Dashboard::Control::Daemon.new(
+    daemon = Citri::Dashboard::Server::Daemon.new(
       socket_path: socket2, token_path: @token_path,
       audit_path: @audit_path, runner: runner, logger: @logger, guard: 0.2
     )
@@ -299,7 +299,7 @@ class ControlDaemonTest < Minitest::Test
   # must answer ok instead of failing at the old wall-clock limits.
   def test_slow_start_past_30s_answers_ok
     socket2 = File.join(@dir, 'slow-start.sock')
-    daemon = Citri::Dashboard::Control::Daemon.new(
+    daemon = Citri::Dashboard::Server::Daemon.new(
       socket_path: socket2, token_path: @token_path,
       audit_path: @audit_path, runner: SleepingRunner.new(seconds: 35),
       logger: @logger
@@ -328,13 +328,13 @@ class ControlDaemonTest < Minitest::Test
     socket2 = File.join(@dir, 'engine-exited.sock')
     runner = FakeRunner.new
     runner.apply_results = { ['start', 'citri-qwen4.service'] => ['code=engine_exited', '', runner.status_fail(1)] }
-    daemon = Citri::Dashboard::Control::Daemon.new(
+    daemon = Citri::Dashboard::Server::Daemon.new(
       socket_path: socket2, token_path: @token_path,
       audit_path: @audit_path, runner: runner, logger: @logger
     )
     thread = daemon.serve_thread
     begin
-      bridge = Citri::Dashboard::Control::DaemonBridge.new(
+      bridge = Citri::Dashboard::Server::Bridge.new(
         socket_path: socket2, token_path: @token_path, logger: @logger
       )
       reply = bridge.call('start', 'qwen4')
@@ -351,7 +351,7 @@ class ControlDaemonTest < Minitest::Test
   # injected here so the test stays fast — same code path.
   def test_bridge_read_timeout_reports_timeout_code
     socket2 = File.join(@dir, 'bridge-timeout.sock')
-    bridge = Citri::Dashboard::Control::DaemonBridge.new(
+    bridge = Citri::Dashboard::Server::Bridge.new(
       socket_path: socket2, token_path: @token_path,
       logger: @logger, action_timeout: 0.2
     )
@@ -391,11 +391,11 @@ class ControlDaemonTest < Minitest::Test
   def test_token_file_mode_0644_refuses_to_run
     File.write(@token_path, TOKEN)
     File.chmod(0o644, @token_path)
-    daemon = Citri::Dashboard::Control::Daemon.new(
+    daemon = Citri::Dashboard::Server::Daemon.new(
       socket_path: File.join(@dir, 'never.sock'), token_path: @token_path,
       audit_path: @audit_path, runner: @runner, logger: @logger
     )
-    err = assert_raises(Citri::Dashboard::Control::Error) { daemon.run }
+    err = assert_raises(Citri::Dashboard::Server::Error) { daemon.run }
     assert_match(/owner-only/, err.message)
   end
 
@@ -406,7 +406,7 @@ class ControlDaemonTest < Minitest::Test
   def test_status_reports_busy_true_while_mutating_action_holds_mutex
     gate = Queue.new
     runner = SlowRunner.new(states: {}, gate: gate)
-    daemon = Citri::Dashboard::Control::Daemon.new(
+    daemon = Citri::Dashboard::Server::Daemon.new(
       socket_path: @socket_path, token_path: @token_path,
       audit_path: @audit_path, runner: runner, logger: @logger
     )
@@ -455,9 +455,9 @@ class ControlDaemonTest < Minitest::Test
     sup.define_singleton_method(:restart) { |_b| { ok: true, code: nil } }
     sup.define_singleton_method(:switch) { |_b| { ok: true, code: nil } }
     sup.define_singleton_method(:status) { |_b| { state: 'ready', port: 9911, models: [] } }
-    runner = Citri::Dashboard::Control::SupervisorRunner.new(sup)
+    runner = Citri::Dashboard::Server::SupervisorRunner.new(sup)
     socket = File.join(@dir, 'sup.sock')
-    daemon = Citri::Dashboard::Control::Daemon.new(
+    daemon = Citri::Dashboard::Server::Daemon.new(
       socket_path: socket, token_path: @token_path,
       audit_path: @audit_path, runner: runner, logger: @logger
     )
@@ -485,28 +485,28 @@ class ControlDaemonTest < Minitest::Test
       CITRI_DIR='/srv/citri'
       CITRI_ALLOWED_HOST='example.net'
       CITRI_PUBLISHER_URL='http://127.0.0.1:8080'
-      CITRI_CONTROL_SOCKET='#{File.join(@dir, 'conf.sock')}'
-      CITRI_CONTROL_TOKEN_FILE='#{File.join(@dir, 'conf-token')}'
-      CITRI_CONTROL_AUDIT_LOG='#{File.join(@dir, 'conf-audit.jsonl')}'
+      CITRI_SERVER_SOCKET='#{File.join(@dir, 'conf.sock')}'
+      CITRI_SERVER_TOKEN_FILE='#{File.join(@dir, 'conf-token')}'
+      CITRI_SERVER_AUDIT_LOG='#{File.join(@dir, 'conf-audit.jsonl')}'
     CONF
-    ENV['CITRI_CONTROL_SOCKET'] = '/bogus/env.sock'
+    ENV['CITRI_SERVER_SOCKET'] = '/bogus/env.sock'
 
-    paths = Citri::Dashboard::Control.serve_paths(conf)
+    paths = Citri::Dashboard::Server.serve_paths(conf)
     assert_equal File.join(@dir, 'conf.sock'), paths[:socket_path]
     assert_equal File.join(@dir, 'conf-token'), paths[:token_path]
     assert_equal File.join(@dir, 'conf-audit.jsonl'), paths[:audit_path]
     refute_includes paths.values, '/bogus/env.sock'
   ensure
-    ENV.delete('CITRI_CONTROL_SOCKET')
+    ENV.delete('CITRI_SERVER_SOCKET')
   end
 
   def test_cli_serve_with_missing_conf_exits_1_with_install_remedy
     stderr = StringIO.new
-    code = Citri::Dashboard::Control.cli(
+    code = Citri::Dashboard::Server.cli(
       ['serve', '--conf', '/nonexistent/server.conf'], stdout: StringIO.new, stderr: stderr
     )
     assert_equal 1, code
-    assert_match(/citri-control install/, stderr.string)
+    assert_match(/citri-server install/, stderr.string)
   end
 
   # --- info-update-release Task C: the manual update action ---
@@ -528,9 +528,9 @@ class ControlDaemonTest < Minitest::Test
     end
   end
 
-  def update_daemon(updater:, restarts: nil, guard: Citri::Dashboard::Control::UPDATE_TIMEOUT)
+  def update_daemon(updater:, restarts: nil, guard: Citri::Dashboard::Server::UPDATE_TIMEOUT)
     socket = File.join(@dir, 'update.sock')
-    daemon = Citri::Dashboard::Control::Daemon.new(
+    daemon = Citri::Dashboard::Server::Daemon.new(
       socket_path: socket, token_path: @token_path, audit_path: @audit_path,
       runner: @runner, logger: @logger, guard: guard,
       updater: updater,
@@ -653,7 +653,7 @@ class ControlDaemonTest < Minitest::Test
     runner = SlowRunner.new(states: {}, gate: gate)
     socket = File.join(@dir, 'busy.sock')
     updater = FakeUpdater.new
-    daemon = Citri::Dashboard::Control::Daemon.new(
+    daemon = Citri::Dashboard::Server::Daemon.new(
       socket_path: socket, token_path: @token_path, audit_path: @audit_path,
       runner: runner, logger: @logger, updater: updater
     )
@@ -712,11 +712,11 @@ class ControlDaemonTest < Minitest::Test
   end
 end
 
-# Phase 5 W2-T4: `citri-control serve` runs the monolith — the unified router
+# Phase 5 W2-T4: `citri-server serve` runs the monolith — the unified router
 # (Citri::Router::Server) plus the control daemon whose runner is the
 # SupervisorRunner adapter. Everything is injected: no systemd, no sudo, no
 # real engine child.
-class ControlServeMonolithTest < Minitest::Test
+class ServerServeMonolithTest < Minitest::Test
   include ControlTestHelpers
 
   # Supervisor stand-in: backend => entry, the daemon vocabulary is what the
@@ -786,9 +786,9 @@ class ControlServeMonolithTest < Minitest::Test
       CITRI_DIR='#{@dir}'
     CITRI_ALLOWED_HOST='127.0.0.1'
       CITRI_PUBLISHER_URL='http://127.0.0.1:8080'
-      CITRI_CONTROL_SOCKET='#{@dir}/monolith.sock'
-      CITRI_CONTROL_TOKEN_FILE='#{@dir}/token'
-      CITRI_CONTROL_AUDIT_LOG='#{@dir}/audit.jsonl'
+      CITRI_SERVER_SOCKET='#{@dir}/monolith.sock'
+      CITRI_SERVER_TOKEN_FILE='#{@dir}/token'
+      CITRI_SERVER_AUDIT_LOG='#{@dir}/audit.jsonl'
       CITRI_API_KEY='tok-aaaa-1234'
     CONF
     File.write(File.join(@dir, 'token'), TOKEN)
@@ -803,7 +803,7 @@ class ControlServeMonolithTest < Minitest::Test
   def serve(opts = {})
     out = StringIO.new
     err = StringIO.new
-    code = Citri::Dashboard::Control.cli(
+    code = Citri::Dashboard::Server.cli(
       ['serve', '--conf', @conf, '--port', '0'], stdout: out, stderr: err, **opts
     )
     [code, out, err]
@@ -820,7 +820,7 @@ class ControlServeMonolithTest < Minitest::Test
   # USAGE must mention --port (the new serve flag).
   def test_usage_mentions_port
     out = StringIO.new
-    code = Citri::Dashboard::Control.cli(['--help'], stdout: out, stderr: StringIO.new)
+    code = Citri::Dashboard::Server.cli(['--help'], stdout: out, stderr: StringIO.new)
     assert_equal 0, code
     assert_match(/--port/, out.string)
   end
@@ -869,7 +869,7 @@ class ControlServeMonolithTest < Minitest::Test
   def test_serve_autoup_unwraps_supervisor_runner_adapter
     fake = FakeSupervisor.new
     File.write(@conf, "CITRI_AUTOUP_BACKENDS='qwen4'\n", mode: 'a')
-    runner = Citri::Dashboard::Control::SupervisorRunner.new(fake)
+    runner = Citri::Dashboard::Server::SupervisorRunner.new(fake)
     code, = serve(supervisor: runner)
     assert_equal 0, code
     wait_until { fake.calls.include?(['start', 'qwen4']) }
@@ -884,7 +884,7 @@ class ControlServeMonolithTest < Minitest::Test
   # (503 engine unavailable — nothing listens on 9911 in the test container).
   def test_serve_v1_chat_completions_reaches_raw_supervisor_mounted
     fake = FakeSupervisor.new('qwen4' => 'ready')
-    runner = Citri::Dashboard::Control::SupervisorRunner.new(fake)
+    runner = Citri::Dashboard::Server::SupervisorRunner.new(fake)
     code, out, err = serve(supervisor: runner)
     assert_equal 0, code, "serve must boot: #{err.string}"
     port = out.string[/127\.0\.0\.1:(\d+)/, 1]&.to_i
@@ -904,7 +904,7 @@ class ControlServeMonolithTest < Minitest::Test
   def test_serve_autoup_unknown_backend_warns_and_skips
     File.write(@conf, "CITRI_AUTOUP_BACKENDS='bogus,qwen4'\n", mode: 'a')
     err = StringIO.new
-    code = Citri::Dashboard::Control.cli(
+    code = Citri::Dashboard::Server.cli(
       ['serve', '--conf', @conf, '--port', '0'],
       stdout: StringIO.new, stderr: err, supervisor: @supervisor
     )
@@ -957,7 +957,7 @@ class ControlServeMonolithTest < Minitest::Test
   # supervisor tests fake: @spawn.call(argv, io) -> pid, @kill.call(pid, sig),
   # @reap.call(pid) -> true once reaped (non-blocking probe).
   def test_production_supervisor_wiring_spawns_kills_and_reaps_a_real_child
-    sup = Citri::Dashboard::Control.production_supervisor('CITRI_DIR' => @dir)
+    sup = Citri::Dashboard::Server.production_supervisor('CITRI_DIR' => @dir)
     spawn = sup.instance_variable_get(:@spawn)
     kill = sup.instance_variable_get(:@kill)
     reap = sup.instance_variable_get(:@reap)
@@ -988,7 +988,7 @@ class ControlServeMonolithTest < Minitest::Test
   # PATH) and the engine spawn died with Errno::ENOENT before writing any log.
   # resolve_rackup must return an ABSOLUTE, EXISTING path.
   def test_resolve_rackup_returns_absolute_existing_path
-    path = Citri::Dashboard::Control.resolve_rackup
+    path = Citri::Dashboard::Server.resolve_rackup
     assert File.absolute_path?(path), "rackup must resolve to an absolute path, got: #{path}"
     assert File.exist?(path), "rackup path must exist: #{path}"
   end
@@ -1022,11 +1022,11 @@ class ControlServeMonolithTest < Minitest::Test
   end
 end
 
-class ControlInstallerTest < Minitest::Test
+class ServerInstallerTest < Minitest::Test
   include ControlTestHelpers
 
   REQUIRED_KEYS = %w[CITRI_USER CITRI_DIR CITRI_ALLOWED_HOST CITRI_PUBLISHER_URL
-                     CITRI_CONTROL_SOCKET CITRI_CONTROL_TOKEN_FILE CITRI_CONTROL_AUDIT_LOG
+                     CITRI_SERVER_SOCKET CITRI_SERVER_TOKEN_FILE CITRI_SERVER_AUDIT_LOG
                      CITRI_AUTOUP_BACKENDS CITRI_API_KEY CITRI_BUSY_STRICT CITRI_AUTO_SWITCH
                      CITRI_PORT CITRI_CONFIG_DIR].freeze
 
@@ -1049,7 +1049,7 @@ class ControlInstallerTest < Minitest::Test
       root: @dir, token_file: File.join(@dir, 'token'),
       conf_path: File.join(@dir, 'server.conf')
     }
-    Citri::Dashboard::Control.install(**defaults.merge(args))
+    Citri::Dashboard::Server.install(**defaults.merge(args))
   end
 
   def unit_path(name, service: 'systemd')
@@ -1066,9 +1066,9 @@ class ControlInstallerTest < Minitest::Test
     text = nil
     begin
       Encoding.default_external = Encoding::US_ASCII
-      text = Citri::Dashboard::Control.render_template('citri-server.service',
+      text = Citri::Dashboard::Server.render_template('citri-server.service',
                                                        user: 'x', dir: '/tmp/live',
-                                                       gem_home: '/g', bin_path: '/g/bin/citri-control',
+                                                       gem_home: '/g', bin_path: '/g/bin/citri-server',
                                                        ruby_bin: '/usr/bin/ruby')
     ensure
       Encoding.default_external = original
@@ -1089,9 +1089,9 @@ class ControlInstallerTest < Minitest::Test
     assert_equal 'deploy', values['CITRI_USER']
     assert_equal '/home/deploy/citri-server-live', values['CITRI_DIR']
     assert_equal '203.0.113.10,gpu-box.example.com', values['CITRI_ALLOWED_HOST']
-    assert_equal '/run/citri-control/control.sock', values['CITRI_CONTROL_SOCKET']
-    assert_equal File.join(@dir, 'token'), values['CITRI_CONTROL_TOKEN_FILE']
-    assert_equal '/var/lib/citri-control/audit.jsonl', values['CITRI_CONTROL_AUDIT_LOG']
+    assert_equal '/run/citri-server/control.sock', values['CITRI_SERVER_SOCKET']
+    assert_equal File.join(@dir, 'token'), values['CITRI_SERVER_TOKEN_FILE']
+    assert_equal '/var/lib/citri-server/audit.jsonl', values['CITRI_SERVER_AUDIT_LOG']
     # optional keys: written by the installer (W3-T2), empty when not given
     assert_equal '', values['CITRI_AUTOUP_BACKENDS']
     assert_equal '', values['CITRI_BUSY_STRICT']
@@ -1170,16 +1170,17 @@ class ControlInstallerTest < Minitest::Test
   def test_install_renders_only_the_controller_unit_and_no_sudoers
     install(service: 'systemd')
 
-    # no engine units, no old control unit, no sudoers — anywhere
-    assert_empty Dir[File.join(@dir, 'etc', '**', '*')].select { |p|
-      File.basename(p).match?(/citri-qwen4|citri-muse|citri-control\.|sudoers/)
-    }, 'engine/control/sudoers files must not be rendered any more'
+    # no engine units, no sudoers — anywhere (only the controller unit)
+    assert_equal ['citri-server.service'],
+                 Dir[File.join(@dir, 'etc', '**', '*')].select { |p| File.file?(p) }
+                   .map { |p| File.basename(p) }.sort,
+                 'engine/sudoers files must not be rendered any more'
   end
 
   # P5 hotfix 4 regression (gpu-box prod): the gem is installed user-local
-  # and systemd boots with a clean env, so a bare /usr/bin/citri-control
+  # and systemd boots with a clean env, so a bare /usr/bin/citri-server
   # ExecStart does not exist. The rendered unit must carry the real ruby +
-  # binstub paths, GEM_HOME, and a RuntimeDirectory so /run/citri-control
+  # binstub paths, GEM_HOME, and a RuntimeDirectory so /run/citri-server
   # exists after every boot.
   # P5 hotfix 6 (gpu-box prod): GEM_PATH must NOT be exported. An engine
   # gem (citri-qwen4-rx7900xtx) needs rake at runtime; rake lives in the
@@ -1190,11 +1191,11 @@ class ControlInstallerTest < Minitest::Test
     install(service: 'systemd')
 
     unit = File.read(unit_path('citri-server.service', service: 'systemd'))
-    assert_includes unit, 'RuntimeDirectory=citri-control'
+    assert_includes unit, 'RuntimeDirectory=citri-server'
     assert_match(/^Environment=GEM_HOME=\S+$/, unit)
     refute_match(/^Environment=GEM_PATH=/, unit)
-    assert_match(/^ExecStart=\S*ruby \S+\/bin\/citri-control serve$/, unit)
-    refute_includes unit, 'ExecStart=/usr/bin/citri-control serve'
+    assert_match(/^ExecStart=\S*ruby \S+\/bin\/citri-server serve$/, unit)
+    refute_includes unit, 'ExecStart=/usr/bin/citri-server serve'
     refute_includes unit, '%{'
   end
 
@@ -1205,13 +1206,13 @@ class ControlInstallerTest < Minitest::Test
     # P5 hotfix 4: same class of bug as the systemd unit — real ruby + binstub
     # paths, GEM env exported, and the /run runtime dir recreated at boot.
     assert_match(/^command="\S*ruby"$/, script)
-    assert_match(%r{^command_args="\S+/bin/citri-control serve"$}, script)
+    assert_match(%r{^command_args="\S+/bin/citri-server serve"$}, script)
     assert_match(/^export GEM_HOME="\S+"$/, script)
     # P5 hotfix 6: no GEM_PATH — unset defaults to GEM_HOME + system gems
     # (engine gem needs system rake at runtime).
     refute_match(/^export GEM_PATH=/, script)
     assert_includes script, 'checkpath'
-    assert_includes script, '/run/citri-control'
+    assert_includes script, '/run/citri-server'
     assert_includes script, 'user="deploy"'
     assert_includes script, 'directory="/home/deploy/citri-server-live"'
     refute_includes script, '%{'
@@ -1226,7 +1227,7 @@ class ControlInstallerTest < Minitest::Test
   end
 
   def test_install_api_key_option_validates_and_rejects_bad_values
-    err = assert_raises(Citri::Dashboard::Control::Error) do
+    err = assert_raises(Citri::Dashboard::Server::Error) do
       install(api_key: "tok\nbreak")
     end
     assert_match(/quote|newline/i, err.message)
@@ -1251,7 +1252,7 @@ class ControlInstallerTest < Minitest::Test
   def test_ensure_token_owned_skips_when_user_unknown
     token = File.join(@dir, 'token')
     File.write(token, 'x')
-    Citri::Dashboard::Control.ensure_token_owned(token, 'no_such_user_xyz')
+    Citri::Dashboard::Server.ensure_token_owned(token, 'no_such_user_xyz')
     assert File.file?(token), 'install path must not fail when chown is skipped'
   end
 
@@ -1259,7 +1260,7 @@ class ControlInstallerTest < Minitest::Test
     skip unless Process.euid == 0
     token = File.join(@dir, 'token')
     File.write(token, 'x')
-    Citri::Dashboard::Control.ensure_token_owned(token, 'root')
+    Citri::Dashboard::Server.ensure_token_owned(token, 'root')
     assert_equal 0, File.stat(token).uid
   end
 
@@ -1278,7 +1279,7 @@ class ControlInstallerTest < Minitest::Test
 
   def test_install_rejects_values_with_quote_or_newline_before_writing
     conf = File.join(@dir, 'server.conf')
-    err = assert_raises(Citri::Dashboard::Control::Error) do
+    err = assert_raises(Citri::Dashboard::Server::Error) do
       install(conf_path: conf, allowed_host: "ho'st")
     end
     assert_match(/quote|newline/i, err.message)
@@ -1287,8 +1288,8 @@ class ControlInstallerTest < Minitest::Test
 
   def test_install_rejects_values_with_newline
     conf = File.join(@dir, 'server.conf')
-    err = assert_raises(Citri::Dashboard::Control::Error) do
-      install(conf_path: conf, audit_log: "/var/lib/citri-control\naudit.jsonl")
+    err = assert_raises(Citri::Dashboard::Server::Error) do
+      install(conf_path: conf, audit_log: "/var/lib/citri-server\naudit.jsonl")
     end
     assert_match(/quote|newline/i, err.message)
     refute File.exist?(conf)
@@ -1296,8 +1297,8 @@ class ControlInstallerTest < Minitest::Test
 
   def test_install_rejects_values_with_carriage_return
     conf = File.join(@dir, 'server.conf')
-    err = assert_raises(Citri::Dashboard::Control::Error) do
-      install(conf_path: conf, socket: "/run/citri-control\r.sock")
+    err = assert_raises(Citri::Dashboard::Server::Error) do
+      install(conf_path: conf, socket: "/run/citri-server\r.sock")
     end
     assert_match(/quote|newline/i, err.message)
     refute File.exist?(conf)
@@ -1309,7 +1310,7 @@ class ControlInstallerTest < Minitest::Test
     conf = File.join(@dir, 'server.conf')
     token = File.join(@dir, 'token')
     install(conf_path: conf, token_file: token)
-    removed = Citri::Dashboard::Control.remove(root: @dir)
+    removed = Citri::Dashboard::Server.remove(root: @dir)
 
     assert_equal 1, removed
     refute File.exist?(unit_path('citri-server.service', service: 'systemd'))
@@ -1318,21 +1319,21 @@ class ControlInstallerTest < Minitest::Test
   end
 
   def test_remove_with_no_unit_reports_zero
-    assert_equal 0, Citri::Dashboard::Control.remove(root: @dir)
+    assert_equal 0, Citri::Dashboard::Server.remove(root: @dir)
   end
 
   def test_second_install_is_idempotent
     install
     install
     assert File.file?(unit_path('citri-server.service', service: 'systemd'))
-    assert_equal 1, Citri::Dashboard::Control.remove(root: @dir)
+    assert_equal 1, Citri::Dashboard::Server.remove(root: @dir)
   end
 
   # --- CLI (unchanged contract, new surface) ---
 
   def test_missing_allowed_host_exits_2_with_usage
     stderr = StringIO.new
-    code = Citri::Dashboard::Control.cli(
+    code = Citri::Dashboard::Server.cli(
       ['install', '--root', @dir, '--user', 'u'], stdout: StringIO.new, stderr: stderr
     )
     assert_equal 2, code
@@ -1346,7 +1347,7 @@ class ControlInstallerTest < Minitest::Test
   # land in the generated conf.
   def test_cli_install_api_key_flag_lands_in_the_generated_conf
     conf = File.join(@dir, 'server.conf')
-    code = Citri::Dashboard::Control.cli(
+    code = Citri::Dashboard::Server.cli(
       ['install', '--root', @dir, '--user', 'u', '--dir', '/home/u/citri-server-live',
        '--allowed-host', 'gpu-box.example.com', '--conf', conf, '--api-key', 'tok-cli-1234'],
       stdout: @out, stderr: StringIO.new
@@ -1358,24 +1359,24 @@ class ControlInstallerTest < Minitest::Test
 
   def test_cli_unknown_subcommand_exits_2
     stderr = StringIO.new
-    code = Citri::Dashboard::Control.cli(['frobnicate'], stdout: StringIO.new, stderr: stderr)
+    code = Citri::Dashboard::Server.cli(['frobnicate'], stdout: StringIO.new, stderr: stderr)
     assert_equal 2, code
     assert_match(/usage:/, stderr.string)
   end
 
   def test_cli_help_and_version_exit_0
     out = StringIO.new
-    assert_equal 0, Citri::Dashboard::Control.cli(['--help'], stdout: out, stderr: StringIO.new)
+    assert_equal 0, Citri::Dashboard::Server.cli(['--help'], stdout: out, stderr: StringIO.new)
     assert_match(/usage:/, out.string)
     out = StringIO.new
-    assert_equal 0, Citri::Dashboard::Control.cli(['--version'], stdout: out, stderr: StringIO.new)
+    assert_equal 0, Citri::Dashboard::Server.cli(['--version'], stdout: out, stderr: StringIO.new)
     assert_match(/\A\d+\.\d+\.\d+/, out.string)
   end
 end
 
 # W3-T2: the SupervisorRunner adapter maps start/stop/restart/switch onto
 # supervisor calls and carries the supervisor codes through.
-class ControlSupervisorRunnerTest < Minitest::Test
+class ServerSupervisorRunnerTest < Minitest::Test
   include ControlTestHelpers
 
   class RecordingSupervisor
@@ -1400,7 +1401,7 @@ class ControlSupervisorRunnerTest < Minitest::Test
 
   def test_apply_maps_onto_supervisor_calls_for_every_action
     sup = RecordingSupervisor.new
-    runner = Citri::Dashboard::Control::SupervisorRunner.new(sup)
+    runner = Citri::Dashboard::Server::SupervisorRunner.new(sup)
 
     %w[start stop restart switch].each do |action|
       _out, _err, status = runner.call_guarded(:apply, action, 'citri-qwen4.service', pid_box: [nil])
@@ -1412,7 +1413,7 @@ class ControlSupervisorRunnerTest < Minitest::Test
 
   def test_failure_carries_the_supervisor_code_on_the_status
     sup = RecordingSupervisor.new(ok: false, code: 'port_exhausted')
-    runner = Citri::Dashboard::Control::SupervisorRunner.new(sup)
+    runner = Citri::Dashboard::Server::SupervisorRunner.new(sup)
 
     out, _err, status = runner.call_guarded(:apply, 'start', 'citri-qwen4.service', pid_box: [nil])
     refute status.success?
@@ -1421,7 +1422,7 @@ class ControlSupervisorRunnerTest < Minitest::Test
 
   def test_is_active_translates_ready_to_active
     sup = RecordingSupervisor.new
-    runner = Citri::Dashboard::Control::SupervisorRunner.new(sup)
+    runner = Citri::Dashboard::Server::SupervisorRunner.new(sup)
     assert_equal 'active', runner.is_active('citri-qwen4.service')
   end
 end
@@ -1431,9 +1432,9 @@ end
 # through the very hosts it validated. The bind address derives from conf:
 # any non-loopback allowed_host entry binds 0.0.0.0; loopback-only (or
 # absent/empty) keeps 127.0.0.1.
-class ControlBindAddressTest < Minitest::Test
+class ServerBindAddressTest < Minitest::Test
   def test_external_allowed_host_binds_all_interfaces
-    assert_equal '0.0.0.0', Citri::Dashboard::Control.bind_address(
+    assert_equal '0.0.0.0', Citri::Dashboard::Server.bind_address(
       { 'CITRI_ALLOWED_HOST' => '203.0.113.10,gpu-box.example.com' })
   end
 
@@ -1441,19 +1442,19 @@ class ControlBindAddressTest < Minitest::Test
     ['127.0.0.1', 'localhost', 'localhost.', '::1', '[::1]', '127.0.0.1:8080',
      'localhost:8080', '[::1]:8080'].each do |value|
       assert_equal '127.0.0.1',
-                   Citri::Dashboard::Control.bind_address({ 'CITRI_ALLOWED_HOST' => value }),
+                   Citri::Dashboard::Server.bind_address({ 'CITRI_ALLOWED_HOST' => value }),
                    "allowed_host #{value.inspect} must keep the loopback bind"
     end
   end
 
   def test_mixed_loopback_and_external_entries_bind_all_interfaces
-    assert_equal '0.0.0.0', Citri::Dashboard::Control.bind_address(
+    assert_equal '0.0.0.0', Citri::Dashboard::Server.bind_address(
       { 'CITRI_ALLOWED_HOST' => '127.0.0.1,203.0.113.10' })
   end
 
   def test_missing_or_empty_allowed_host_keeps_loopback
-    assert_equal '127.0.0.1', Citri::Dashboard::Control.bind_address({})
-    assert_equal '127.0.0.1', Citri::Dashboard::Control.bind_address({ 'CITRI_ALLOWED_HOST' => '' })
+    assert_equal '127.0.0.1', Citri::Dashboard::Server.bind_address({})
+    assert_equal '127.0.0.1', Citri::Dashboard::Server.bind_address({ 'CITRI_ALLOWED_HOST' => '' })
   end
 
   # Spy: bind_server must forward the derived address to WEBrick instead of
@@ -1469,7 +1470,7 @@ class ControlBindAddressTest < Minitest::Test
       blk&.call(fake)
     end
     begin
-      Citri::Dashboard::Control.bind_server(nil, 8123, '0.0.0.0') do |_webrick, port|
+      Citri::Dashboard::Server.bind_server(nil, 8123, '0.0.0.0') do |_webrick, port|
         assert_equal 8123, port
       end
     ensure
@@ -1484,7 +1485,7 @@ end
 # `serve --set KEY=VALUE` (repeatable) overrides ANY conf key (KEYS + OPTIONAL)
 # for the invocation; an unknown key errors listing the valid ones. A key given
 # twice via --set: last wins (documented arbitrage).
-class ControlHotfix10PortTest < Minitest::Test
+class ServerHotfix10PortTest < Minitest::Test
   include ControlTestHelpers
 
   def setup
@@ -1495,14 +1496,14 @@ class ControlHotfix10PortTest < Minitest::Test
       CITRI_DIR='#{@dir}'
       CITRI_ALLOWED_HOST='127.0.0.1'
       CITRI_PUBLISHER_URL='http://127.0.0.1:8080'
-      CITRI_CONTROL_SOCKET='#{@dir}/monolith.sock'
-      CITRI_CONTROL_TOKEN_FILE='#{@dir}/token'
-      CITRI_CONTROL_AUDIT_LOG='#{@dir}/audit.jsonl'
+      CITRI_SERVER_SOCKET='#{@dir}/monolith.sock'
+      CITRI_SERVER_TOKEN_FILE='#{@dir}/token'
+      CITRI_SERVER_AUDIT_LOG='#{@dir}/audit.jsonl'
       CITRI_API_KEY='tok-aaaa-1234'
     CONF
     File.write(File.join(@dir, 'token'), TOKEN)
     File.chmod(0o600, File.join(@dir, 'token'))
-    @supervisor = ControlServeMonolithTest::FakeSupervisor.new
+    @supervisor = ServerServeMonolithTest::FakeSupervisor.new
     @out = StringIO.new
     @err = StringIO.new
   end
@@ -1515,23 +1516,23 @@ class ControlHotfix10PortTest < Minitest::Test
   # (Blocking-mode serve would hang the suite; the resolved-port helper is the
   # contract the ephemeral serve path consumes.)
   def test_resolved_port_precedence_cli_over_conf_over_default
-    assert_equal 8080, Citri::Dashboard::Control.resolved_port({}, {})
-    assert_equal 18080, Citri::Dashboard::Control.resolved_port({ 'CITRI_PORT' => '18080' }, {})
-    assert_equal 9090, Citri::Dashboard::Control.resolved_port({ 'CITRI_PORT' => '18080' }, { 'port' => '9090' })
-    assert_equal 9090, Citri::Dashboard::Control.resolved_port({}, { 'port' => '9090' })
+    assert_equal 8080, Citri::Dashboard::Server.resolved_port({}, {})
+    assert_equal 18080, Citri::Dashboard::Server.resolved_port({ 'CITRI_PORT' => '18080' }, {})
+    assert_equal 9090, Citri::Dashboard::Server.resolved_port({ 'CITRI_PORT' => '18080' }, { 'port' => '9090' })
+    assert_equal 9090, Citri::Dashboard::Server.resolved_port({}, { 'port' => '9090' })
     # empty conf value = absent (OPTIONAL contract)
-    assert_equal 8080, Citri::Dashboard::Control.resolved_port({ 'CITRI_PORT' => '' }, {})
+    assert_equal 8080, Citri::Dashboard::Server.resolved_port({ 'CITRI_PORT' => '' }, {})
   end
 
   def test_resolved_port_rejects_invalid_values
     err = assert_raises(Citri::Dashboard::Config::Error) do
-      Citri::Dashboard::Control.resolved_port({ 'CITRI_PORT' => 'not-a-port' }, {})
+      Citri::Dashboard::Server.resolved_port({ 'CITRI_PORT' => 'not-a-port' }, {})
     end
     assert_match(/CITRI_PORT/, err.message)
     assert_match(/1-65535/, err.message)
 
     err = assert_raises(Citri::Dashboard::Config::Error) do
-      Citri::Dashboard::Control.resolved_port({}, { 'port' => '70000' })
+      Citri::Dashboard::Server.resolved_port({}, { 'port' => '70000' })
     end
     assert_match(/port/, err.message)
     assert_match(/1-65535/, err.message)
@@ -1539,7 +1540,7 @@ class ControlHotfix10PortTest < Minitest::Test
 
   def test_conf_with_overrides_rejects_unknown_key_and_lists_valid_keys
     err = assert_raises(Citri::Dashboard::Config::Error) do
-      Citri::Dashboard::Control.conf_with_overrides({ 'CITRI_USER' => 'deploy' }, { 'CITRI_NOPE' => '1' })
+      Citri::Dashboard::Server.conf_with_overrides({ 'CITRI_USER' => 'deploy' }, { 'CITRI_NOPE' => '1' })
     end
     assert_match(/unknown key CITRI_NOPE/, err.message)
     %w[CITRI_USER CITRI_DIR CITRI_ALLOWED_HOST CITRI_PORT CITRI_API_KEY].each do |k|
@@ -1548,18 +1549,18 @@ class ControlHotfix10PortTest < Minitest::Test
   end
 
   def test_set_overrides_merge_into_the_conf
-    conf = { 'CITRI_PORT' => '18080', 'CITRI_CONTROL_SOCKET' => '/tmp/a.sock' }
-    values = Citri::Dashboard::Control.conf_with_overrides(conf,
+    conf = { 'CITRI_PORT' => '18080', 'CITRI_SERVER_SOCKET' => '/tmp/a.sock' }
+    values = Citri::Dashboard::Server.conf_with_overrides(conf,
                                                      { 'CITRI_PORT' => '18090',
-                                                       'CITRI_CONTROL_SOCKET' => '/tmp/b.sock' })
+                                                       'CITRI_SERVER_SOCKET' => '/tmp/b.sock' })
     assert_equal '18090', values['CITRI_PORT']
-    assert_equal '/tmp/b.sock', values['CITRI_CONTROL_SOCKET']
+    assert_equal '/tmp/b.sock', values['CITRI_SERVER_SOCKET']
   end
 
   # Repeated --set for the same key: last wins (documented arbitrage), through
   # the real CLI parser.
   def test_parse_options_set_collects_pairs_last_wins
-    opts, err = Citri::Dashboard::Control.parse_options(
+    opts, err = Citri::Dashboard::Server.parse_options(
       ['--set', 'CITRI_PORT=18091', '--set', 'CITRI_PORT=18092', '--conf', 'x']
     )
     assert_nil err
@@ -1568,7 +1569,7 @@ class ControlHotfix10PortTest < Minitest::Test
   end
 
   def test_parse_options_set_requires_key_value
-    _opts, err = Citri::Dashboard::Control.parse_options(['--set', 'novalue'])
+    _opts, err = Citri::Dashboard::Server.parse_options(['--set', 'novalue'])
     refute_nil err
   end
 
@@ -1579,7 +1580,7 @@ class ControlHotfix10PortTest < Minitest::Test
   def test_serve_without_port_flag_binds_the_conf_port
     File.write(@conf, "CITRI_PORT='18080'\n", mode: 'a')
     captured = spy_bind do
-      code = Citri::Dashboard::Control.cli(
+      code = Citri::Dashboard::Server.cli(
         ['serve', '--conf', @conf], stdout: @out, stderr: @err, supervisor: @supervisor
       )
       assert_equal 0, code, @err.string
@@ -1591,7 +1592,7 @@ class ControlHotfix10PortTest < Minitest::Test
   # --port wins over CITRI_PORT, end-to-end through the ephemeral path.
   def test_cli_port_beats_conf_port
     File.write(@conf, "CITRI_PORT='18080'\n", mode: 'a')
-    code = Citri::Dashboard::Control.cli(
+    code = Citri::Dashboard::Server.cli(
       ['serve', '--conf', @conf, '--port', '0'], stdout: @out, stderr: @err, supervisor: @supervisor
     )
     assert_equal 0, code, @err.string
@@ -1601,14 +1602,14 @@ class ControlHotfix10PortTest < Minitest::Test
   end
 
   # --set end-to-end: overrides a conf key (CITRI_PORT) and a KEYS entry
-  # (CITRI_CONTROL_SOCKET — the daemon must come up on the OVERRIDDEN socket).
+  # (CITRI_SERVER_SOCKET — the daemon must come up on the OVERRIDDEN socket).
   def test_set_overrides_conf_keys_end_to_end
     File.write(@conf, "CITRI_PORT='18080'\n", mode: 'a')
     override_sock = File.join(@dir, 'override.sock')
     sock_exists = nil
     captured = spy_bind(->(_opts) { sock_exists = File.socket?(override_sock) }) do
-      code = Citri::Dashboard::Control.cli(
-        ['serve', '--conf', @conf, '--set', 'CITRI_PORT=18090', '--set', "CITRI_CONTROL_SOCKET=#{override_sock}"],
+      code = Citri::Dashboard::Server.cli(
+        ['serve', '--conf', @conf, '--set', 'CITRI_PORT=18090', '--set', "CITRI_SERVER_SOCKET=#{override_sock}"],
         stdout: @out, stderr: @err, supervisor: @supervisor
       )
       assert_equal 0, code, @err.string
@@ -1620,7 +1621,7 @@ class ControlHotfix10PortTest < Minitest::Test
   # Error surfaces through the CLI: unknown --set key and invalid ports.
   # (spy_bind keeps the error paths from ever reaching a real blocking listener.)
   def test_cli_set_unknown_key_errors_and_lists_valid_keys
-    code = spy_bind { Citri::Dashboard::Control.cli(
+    code = spy_bind { Citri::Dashboard::Server.cli(
       ['serve', '--conf', @conf, '--set', 'CITRI_NOPE=1'], stdout: @out, stderr: @err, supervisor: @supervisor
     ) }
     refute_equal 0, code
@@ -1632,7 +1633,7 @@ class ControlHotfix10PortTest < Minitest::Test
 
   def test_cli_invalid_conf_port_errors
     File.write(@conf, "CITRI_PORT='not-a-port'\n", mode: 'a')
-    code = spy_bind { Citri::Dashboard::Control.cli(
+    code = spy_bind { Citri::Dashboard::Server.cli(
       ['serve', '--conf', @conf], stdout: @out, stderr: @err, supervisor: @supervisor
     ) }
     refute_equal 0, code
@@ -1641,7 +1642,7 @@ class ControlHotfix10PortTest < Minitest::Test
   end
 
   def test_cli_invalid_cli_port_errors
-    code = spy_bind { Citri::Dashboard::Control.cli(
+    code = spy_bind { Citri::Dashboard::Server.cli(
       ['serve', '--conf', @conf, '--port', '70000'], stdout: @out, stderr: @err, supervisor: @supervisor
     ) }
     refute_equal 0, code
@@ -1650,7 +1651,7 @@ class ControlHotfix10PortTest < Minitest::Test
   end
 
   def test_usage_documents_set_and_port
-    code = Citri::Dashboard::Control.cli(['--help'], stdout: @out, stderr: @err)
+    code = Citri::Dashboard::Server.cli(['--help'], stdout: @out, stderr: @err)
     assert_equal 0, code
     assert_match(/--set KEY=VALUE/, @out.string)
     assert_match(/CITRI_PORT/, @out.string)
@@ -1664,7 +1665,7 @@ class ControlHotfix10PortTest < Minitest::Test
     orig = $stdout
     $stdout = out
     begin
-      Citri::Dashboard::Control.install(
+      Citri::Dashboard::Server.install(
         user: 'deploy', dir: '/home/deploy/citri-server-live',
         allowed_host: '203.0.113.10,gpu-box.example.com',
         root: dir, token_file: File.join(dir, 'token'),
@@ -1686,8 +1687,8 @@ class ControlHotfix10PortTest < Minitest::Test
     orig = $stdout
     $stdout = out
     begin
-      err = assert_raises(Citri::Dashboard::Control::Error) do
-        Citri::Dashboard::Control.install(
+      err = assert_raises(Citri::Dashboard::Server::Error) do
+        Citri::Dashboard::Server.install(
           user: 'deploy', dir: '/home/deploy/citri-server-live',
           allowed_host: '203.0.113.10,gpu-box.example.com',
           root: dir, token_file: File.join(dir, 'token'),

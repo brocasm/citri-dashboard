@@ -23,7 +23,7 @@ module Citri
     # JSON over a 0600 unix socket, JSONL audit log. The runner is injectable
     # (SupervisorRunner in production, fakes in tests): engine control goes
     # straight to the router supervisor — no privileged helpers anywhere (P5).
-    module Control
+    module Server
       BACKENDS = { 'qwen4' => 'citri-qwen4.service', 'muse' => 'citri-muse.service' }.freeze
       ACTIONS = %w[status start stop restart switch update].freeze
       MUTATING = %w[start stop restart switch update].freeze
@@ -31,12 +31,15 @@ module Citri
       MAX_LINE = 4096
       # P5 hotfix 8: the wall-clock budgets must cover a full engine boot
       # (40-60 s observed in prod). One constant so the daemon ActionGuard
-      # and the DaemonBridge read deadline never disagree.
+      # and the Bridge read deadline never disagree.
       ACTION_TIMEOUT = 300
-      # Manual update budget (info-update-release): under the DaemonBridge
-      # 300 s read deadline so a hung update is reported as timeout, not a
-      # bridge timeout.
-      UPDATE_TIMEOUT = 240
+      # Manual update budget (info-update-release): must outlive the worst
+      # case of the whole gem list — each engine gem compiles llama.cpp from
+      # source (Updater::INSTALL_TIMEOUT_S per gem, 4 gems + fetch slack).
+      # UPDATE_TIMEOUT < 4 * INSTALL_TIMEOUT_S killed the worker mid-build
+      # (the 2026-12-26 update_failed); the HTTP bridge must wait longer
+      # than this, so its deadline is derived from this constant.
+      UPDATE_TIMEOUT = 3860
       # Supervisor codes are part of the daemon vocabulary (W3-T2): the
       # SupervisorRunner adapter carries them through on failed actions.
       CODES = %w[invalid_request invalid_action invalid_backend bad_token busy timeout
@@ -555,10 +558,10 @@ module Citri
         end
       end
 
-      # --- CLI entry (exe/citri-control) ---
+      # --- CLI entry (exe/citri-server) ---
 
       USAGE = <<~USAGE
-        usage: citri-control <serve|install|remove> [options]
+        usage: citri-server <serve|install|remove> [options]
 
           serve [--conf PATH] [--port N] [--set KEY=VALUE]
               run the monolith: unified router + control daemon (default); paths from the conf.
@@ -597,9 +600,9 @@ module Citri
       # Serve paths come from the conf file (D-01), never the environment.
       def self.serve_paths(conf_path = nil)
         conf = Config.load(conf_path)
-        { socket_path: conf.fetch('CITRI_CONTROL_SOCKET'),
-          token_path: conf.fetch('CITRI_CONTROL_TOKEN_FILE'),
-          audit_path: conf.fetch('CITRI_CONTROL_AUDIT_LOG') }
+        { socket_path: conf.fetch('CITRI_SERVER_SOCKET'),
+          token_path: conf.fetch('CITRI_SERVER_TOKEN_FILE'),
+          audit_path: conf.fetch('CITRI_SERVER_AUDIT_LOG') }
       end
 
       # The monolith (Phase 5, W2-T4): one process serving the unified router
@@ -622,9 +625,9 @@ module Citri
           port = resolved_port(conf, opts)
           # --port 0 = ephemeral test/dev mode: start, print the port, return.
           async = port.zero?
-          paths = { socket_path: conf.fetch('CITRI_CONTROL_SOCKET'),
-                    token_path: conf.fetch('CITRI_CONTROL_TOKEN_FILE'),
-                    audit_path: conf.fetch('CITRI_CONTROL_AUDIT_LOG') }
+          paths = { socket_path: conf.fetch('CITRI_SERVER_SOCKET'),
+                    token_path: conf.fetch('CITRI_SERVER_TOKEN_FILE'),
+                    audit_path: conf.fetch('CITRI_SERVER_AUDIT_LOG') }
           supervisor ||= supervisor_factory&.call(conf) ||
                         SupervisorRunner.new(production_supervisor(conf))
           runner = supervisor.is_a?(SupervisorRunner) ? supervisor : SupervisorRunner.new(supervisor)
@@ -680,7 +683,7 @@ module Citri
             webrick.start
           end
         rescue Config::Error => e
-          stderr.puts("citri-control serve failed: #{e.message}")
+          stderr.puts("citri-server serve failed: #{e.message}")
           1
         else
           # Blocking mode only: tear the daemon down when serve returns.
@@ -857,8 +860,9 @@ module Citri
           publisher_url: conf.fetch('CITRI_PUBLISHER_URL'),
           allowed_host: conf.fetch('CITRI_ALLOWED_HOST')
         )
-        handler ||= DaemonBridge.new(socket_path: paths[:socket_path],
-                                     token_path: paths[:token_path], logger: $stderr)
+        handler ||= Bridge.new(socket_path: paths[:socket_path],
+                                     token_path: paths[:token_path], logger: $stderr,
+                                     action_timeout: UPDATE_TIMEOUT + 60)
         session = Citri::Router::Session.new(token: conf.fetch('CITRI_API_KEY', '').to_s,
                                              clock: -> { Time.now.to_i })
         catalog = Citri::Router::Catalog.discover(Config.config_dir(conf))
@@ -869,7 +873,7 @@ module Citri
                   }
         end
         Citri::Router::Server.new(catalog: catalog, supervisor: supervisor, dashboard: dashboard,
-                                   control: handler, session: session,
+                                   server_handler: handler, session: session,
                                    allowed_host: conf.fetch('CITRI_ALLOWED_HOST'),
                                    busy_strict: conf.fetch('CITRI_BUSY_STRICT', 'false').to_s == 'true',
                                    auto_switch: Config.truthy?(conf.fetch('CITRI_AUTO_SWITCH', '')),
@@ -943,7 +947,7 @@ module Citri
       # the unix socket, same protocol as the dashboard proxy used to speak.
       # ponytail: a socket hop per control request; the direct SupervisorRunner
       # path is the upgrade when the hop ever matters.
-      class DaemonBridge
+      class Bridge
         def initialize(socket_path:, token_path:, logger: $stderr, action_timeout: ACTION_TIMEOUT)
           @socket_path = socket_path
           @token_path = token_path
@@ -982,14 +986,14 @@ module Citri
             break unless remaining > 0 && conn.wait_readable([remaining, 0.05].min)
 
             chunk = conn.readpartial(4096)
-            raise DaemonBridgeError, 'daemon closed without a full reply' if chunk.nil?
+            raise BridgeError, 'daemon closed without a full reply' if chunk.nil?
             line << chunk
           end
-          raise DaemonBridgeError, 'daemon reply timed out' unless line.end_with?("\n")
+          raise BridgeError, 'daemon reply timed out' unless line.end_with?("\n")
 
           parsed = JSON.parse(line.chomp)
           [parsed.is_a?(Hash) ? parsed : nil, false]
-        rescue DaemonBridgeError => e
+        rescue BridgeError => e
           [nil, e.message.end_with?('timed out')]
         rescue SystemCallError, IOError, EOFError, JSON::ParserError
           [nil, false]
@@ -998,7 +1002,7 @@ module Citri
         end
       end
 
-      class DaemonBridgeError < StandardError; end
+      class BridgeError < StandardError; end
 
       # Parse --key value options; returns [hash, error_message].
       def self.parse_options(argv)
@@ -1056,7 +1060,7 @@ module Citri
                   conf_path: opts['conf'], service: opts['service'] || 'systemd',
                   autoup: opts['autoup'], api_key: opts['api-key'], port: opts['port'])
         rescue Error => e
-          stderr.puts("citri-control install failed: #{e.message}")
+          stderr.puts("citri-server install failed: #{e.message}")
           return 1
         end
         0
@@ -1105,8 +1109,8 @@ module Citri
       end
 
       def self.install(user:, dir:, allowed_host:, root: '/',
-                       socket: '/run/citri-control/control.sock',
-                       token_file: nil, audit_log: '/var/lib/citri-control/audit.jsonl',
+                       socket: '/run/citri-server/control.sock',
+                       token_file: nil, audit_log: '/var/lib/citri-server/audit.jsonl',
                        conf_path: nil, service: 'systemd', autoup: nil, api_key: nil, port: nil)
         unless SERVICES.include?(service)
           raise Error, "--service must be one of #{SERVICES.join(', ')}"
@@ -1132,13 +1136,13 @@ module Citri
 
         # P5 hotfix 4 (gpu-box prod): derive the real gem location at
         # install time. The gem can be user-local (~/.local/share/gem/ruby/3.4),
-        # so there is no /usr/bin/citri-control binstub, and systemd runs the
+        # so there is no /usr/bin/citri-server binstub, and systemd runs the
         # unit with a clean env — no GEM vars. In tests the gem is not
         # installed, so the spec lookup is nil and Gem.dir keeps it stable.
         spec = Gem.loaded_specs['citri-server']
         gem_base = spec ? File.dirname(File.dirname(spec.full_gem_path)) : Gem.dir
         values[:gem_home] = gem_base
-        values[:bin_path] = File.join(gem_base, 'bin', 'citri-control')
+        values[:bin_path] = File.join(gem_base, 'bin', 'citri-server')
         values[:ruby_bin] = RbConfig.ruby
 
         # API key (P5-D16, HF11 renamed from bearer token): preserved when
@@ -1187,9 +1191,9 @@ module Citri
         conf_values = { 'CITRI_USER' => values[:user], 'CITRI_DIR' => values[:dir],
                         'CITRI_ALLOWED_HOST' => values[:allowed_host],
                         'CITRI_PUBLISHER_URL' => 'http://127.0.0.1:8080',
-                        'CITRI_CONTROL_SOCKET' => values[:socket],
-                        'CITRI_CONTROL_TOKEN_FILE' => values[:token_file],
-                        'CITRI_CONTROL_AUDIT_LOG' => values[:audit_log],
+                        'CITRI_SERVER_SOCKET' => values[:socket],
+                        'CITRI_SERVER_TOKEN_FILE' => values[:token_file],
+                        'CITRI_SERVER_AUDIT_LOG' => values[:audit_log],
                         'CITRI_AUTOUP_BACKENDS' => autoup.to_s,
                         'CITRI_API_KEY' => key_value,
                         'CITRI_BUSY_STRICT' => '',
@@ -1202,9 +1206,9 @@ module Citri
           end
         end
         conf_text = +<<~HEADER
-          # citri-control server.conf — generated by `citri-control install`.
+          # citri-server server.conf — generated by `citri-server install`.
           # Read by citri-server (Ruby); bash launchers source it too.
-          # CITRI_CONTROL_TOKEN_FILE is the daemon token's path, never the value;
+          # CITRI_SERVER_TOKEN_FILE is the daemon token's path, never the value;
           # CITRI_API_KEY is the one inline credential (P5-D7/R-21).
         HEADER
         # 13 keys in generated-file order: the 7 required, then the 6 optional
@@ -1230,7 +1234,7 @@ module Citri
           end
         end
 
-        puts "citri-control installed: #{unit_name} (#{service})."
+        puts "citri-server installed: #{unit_name} (#{service})."
         puts "  enable + start it with your init system (#{service}), then open the dashboard"
         puts '  engines start from the dashboard Controls tab (CITRI_AUTOUP_BACKENDS autostarts them)'
         puts "api key (CITRI_API_KEY): #{generated}" if generated
@@ -1250,11 +1254,11 @@ module Citri
             end
           end
         end
-        puts "citri-control removed (#{removed} files). Token and conf kept."
+        puts "citri-server removed (#{removed} files). Token and conf kept."
         removed
       end
 
-      # Incident 2026-12-23: an escalated `citri-control install` created the
+      # Incident 2026-12-23: an escalated `citri-server install` created the
       # token owned by root, so the %user%-running dashboard got EACCES. When
       # running as root, hand the token and its directory to the target user.
       # Best-effort: skip if
@@ -1283,7 +1287,7 @@ module Citri
         pw = Etc.getpwnam(user)
         File.chown(pw.uid, pw.gid, path)
       rescue ArgumentError, Errno::EPERM, Errno::ENOENT
-        warn("citri-control: could not chown #{path} to #{user} - continuing")
+        warn("citri-server: could not chown #{path} to #{user} - continuing")
       end
     end
   end

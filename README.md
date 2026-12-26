@@ -27,7 +27,7 @@ Everything else passes through to `Citri::Server.app` untouched. No
 
 ## One-process topology (Phase 5)
 
-`citri-control serve` runs the unified monolith: the router (OpenAI-compatible
+`citri-server serve` runs the unified monolith: the router (OpenAI-compatible
 API + `/v1/*` engine forwarding), the static dashboard, the metrics proxy and
 the control daemon are ONE process on ONE port. Engine runs are internal
 children supervised by the router — no systemd units, no sudo, no second
@@ -35,7 +35,7 @@ process.
 
 | Surface | Port | Serves |
 |---------|------|--------|
-| Monolith (`citri-control serve`, default) | 8080, or `CITRI_PORT` from the conf, or `--port` | OpenAI API + chat UI forwarded to the mounted engine, `/monitor*` static UI, `/metrics` + `/metrics/stream` (proxied or served), `/control/*` |
+| Monolith (`citri-server serve`, default) | 8080, or `CITRI_PORT` from the conf, or `--port` | OpenAI API + chat UI forwarded to the mounted engine, `/monitor*` static UI, `/metrics` + `/metrics/stream` (proxied or served), `/control/*` |
 
 **Bind address (P5 hotfix 9):** the server derives its bind address from
 `CITRI_ALLOWED_HOST` — `0.0.0.0` when at least one entry is non-loopback,
@@ -47,16 +47,16 @@ security boundary either way.
 
 ```sh
 CITRI_PORT='8081'          # in ~/.config/citri-server/server.conf
-citri-control serve                      # listens on 8081
-citri-control serve --port 9090          # CLI wins: listens on 9090
+citri-server serve                      # listens on 8081
+citri-server serve --port 9090          # CLI wins: listens on 9090
 ```
 
 `CITRI_PORT` must be an integer in 1-65535; anything else fails startup with
 a clear error. Service units stay conf-driven — no port flag in systemd/openrc
-templates; `citri-control install --port N` writes `CITRI_PORT` into the
+templates; `citri-server install --port N` writes `CITRI_PORT` into the
 generated conf instead.
 
-**Per-invocation overrides (`--set`):** `citri-control serve --set KEY=VALUE`
+**Per-invocation overrides (`--set`):** `citri-server serve --set KEY=VALUE`
 (repeatable) overrides ANY conf key for that one invocation — all 7 required
 keys plus the 6 optional ones (`CITRI_AUTOUP_BACKENDS`, `CITRI_API_KEY`,
 `CITRI_BUSY_STRICT`, `CITRI_AUTO_SWITCH`, `CITRI_PORT`, `CITRI_CONFIG_DIR`). Precedence:
@@ -64,8 +64,8 @@ keys plus the 6 optional ones (`CITRI_AUTOUP_BACKENDS`, `CITRI_API_KEY`,
 the valid ones; a key given twice via `--set` — the last one wins.
 
 ```sh
-citri-control serve --set CITRI_PORT=9090
-citri-control serve --set CITRI_BUSY_STRICT=true --set CITRI_CONTROL_SOCKET=/run/citri-dev/control.sock
+citri-server serve --set CITRI_PORT=9090
+citri-server serve --set CITRI_BUSY_STRICT=true --set CITRI_SERVER_SOCKET=/run/citri-dev/control.sock
 ```
 
 - Engine down → `/metrics` answers `503 {"error":"engine unavailable"}` and
@@ -74,14 +74,14 @@ citri-control serve --set CITRI_BUSY_STRICT=true --set CITRI_CONTROL_SOCKET=/run
   the port is up, in a background thread (slow weight loads never delay the
   port); unknown names warn and are skipped, never a boot failure.
 - `examples/run_dashboard.sh` is a compatibility wrapper that execs
-  `citri-control serve` (no second public port); `config_dashboard.ru` in the
+  `citri-server serve` (no second public port); `config_dashboard.ru` in the
   config dir remains for manual debugging only.
 - `examples/run_citri.sh <engine> <mode>` is kept for manual single-engine
   debugging outside the monolith.
 
 ## Control daemon
 
-`citri-control` is the control daemon and installer (Phase 5): a 0600 unix
+`citri-server` is the control daemon and installer (Phase 5): a 0600 unix
 socket, newline-delimited JSON requests, a JSONL audit log, and one
 unprivileged service unit — the controller process itself. Engine control goes
 straight to the router supervisor; nothing calls `systemctl` or `sudo`.
@@ -92,26 +92,26 @@ straight to the router supervisor; nothing calls `systemctl` or `sudo`.
 # exactly once when absent — no manual token provisioning step.
 # The rendered unit derives the real ruby + binstub paths, exports GEM_HOME,
 # and creates the RuntimeDirectory for the control socket.
-sudo citri-control install --user deploy \
+sudo citri-server install --user deploy \
   --allowed-host 203.0.113.10,gpu-box.example.com \
   --dir /home/deploy/citri-server-live \
   --conf /home/deploy/.config/citri-server/server.conf \
   --service systemd --autoup qwen4,muse
 
 # Run it by hand (development) — paths come from the install conf:
-citri-control serve
+citri-server serve
 ```
 
 `CITRI_ALLOWED_HOST` pins the accepted Host authorities (besides loopback)
 and `CITRI_API_KEY` gates auth: loopback peers are exempt on `/v1/*`
 only; every other route requires the Bearer or the session cookie.
 
-- Socket: `/run/citri-control/control.sock` (mode 0600, `RuntimeDirectory`).
-- Audit log: `/var/lib/citri-control/audit.jsonl` (JSONL, one line per attempt,
+- Socket: `/run/citri-server/control.sock` (mode 0600, `RuntimeDirectory`).
+- Audit log: `/var/lib/citri-server/audit.jsonl` (JSONL, one line per attempt,
   mirrored to stderr; the token is never logged).
 - Actions: `status`, `start`, `stop`, `restart`, `switch` (the last three need
   `"confirm": true`).
-- `citri-control remove` deletes the controller unit; token and conf are kept.
+- `citri-server remove` deletes the controller unit; token and conf are kept.
 - Auth: every monolith route requires `Authorization: Bearer <token>`
   (`CITRI_API_KEY`); the dashboard surface uses the `HttpOnly` session
   cookie after login, SSE included.
@@ -198,7 +198,7 @@ copies them here, never overwriting an edited `.ru`). Runtime config discovery
 reads the `.ru` from this dir, not from `CITRI_DIR/examples`. Optional override:
 `CITRI_CONFIG_DIR` in the conf points elsewhere.
 
-`citri-control install` writes one conf file: seven required keys, then six
+`citri-server install` writes one conf file: seven required keys, then six
 optional ones:
 
 ```sh
@@ -206,9 +206,9 @@ CITRI_USER='deploy'
 CITRI_DIR='/home/deploy/citri-server-live'
 CITRI_ALLOWED_HOST='203.0.113.10,gpu-box.example.com'
 CITRI_PUBLISHER_URL='http://127.0.0.1:8080'
-CITRI_CONTROL_SOCKET='/run/citri-control/control.sock'
-CITRI_CONTROL_TOKEN_FILE='/home/deploy/.config/citri-server/token'
-CITRI_CONTROL_AUDIT_LOG='/var/lib/citri-control/audit.jsonl'
+CITRI_SERVER_SOCKET='/run/citri-server/control.sock'
+CITRI_SERVER_TOKEN_FILE='/home/deploy/.config/citri-server/token'
+CITRI_SERVER_AUDIT_LOG='/var/lib/citri-server/audit.jsonl'
 CITRI_AUTOUP_BACKENDS='qwen4,muse'   # optional: engines to start at boot
 CITRI_API_KEY='...'                  # optional: the ONE inline credential
 CITRI_BUSY_STRICT=''                 # optional: strict busy handling
@@ -223,9 +223,9 @@ CITRI_CONFIG_DIR='...'               # optional: config dir (default ~/.config/c
 | `CITRI_DIR` | yes | Checkout root; launchers verify it matches theirs. |
 | `CITRI_ALLOWED_HOST` | yes | Comma-separated Host authorities accepted beside loopback. |
 | `CITRI_PUBLISHER_URL` | yes | Engine-side metrics publisher the dashboard proxies. |
-| `CITRI_CONTROL_SOCKET` | yes | Control unix socket path (0600). |
-| `CITRI_CONTROL_TOKEN_FILE` | yes | Path to the daemon token (path, never the value). |
-| `CITRI_CONTROL_AUDIT_LOG` | yes | JSONL audit log path. |
+| `CITRI_SERVER_SOCKET` | yes | Control unix socket path (0600). |
+| `CITRI_SERVER_TOKEN_FILE` | yes | Path to the daemon token (path, never the value). |
+| `CITRI_SERVER_AUDIT_LOG` | yes | JSONL audit log path. |
 | `CITRI_AUTOUP_BACKENDS` | no | Comma-separated backends started after the port is up. |
 | `CITRI_API_KEY` | no | Bearer token for every monolith route; empty = routes pass. |
 | `CITRI_BUSY_STRICT` | no | `true` = strict busy handling on `/v1/*`. |
@@ -233,9 +233,9 @@ CITRI_CONFIG_DIR='...'               # optional: config dir (default ~/.config/c
 | `CITRI_PORT` | no | Listen port (integer 1-65535); default 8080. CLI `--port`/`--set CITRI_PORT=` overrides it. |
 | `CITRI_CONFIG_DIR` | no | Config dir holding `server.conf`, `token`, `config_*.ru`; default `~/.config/citri-server`. |
 
-- **Who writes it:** `citri-control install` only (root, mode 0644). To change
+- **Who writes it:** `citri-server install` only (root, mode 0644). To change
   an installation value, re-run `install` with the new option.
-- **No secrets:** `CITRI_CONTROL_TOKEN_FILE` is the token's *path*; the daemon
+- **No secrets:** `CITRI_SERVER_TOKEN_FILE` is the token's *path*; the daemon
   token stays 0600. `CITRI_API_KEY` is the one inline credential.
 - The monolith and the launchers read this file; the `.ru` files read it
   through `Citri::Dashboard::Config.load`. A missing conf, or one whose
@@ -247,7 +247,7 @@ CITRI_CONFIG_DIR='...'               # optional: config dir (default ~/.config/c
 ### Migrating from `~/.config/citri-control` (pre cfg-dir installs)
 
 Older installs put the conf under `~/.config/citri-control/`. Re-running
-`citri-control install` after the update would regenerate the token and the API
+`citri-server install` after the update would regenerate the token and the API
 key instead, so migrate by hand:
 
 ```sh
@@ -255,7 +255,7 @@ mkdir -p ~/.config/citri-server
 mv ~/.config/citri-control/server.conf ~/.config/citri-control/token ~/.config/citri-server/
 cp -n <checkout>/examples/config_*.ru ~/.config/citri-server/  # copy-only: never clobbers prod-edited .ru
 # then in ~/.config/citri-server/server.conf update:
-#   CITRI_CONTROL_TOKEN_FILE='<home>/.config/citri-server/token'
+#   CITRI_SERVER_TOKEN_FILE='<home>/.config/citri-server/token'
 #   CITRI_CONFIG_DIR='<home>/.config/citri-server'
 sudo systemctl restart citri-server
 ```

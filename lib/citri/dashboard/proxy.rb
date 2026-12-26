@@ -41,10 +41,10 @@ module Citri
       def initialize(publisher_url:, build_root: DEFAULT_BUILD_ROOT, allowed_host: nil,
                      connect_timeout: 1, read_timeout: 30, action_timeout: 30,
                      http_factory: nil, socket_factory: nil, probe: nil,
-                     control_socket: nil, token_file: nil)
+                     server_socket: nil, token_file: nil)
         init_allowed_hosts(allowed_host)
         init_static_build(build_root)
-        @control_socket = control_socket
+        @server_socket = server_socket
         @token_file = token_file
         @action_timeout = action_timeout
         # Injectable so tests need no real daemon / publisher (§3.5, W4-T1).
@@ -104,8 +104,8 @@ module Citri
           return [400, { 'content-type' => 'text/plain' }, ["#{message}\n"]]
         end
 
-        return control_status(env) if path == '/control/status'
-        return control_action(env) if path == '/control/action'
+        return server_status(env) if path == '/control/status'
+        return server_action(env) if path == '/control/action'
 
         return not_found_json unless route_for(path)
 
@@ -127,9 +127,9 @@ module Citri
       # One request -> one daemon reply over the unix socket. The token is read
       # per request, sent only over the socket, and never returned/logged.
 
-      def control_status(env)
+      def server_status(env)
         return method_not_allowed('GET') unless env['REQUEST_METHOD'].to_s == 'GET'
-        return daemon_unavailable unless @control_socket
+        return daemon_unavailable unless @server_socket
 
         reply = daemon_exchange({ 'action' => 'status', 'token' => read_control_token })
         return daemon_unavailable if reply.nil?
@@ -144,11 +144,11 @@ module Citri
         json_response(200, payload, 'no-store')
       end
 
-      def control_action(env)
+      def server_action(env)
         method = env['REQUEST_METHOD'].to_s
         return method_not_allowed('POST') unless method == 'POST'
         return forbidden unless origin_allowed?(env)
-        return daemon_unavailable unless @control_socket
+        return daemon_unavailable unless @server_socket
 
         content_type = env['CONTENT_TYPE'].to_s
         unless content_type.split(';', 2).first.to_s.strip.downcase == 'application/json'
@@ -219,7 +219,7 @@ module Citri
       # socket/connect/protocol failure -> nil (caller maps to 503).
       def daemon_exchange(request)
         begin
-          conn = @socket_factory.call(@control_socket)
+          conn = @socket_factory.call(@server_socket)
           conn.write("#{JSON.generate(request)}\n")
           deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + @action_timeout
           line = +''

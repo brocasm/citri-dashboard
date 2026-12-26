@@ -326,7 +326,7 @@ class RouterTest < Minitest::Test
       'qwen4' => { state: 'ready', port: 9130, started_at: Time.now.to_i - 60, requests: 5 },
       'muse' => { state: 'stopped', port: nil, started_at: nil, requests: 2 }
     )
-    server = build_server(supervisor: supervisor, control: bridge)
+    server = build_server(supervisor: supervisor, server_handler: bridge)
     status, _headers, body = server.call(env_for('/control/status'))
     assert_equal 200, status
     parsed = JSON.parse(read_body(body))
@@ -349,7 +349,7 @@ class RouterTest < Minitest::Test
         backends: [{ 'backend' => 'qwen4', 'unit' => 'citri-qwen4.service', 'state' => 'active', 'active' => true }] }
     end
     supervisor = FakeSupervisor.new('qwen4' => { state: 'ready', port: 9130 })
-    server = build_server(supervisor: supervisor, control: bridge)
+    server = build_server(supervisor: supervisor, server_handler: bridge)
     status, _headers, body = server.call(env_for('/control/status'))
     assert_equal 200, status
     assert_equal true, JSON.parse(read_body(body))['publisher_reachable']
@@ -361,7 +361,7 @@ class RouterTest < Minitest::Test
         backends: [{ 'backend' => 'qwen4', 'unit' => 'citri-qwen4.service', 'state' => 'inactive', 'active' => false }] }
     end
     [FakeSupervisor.new, FakeSupervisor.new('qwen4' => { state: 'starting', port: 9130 })].each do |supervisor|
-      server = build_server(supervisor: supervisor, control: bridge)
+      server = build_server(supervisor: supervisor, server_handler: bridge)
       status, _headers, body = server.call(env_for('/control/status'))
       assert_equal 200, status
       assert_equal false, JSON.parse(read_body(body))['publisher_reachable']
@@ -372,7 +372,7 @@ class RouterTest < Minitest::Test
     bridge = ->(_action, _backend, _confirm) { { ok: true, action: 'status', backends: [] } }
     supervisor = FakeSupervisor.new
     def supervisor.statuses; raise 'not implemented'; end
-    server = build_server(supervisor: supervisor, control: bridge)
+    server = build_server(supervisor: supervisor, server_handler: bridge)
     status, _headers, body = server.call(env_for('/control/status'))
     assert_equal 200, status
     # HF17 adds `queued` and P5-D9 adds `publisher_reachable` on top of the untouched payload.
@@ -535,7 +535,7 @@ class RouterTest < Minitest::Test
     control = ->(_action, _backend, _confirm) { { ok: true } }
     server = build_server(
       supervisor: FakeSupervisor.new('qwen4' => { state: 'ready', port: 9130, models: ['qwen3-32b'] }),
-      control: control
+      server_handler: control
     )
     status, _headers, body = server.call(env_for('/control/status'))
     assert_equal 200, status
