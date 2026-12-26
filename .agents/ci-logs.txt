@@ -1,0 +1,310 @@
+2026-12-25T11:39:37.2797167Z Main-action-runner-grevire(version:v0.6.1+1-g8e6b3be9) received task 3104 of job gate, be triggered by event: pull_request
+2026-12-25T11:39:37.2804920Z workflow prepared
+2026-12-25T11:39:37.2811341Z evaluating expression 'always()'
+2026-12-25T11:39:37.2823943Z expression 'always()' evaluated to 'true'
+2026-12-25T11:39:37.2849124Z   ☁  git clone 'https://github.com/actions/checkout' # ref=v4
+2026-12-25T11:39:37.2849276Z   cloning https://github.com/actions/checkout to /root/.cache/act/c3fe249fe73091a17d6638fe1341e7bd0bcc3466ce52323c0688e83e2463a4ab
+2026-12-25T11:39:38.2242469Z Unable to pull refs/heads/v4: non-fast-forward update
+2026-12-25T11:39:38.2242762Z Cloned https://github.com/actions/checkout to /root/.cache/act/c3fe249fe73091a17d6638fe1341e7bd0bcc3466ce52323c0688e83e2463a4ab
+2026-12-25T11:39:38.2326986Z Checked out v4
+2026-12-25T11:39:38.2331199Z   ☁  git clone 'https://github.com/actions/setup-node' # ref=v4
+2026-12-25T11:39:38.2331304Z   cloning https://github.com/actions/setup-node to /root/.cache/act/e5877e7fc2f7e5000a2f22526584a2565cc2ae38cd26a9b1938dbca653b056cc
+2026-12-25T11:39:38.9357433Z Unable to pull refs/heads/v4: worktree contains unstaged changes
+2026-12-25T11:39:38.9357687Z Cloned https://github.com/actions/setup-node to /root/.cache/act/e5877e7fc2f7e5000a2f22526584a2565cc2ae38cd26a9b1938dbca653b056cc
+2026-12-25T11:39:38.9468181Z Checked out v4
+2026-12-25T11:39:38.9472093Z   ☁  git clone 'https://github.com/ruby/setup-ruby' # ref=v1
+2026-12-25T11:39:38.9472195Z   cloning https://github.com/ruby/setup-ruby to /root/.cache/act/9d6f15ef676e5b277ab05bc1ea485f5d780a6351aad905c37272fadf4fc3a0f3
+2026-12-25T11:39:55.2170631Z Provided ref is not a sha. Checking out branch before pulling changes
+2026-12-25T11:39:55.4200496Z Cloned https://github.com/ruby/setup-ruby to /root/.cache/act/9d6f15ef676e5b277ab05bc1ea485f5d780a6351aad905c37272fadf4fc3a0f3
+2026-12-25T11:39:55.4200838Z Provided ref is not a sha. Updating branch ref after pull
+2026-12-25T11:39:55.4230580Z Checked out v1
+2026-12-25T11:39:55.4232225Z evaluating expression ''
+2026-12-25T11:39:55.4232414Z expression '' evaluated to 'true'
+2026-12-25T11:39:55.4232469Z ⭐ Run Main actions/checkout@v4
+2026-12-25T11:39:55.4234116Z ::group::Run actions/checkout@v4
+2026-12-25T11:39:55.8101163Z ::add-matcher::/root/.cache/act/cd7bd6d5ffe6916f/act/actions/c3fe249fe73091a17d6638fe1341e7bd0bcc3466ce52323c0688e83e2463a4ab/dist/problem-matcher.json
+2026-12-25T11:39:55.8104891Z Syncing repository: Grevire/citri-server
+2026-12-25T11:39:55.8107200Z ::group::Getting Git version info
+2026-12-25T11:39:55.8107589Z Working directory is '/root/.cache/act/cd7bd6d5ffe6916f/hostexecutor'
+2026-12-25T11:39:55.8137393Z [command]/usr/bin/git version
+2026-12-25T11:39:55.8224188Z git version 2.52.0
+2026-12-25T11:39:55.8242812Z ::endgroup::
+2026-12-25T11:39:55.8253060Z Temporarily overriding HOME='/root/.cache/act/cd7bd6d5ffe6916f/tmp/f447b967-a914-4e99-b3c5-6c5679962b41' before making global git config changes
+2026-12-25T11:39:55.8253315Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-25T11:39:55.8256401Z [command]/usr/bin/git config --global --add safe.directory /root/.cache/act/cd7bd6d5ffe6916f/hostexecutor
+2026-12-25T11:39:55.8287816Z Deleting the contents of '/root/.cache/act/cd7bd6d5ffe6916f/hostexecutor'
+2026-12-25T11:39:55.8290028Z ::group::Initializing the repository
+2026-12-25T11:39:55.8292612Z [command]/usr/bin/git init /root/.cache/act/cd7bd6d5ffe6916f/hostexecutor
+2026-12-25T11:39:55.8366673Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-25T11:39:55.8367019Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-25T11:39:55.8367090Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-25T11:39:55.8367176Z hint: call:
+2026-12-25T11:39:55.8367361Z hint:
+2026-12-25T11:39:55.8367425Z hint: 	git config --global init.defaultBranch <name>
+2026-12-25T11:39:55.8367499Z hint:
+2026-12-25T11:39:55.8367576Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-25T11:39:55.8367642Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-25T11:39:55.8367694Z hint:
+2026-12-25T11:39:55.8367789Z hint: 	git branch -m <name>
+2026-12-25T11:39:55.8367847Z hint:
+2026-12-25T11:39:55.8367883Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-25T11:39:55.8367979Z Initialized empty Git repository in /root/.cache/act/cd7bd6d5ffe6916f/hostexecutor/.git/
+2026-12-25T11:39:55.8374419Z [command]/usr/bin/git remote add origin https://gitea.grevire.dev/Grevire/citri-server
+2026-12-25T11:39:55.8434618Z ::endgroup::
+2026-12-25T11:39:55.8434755Z ::group::Disabling automatic garbage collection
+2026-12-25T11:39:55.8438320Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-25T11:39:55.8459480Z ::endgroup::
+2026-12-25T11:39:55.8459656Z ::group::Setting up auth
+2026-12-25T11:39:55.8463711Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-25T11:39:55.8483298Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-25T11:39:55.8665723Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/gitea\.grevire\.dev\/\.extraheader
+2026-12-25T11:39:55.8686728Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/gitea\.grevire\.dev\/\.extraheader' && git config --local --unset-all 'http.https://gitea.grevire.dev/.extraheader' || :"
+2026-12-25T11:39:55.8817557Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-25T11:39:55.8837312Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-25T11:39:55.8967255Z [command]/usr/bin/git config --local http.https://gitea.grevire.dev/.extraheader AUTHORIZATION: basic ***
+2026-12-25T11:39:55.8993364Z ::endgroup::
+2026-12-25T11:39:55.8993671Z ::group::Fetching the repository
+2026-12-25T11:39:55.8998368Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +5a3be5862dddf050390b0d97017115e738e95693:refs/remotes/pull/1/head
+2026-12-25T11:39:56.0760142Z From https://gitea.grevire.dev/Grevire/citri-server
+2026-12-25T11:39:56.0760698Z  * [new ref]         5a3be5862dddf050390b0d97017115e738e95693 -> pull/1/head
+2026-12-25T11:39:56.0779593Z ::endgroup::
+2026-12-25T11:39:56.0779813Z ::group::Determining the checkout info
+2026-12-25T11:39:56.0781347Z ::endgroup::
+2026-12-25T11:39:56.0784588Z [command]/usr/bin/git sparse-checkout disable
+2026-12-25T11:39:56.0819149Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-25T11:39:56.0839659Z ::group::Checking out the ref
+2026-12-25T11:39:56.0842325Z [command]/usr/bin/git checkout --progress --force refs/remotes/pull/1/head
+2026-12-25T11:39:56.0984858Z Note: switching to 'refs/remotes/pull/1/head'.
+2026-12-25T11:39:56.0985153Z 
+2026-12-25T11:39:56.0985327Z You are in 'detached HEAD' state. You can look around, make experimental
+2026-12-25T11:39:56.0985410Z changes and commit them, and you can discard any commits you make in this
+2026-12-25T11:39:56.0985490Z state without impacting any branches by switching back to a branch.
+2026-12-25T11:39:56.0985591Z 
+2026-12-25T11:39:56.0985645Z If you want to create a new branch to retain commits you create, you may
+2026-12-25T11:39:56.0985719Z do so (now or later) by using -c with the switch command. Example:
+2026-12-25T11:39:56.0985789Z 
+2026-12-25T11:39:56.0985874Z   git switch -c <new-branch-name>
+2026-12-25T11:39:56.0985932Z 
+2026-12-25T11:39:56.0985987Z Or undo this operation with:
+2026-12-25T11:39:56.0986067Z 
+2026-12-25T11:39:56.0986120Z   git switch -
+2026-12-25T11:39:56.0986176Z 
+2026-12-25T11:39:56.0986230Z Turn off this advice by setting config variable advice.detachedHead to false
+2026-12-25T11:39:56.0986327Z 
+2026-12-25T11:39:56.0986383Z HEAD is now at 5a3be58 merge: fix RAM attribution — process_rss_kb reads parent (monolith), engine_rss_kb defaults to self
+2026-12-25T11:39:56.0991237Z ::endgroup::
+2026-12-25T11:39:56.1016136Z [command]/usr/bin/git log -1 --format=%H
+2026-12-25T11:39:56.1029896Z 5a3be5862dddf050390b0d97017115e738e95693
+2026-12-25T11:39:56.1037578Z ::remove-matcher owner=checkout-git::
+2026-12-25T11:39:56.1108974Z ::endgroup::
+2026-12-25T11:39:56.1113422Z ::group::Run actions/setup-node@v4
+2026-12-25T11:39:56.1113491Z with:
+2026-12-25T11:39:56.1113570Z   node-version: 22
+2026-12-25T11:39:56.5194397Z Found in cache @ /root/.cache/act/tool_cache/node/22.23.5/x64
+2026-12-25T11:39:56.5200087Z (node:5894) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-25T11:39:56.5200362Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-25T11:39:56.5205190Z ::group::Environment details
+2026-12-25T11:39:56.6924238Z node: 
+2026-12-25T11:39:56.6924580Z npm: 10.9.9
+2026-12-25T11:39:56.6924707Z yarn: 1.22.22
+2026-12-25T11:39:56.6924833Z ::endgroup::
+2026-12-25T11:39:56.6925415Z ##[add-matcher]/root/.cache/act/cd7bd6d5ffe6916f/act/actions/e5877e7fc2f7e5000a2f22526584a2565cc2ae38cd26a9b1938dbca653b056cc/.github/tsc.json
+2026-12-25T11:39:56.6925635Z ##[add-matcher]/root/.cache/act/cd7bd6d5ffe6916f/act/actions/e5877e7fc2f7e5000a2f22526584a2565cc2ae38cd26a9b1938dbca653b056cc/.github/eslint-stylish.json
+2026-12-25T11:39:56.6925873Z ##[add-matcher]/root/.cache/act/cd7bd6d5ffe6916f/act/actions/e5877e7fc2f7e5000a2f22526584a2565cc2ae38cd26a9b1938dbca653b056cc/.github/eslint-compact.json
+2026-12-25T11:39:56.6990295Z ::endgroup::
+2026-12-25T11:39:56.6995813Z ::group::Run set -euo pipefail
+2026-12-25T11:39:56.6995883Z set -euo pipefail
+2026-12-25T11:39:56.6995951Z npm ci
+2026-12-25T11:39:56.6996025Z npm test
+2026-12-25T11:39:56.6996098Z npm run build
+2026-12-25T11:39:56.6996135Z shell: bash --noprofile --norc -e -o pipefail {0}
+2026-12-25T11:39:56.6996198Z ::endgroup::
+2026-12-25T11:40:03.3149391Z [1mnpm[22m [33mwarn[39m [94mERESOLVE[39m overriding peer dependency
+2026-12-25T11:40:03.3154407Z [1mnpm[22m [33mwarn[39m While resolving: runed@0.35.1
+2026-12-25T11:40:03.3154532Z [1mnpm[22m [33mwarn[39m Found: @sveltejs/kit@3.6.0[2m[22m
+2026-12-25T11:40:03.3154662Z [1mnpm[22m [33mwarn[39m [2mnode_modules/@sveltejs/kit[22m
+2026-12-25T11:40:03.3154733Z [1mnpm[22m [33mwarn[39m   [34mdev[39m @sveltejs/kit@"3.6.0" from the root project
+2026-12-25T11:40:03.3154844Z [1mnpm[22m [33mwarn[39m   1 more (@sveltejs/adapter-static)
+2026-12-25T11:40:03.3154979Z [1mnpm[22m [33mwarn[39m
+2026-12-25T11:40:03.3155072Z [1mnpm[22m [33mwarn[39m Could not resolve dependency:
+2026-12-25T11:40:03.3155160Z [1mnpm[22m [33mwarn[39m peerOptional @sveltejs/kit@"^2.21.0" from runed@0.35.1[2m[22m
+2026-12-25T11:40:03.3155254Z [1mnpm[22m [33mwarn[39m [2mnode_modules/runed[22m
+2026-12-25T11:40:03.3155369Z [1mnpm[22m [33mwarn[39m   runed@"^0.35.1" from bits-ui@2.24.3[2m[22m
+2026-12-25T11:40:03.3155432Z [1mnpm[22m [33mwarn[39m   [2mnode_modules/bits-ui[22m
+2026-12-25T11:40:03.3155521Z [1mnpm[22m [33mwarn[39m   1 more (svelte-toolbelt)
+2026-12-25T11:40:03.3155582Z [1mnpm[22m [33mwarn[39m
+2026-12-25T11:40:03.3155636Z [1mnpm[22m [33mwarn[39m Conflicting peer dependency: @sveltejs/kit@2.70.4[2m[22m
+2026-12-25T11:40:03.3155731Z [1mnpm[22m [33mwarn[39m [2mnode_modules/@sveltejs/kit[22m
+2026-12-25T11:40:03.3155831Z [1mnpm[22m [33mwarn[39m   peerOptional @sveltejs/kit@"^2.21.0" from runed@0.35.1[2m[22m
+2026-12-25T11:40:03.3155917Z [1mnpm[22m [33mwarn[39m   [2mnode_modules/runed[22m
+2026-12-25T11:40:03.3155978Z [1mnpm[22m [33mwarn[39m     runed@"^0.35.1" from bits-ui@2.24.3[2m[22m
+2026-12-25T11:40:03.3156066Z [1mnpm[22m [33mwarn[39m     [2mnode_modules/bits-ui[22m
+2026-12-25T11:40:03.3156126Z [1mnpm[22m [33mwarn[39m     1 more (svelte-toolbelt)
+2026-12-25T11:40:04.7599078Z 
+2026-12-25T11:40:04.7599412Z added 72 packages, and audited 79 packages in 8s
+2026-12-25T11:40:04.7599518Z 
+2026-12-25T11:40:04.7599561Z 16 packages are looking for funding
+2026-12-25T11:40:04.7599674Z   run `npm fund` for details
+2026-12-25T11:40:04.7604753Z 
+2026-12-25T11:40:04.7604794Z found [32m[1m0[22m[39m vulnerabilities
+2026-12-25T11:40:04.8973353Z 
+2026-12-25T11:40:04.8973741Z > citri-dashboard-frontend@0.1.0 test
+2026-12-25T11:40:04.8973825Z > node --test "test/*.test.js"
+2026-12-25T11:40:04.8973869Z 
+2026-12-25T11:40:04.9926338Z [32m✔ phaseBadge/phaseVariant parity: busy decode → same text and variant as card [90m(1.017016ms)[39m[39m
+2026-12-25T11:40:04.9961253Z [32m✔ phaseBadge/phaseVariant parity: idle → same text and variant as card [90m(0.192407ms)[39m[39m
+2026-12-25T11:40:04.9961816Z [32m✔ phaseBadge: busy with unknown phase falls back to state label [90m(0.2213ms)[39m[39m
+2026-12-25T11:40:05.0023050Z [32m✔ phaseBadge/phaseVariant: no snapshot → — / secondary [90m(0.149898ms)[39m[39m
+2026-12-25T11:40:05.0023647Z [32m✔ +page.svelte consumes phaseBadge/phaseVariant — no divergent state logic [90m(0.882416ms)[39m[39m
+2026-12-25T11:40:05.0023781Z [32m✔ LiveView.svelte consumes phaseBadge/phaseVariant — single source [90m(0.671715ms)[39m[39m
+2026-12-25T11:40:05.0024043Z [32m✔ app.css pushes header badges to the right [90m(0.362251ms)[39m[39m
+2026-12-25T11:40:05.0153581Z [32m✔ engineState: daemon down (no status data) → unknown [90m(1.40801ms)[39m[39m
+2026-12-25T11:40:05.0159868Z [32m✔ engineState: any failed unit → unknown [90m(0.22122ms)[39m[39m
+2026-12-25T11:40:05.0160615Z [32m✔ engineState: busy + pending start → starting; busy + stop/switch → stopping [90m(0.148164ms)[39m[39m
+2026-12-25T11:40:05.0161486Z [32m✔ engineState: activating unit → starting [90m(0.152222ms)[39m[39m
+2026-12-25T11:40:05.0161632Z [32m✔ engineState: active + reachable → running; active + unreachable → starting [90m(0.186345ms)[39m[39m
+2026-12-25T11:40:05.0161775Z [32m✔ engineState: inactive units → stopped [90m(0.135872ms)[39m[39m
+2026-12-25T11:40:05.0161916Z [32m✔ ENGINE_STATE_VARIANT is a frozen whitelist of exactly the five states [90m(1.509627ms)[39m[39m
+2026-12-25T11:40:05.0162090Z [32m✔ currentBackend: picks the active unit [90m(0.281662ms)[39m[39m
+2026-12-25T11:40:05.0162191Z [32m✔ currentBackend: else snapshot model match [90m(0.212384ms)[39m[39m
+2026-12-25T11:40:05.0162305Z [32m✔ currentBackend: else null (active wins over model hint) [90m(0.262928ms)[39m[39m
+2026-12-25T11:40:05.0162402Z [32m✔ core polls on start, stops polling on stop [90m(14.985307ms)[39m[39m
+2026-12-25T11:40:05.0162777Z [32m✔ one action → exactly one POST with JSON body + confirm:true, no overlapping POSTs [90m(1.136617ms)[39m[39m
+2026-12-25T11:40:05.0163584Z [32m✔ 503 sets daemonDown without throwing; next successful refresh clears it [90m(3.987621ms)[39m[39m
+2026-12-25T11:40:05.0213594Z [32m✔ overlapping refreshes are aborted, never double-applied [90m(4.645771ms)[39m[39m
+2026-12-25T11:40:05.0214111Z [32m✔ loadSettings() before start() does not suppress status polling [90m(2.231626ms)[39m[39m
+2026-12-25T11:40:05.0222561Z [32m✔ core loads settings and exposes them via state [90m(1.170469ms)[39m[39m
+2026-12-25T11:40:05.0266120Z [32m✔ setSetting PUTs JSON then re-reads settings [90m(3.205121ms)[39m[39m
+2026-12-25T11:40:05.0299675Z [32m✔ setSetting failure surfaces an error and keeps prior settings [90m(2.716616ms)[39m[39m
+2026-12-25T11:40:05.0397142Z [32m✔ fmtUptime: human duration from seconds, — for anything invalid [90m(0.602447ms)[39m[39m
+2026-12-25T11:40:05.0398034Z [32m✔ decodeInfo: text uses "tokens" not "pieces" [90m(1.000995ms)[39m[39m
+2026-12-25T11:40:05.0398273Z [32m✔ decodeInfo: aria uses "tokens" not "pieces" [90m(0.165217ms)[39m[39m
+2026-12-25T11:40:05.0398761Z [32m✔ decodeInfo: text and aria both mention "tokens" [90m(0.177669ms)[39m[39m
+2026-12-25T11:40:05.0399289Z [32m✔ progressbarAttrs: decode aria contains "tokens" (via decodeInfo) [90m(0.233873ms)[39m[39m
+2026-12-25T11:40:05.0399878Z [32m✔ Citron.svelte: --citron-peel derives from phaseColor, not hardcoded [90m(0.590665ms)[39m[39m
+2026-12-25T11:40:05.0400003Z [32m✔ fmtCount: Kio/Mio/Bio/Tio abbreviations, base 10, 1 decimal [90m(1.438537ms)[39m[39m
+2026-12-25T11:40:05.0400482Z [32m✔ totalsView: prefilled/cached/decoded use fmtCount abbreviations [90m(0.259711ms)[39m[39m
+2026-12-25T11:40:05.0400809Z [32m✔ RequestsView rows (mapRequestRow): prompt/cached/output use fmtCount [90m(7.958982ms)[39m[39m
+2026-12-25T11:40:05.0401466Z [32m✔ contextInfo: keeps exact digits (fmtInt), no abbreviation [90m(5.541031ms)[39m[39m
+2026-12-25T11:40:05.0931312Z [32m✔ fmt: null/undefined/non-finite → —; else toFixed(d) [90m(1.806448ms)[39m[39m
+2026-12-25T11:40:05.0931761Z [32m✔ fmtInt: integers via toLocaleString, else — [90m(1.689201ms)[39m[39m
+2026-12-25T11:40:05.0931962Z [32m✔ fmtCount: Kio/Mio/Bio/Tio compact with one decimal (HF19) [90m(0.246317ms)[39m[39m
+2026-12-25T11:40:05.0932059Z [32m✔ agg: n > 0 → fmt value; n === 0 → — [90m(0.299215ms)[39m[39m
+2026-12-25T11:40:05.0932136Z [32m✔ timeLabel: local HH:MM:SS from epoch seconds, else — [90m(8.174122ms)[39m[39m
+2026-12-25T11:40:05.0932195Z [32m✔ finishVariant whitelist: error/rejected danger, disconnect warning, stop success, else secondary [90m(0.21013ms)[39m[39m
+2026-12-25T11:40:05.0932280Z [32m✔ finishLabel: lowercased string or — [90m(1.306202ms)[39m[39m
+2026-12-25T11:40:05.0932546Z [32m✔ prefillInfo: n / d tokens; pct rounded; total 0 or absent → — [90m(1.718615ms)[39m[39m
+2026-12-25T11:40:05.0933861Z [32m✔ decodeInfo: tokens, % always —, tok_s null → — [90m(1.340525ms)[39m[39m
+2026-12-25T11:40:05.0940753Z [32m✔ contextInfo: prompt_tokens / max_context; missing denominator → — [90m(1.005895ms)[39m[39m
+2026-12-25T11:40:05.0940975Z [32m✔ prefillTiming: prefill → elapsed 1-decimal s + ETA from live tok/s [90m(0.289948ms)[39m[39m
+2026-12-25T11:40:05.0941088Z [32m✔ prefillTiming: decode (busy) → elapsed shown, eta — (prefill-gated) [90m(0.164685ms)[39m[39m
+2026-12-25T11:40:05.0941215Z [32m✔ prefillTiming: idle → both — [90m(0.202545ms)[39m[39m
+2026-12-25T11:40:05.0943697Z [32m✔ prefillTiming: tok_s 0 or null → eta —, elapsed still shown [90m(0.182178ms)[39m[39m
+2026-12-25T11:40:05.0948402Z [32m✔ prefillTiming: missing/non-finite elapsed_s → elapsed — [90m(0.153705ms)[39m[39m
+2026-12-25T11:40:05.0949924Z [32m✔ prefillTiming: remaining ≤ 0 → eta — [90m(0.141071ms)[39m[39m
+2026-12-25T11:40:05.0950330Z [32m✔ prefillTiming: live null → both — [90m(0.118209ms)[39m[39m
+2026-12-25T11:40:05.0994254Z [32m✔ elapsedAnchor: busy with finite elapsed_s → { base, at } [90m(0.213636ms)[39m[39m
+2026-12-25T11:40:05.0994596Z [32m✔ elapsedAnchor: decode (busy) → { base, at }; idle → null [90m(0.146291ms)[39m[39m
+2026-12-25T11:40:05.0994702Z [32m✔ elapsedAnchor: missing/non-finite elapsed_s → null [90m(0.133197ms)[39m[39m
+2026-12-25T11:40:05.0994836Z [32m✔ elapsedAnchor: live null → null [90m(0.122918ms)[39m[39m
+2026-12-25T11:40:05.0994924Z [32m✔ pct: one decimal, — on zero denominator [90m(0.181246ms)[39m[39m
+2026-12-25T11:40:05.0995011Z [32m✔ totalsView: total, prefilled = prompt − cached, cache usage 1-decimal % [90m(0.412575ms)[39m[39m
+2026-12-25T11:40:05.0995143Z [32m✔ draftsView: accepted/offered + acceptance % only when offered > 0 [90m(0.231279ms)[39m[39m
+2026-12-25T11:40:05.0995250Z [32m✔ finishCounts: missing keys → 0 [90m(0.283145ms)[39m[39m
+2026-12-25T11:40:05.0995334Z [32m✔ statsRow: all cells — when n === 0; n shown as integer [90m(0.302341ms)[39m[39m
+2026-12-25T11:40:05.0995419Z [32m✔ mapRequestRow: short id = first 12 after stripping chatcmpl-, title = full id [90m(0.718222ms)[39m[39m
+2026-12-25T11:40:05.0997499Z [32m✔ mapRequestRow: error row exposes error_class + sr-only text [90m(0.230577ms)[39m[39m
+2026-12-25T11:40:05.1005222Z [32m✔ mapRequestRow: numeric cells are — for missing values, never 0 [90m(0.383541ms)[39m[39m
+2026-12-25T11:40:05.1041503Z [32m✔ filterRequests + searchRequests: finish select, case-insensitive id substring [90m(0.183911ms)[39m[39m
+2026-12-25T11:40:05.1041867Z [32m✔ empty messages: connecting / no rows / filtered-empty [90m(0.078605ms)[39m[39m
+2026-12-25T11:40:05.1044564Z [32m✔ progressbarAttrs: connecting/idle/prefill/decode per PLAN §7 [90m(0.535713ms)[39m[39m
+2026-12-25T11:40:05.1069693Z [32m✔ phaseLabel: whitelist map only [90m(0.117548ms)[39m[39m
+2026-12-25T11:40:05.1070025Z [32m✔ tweenDuration: min(1600, 0.8 × interval), interval clamped 100–2000 [90m(0.12972ms)[39m[39m
+2026-12-25T11:40:05.1070215Z [32m✔ TRANSPORT_LABELS whitelist [90m(0.108091ms)[39m[39m
+2026-12-25T11:40:05.1070300Z [32m✔ derive.js never references forbidden cache/park fields [90m(0.820461ms)[39m[39m
+2026-12-25T11:40:05.1070411Z [32m✔ no source file reads forbidden fields (derive.js + live.js + prefs.js) [90m(0.363133ms)[39m[39m
+2026-12-25T11:40:05.1070500Z [32m✔ sample snapshot maps cleanly [90m(0.126645ms)[39m[39m
+2026-12-25T11:40:05.1070581Z [32m✔ ramInfo: kB → GiB (1 decimal) / MiB (int), percent 1 decimal [90m(0.300737ms)[39m[39m
+2026-12-25T11:40:05.1080220Z [32m✔ ramInfo: engine_rss_kb maps to engine MiB, absent → EM_DASH [90m(0.297071ms)[39m[39m
+2026-12-25T11:40:05.1081480Z [32m✔ updateBadge: available → warning, up-to-date → success, unknown → secondary [90m(0.199089ms)[39m[39m
+2026-12-25T11:40:05.1084106Z [32m✔ infoValue: non-empty strings pass through, everything else → — [90m(0.151ms)[39m[39m
+2026-12-25T11:40:05.3605616Z [32m✔ createLive(): start() constructs an EventSource against /metrics/stream [90m(81.436166ms)[39m[39m
+2026-12-25T11:40:05.3712500Z [32m✔ initial state is connecting; start opens SSE with default URLs [90m(3.596868ms)[39m[39m
+2026-12-25T11:40:05.3712980Z [32m✔ SSE snapshot event → status live, snapshot accepted with updatedAt + interval [90m(0.734051ms)[39m[39m
+2026-12-25T11:40:05.3713095Z [32m✔ message/metrics events are ignored — only snapshot listens [90m(0.257247ms)[39m[39m
+2026-12-25T11:40:05.3713225Z [32m✔ malformed JSON and invalid shape are ignored, state unchanged [90m(0.395413ms)[39m[39m
+2026-12-25T11:40:05.3713320Z [32m✔ interval reported vs previous accepted receive time [90m(0.355279ms)[39m[39m
+2026-12-25T11:40:05.3713440Z [32m✔ SSE onerror → polling; 2s non-overlapping polls; poll success keeps polling [90m(10.160974ms)[39m[39m
+2026-12-25T11:40:05.3713518Z [32m✔ poll failure → stale, last good snapshot kept; recovery back to polling [90m(20.858492ms)[39m[39m
+2026-12-25T11:40:05.3713603Z [32m✔ SSE snapshot during polling → live and polling stops [90m(0.520104ms)[39m[39m
+2026-12-25T11:40:05.3713673Z [32m✔ no EventSource available → polling path directly [90m(0.425749ms)[39m[39m
+2026-12-25T11:40:05.3713753Z [32m✔ offline: closes SSE, aborts fetch; online: resumes [90m(0.762363ms)[39m[39m
+2026-12-25T11:40:05.3713824Z [32m✔ navigator.onLine false at start → offline until online [90m(0.154597ms)[39m[39m
+2026-12-25T11:40:05.3713925Z [32m✔ visibilitychange: hidden stops polling, visible resumes immediately [90m(21.046191ms)[39m[39m
+2026-12-25T11:40:05.3714006Z [32m✔ stop clears timers, aborts in-flight fetch, closes SSE, removes listeners [90m(1.08437ms)[39m[39m
+2026-12-25T11:40:05.3714086Z [32m✔ EventSource constructor throwing → polling fallback [90m(1.652172ms)[39m[39m
+2026-12-25T11:40:05.3714177Z [32m✔ login page posts the token field to /dashboard/login [90m(0.762403ms)[39m[39m
+2026-12-25T11:40:05.3714249Z [32m✔ token input is a labelled, required password field [90m(0.189561ms)[39m[39m
+2026-12-25T11:40:05.3714339Z [32m✔ submit button uses the design-system button class [90m(0.182448ms)[39m[39m
+2026-12-25T11:40:05.3714410Z [32m✔ dark theme is the default (no light toggle baked in) [90m(0.764336ms)[39m[39m
+2026-12-25T11:40:05.3714534Z [32m✔ login feedback is announced via a live region [90m(0.140931ms)[39m[39m
+2026-12-25T11:40:05.3716577Z [31m✖ login route emits a static page in the committed build [90m(0.712821ms)[39m[39m
+2026-12-25T11:40:05.3717048Z [32m✔ Controls trigger sits between stats and info [90m(1.040599ms)[39m[39m
+2026-12-25T11:40:05.3717136Z [32m✔ ControlsView is rendered with the controls instance [90m(0.247659ms)[39m[39m
+2026-12-25T11:40:05.3717235Z [32m✔ ControlsView: exactly two options qwen4 and muse, inline confirm is an alertdialog [90m(0.910848ms)[39m[39m
+2026-12-25T11:40:05.3717420Z [32m✔ ControlsView uses runes only: no on:click, no slots [90m(0.191094ms)[39m[39m
+2026-12-25T11:40:05.3717516Z [32m✔ app.css carries the Variant B control classes, no new palette tokens [90m(0.197256ms)[39m[39m
+2026-12-25T11:40:05.3717618Z [32m✔ LiveView RAM cards renamed (HF16 P2: Server RAM replaces Engine process RAM) [90m(0.141071ms)[39m[39m
+2026-12-25T11:40:05.3717723Z [32m✔ HF16 P1: multi-value cards use .value.main with <small> and side-line [90m(0.281663ms)[39m[39m
+2026-12-25T11:40:05.3717823Z [32m✔ HF16 Option B: two RAM cards — Server RAM and Engine RAM (child) [90m(0.201975ms)[39m[39m
+2026-12-25T11:40:05.3717920Z [32m✔ ControlsView: daemon down disables all action buttons (E-16) [90m(0.337966ms)[39m[39m
+2026-12-25T11:40:05.3718006Z [32m✔ controls.svelte.js holds no module-scope $state [90m(0.439595ms)[39m[39m
+2026-12-25T11:40:05.3718088Z [32m✔ ControlsView renders a Settings section with two Switch toggles [90m(0.247969ms)[39m[39m
+2026-12-25T11:40:05.3718175Z [32m✔ ControlsView toggles read the settings flags and write through controls [90m(0.200612ms)[39m[39m
+2026-12-25T11:40:05.3718277Z [32m✔ ControlsView renders a per-backend table with IP, port, requests, uptime columns [90m(0.244753ms)[39m[39m
+2026-12-25T11:40:05.3718500Z [32m✔ V-1: LiveView receives reactive drops state, not the dropsEnabled function [90m(1.041651ms)[39m[39m
+2026-12-25T11:40:05.3718773Z [32m✔ LiveView renders a Queued card only when the counter is present [90m(0.688055ms)[39m[39m
+2026-12-25T11:40:05.3718884Z [32m✔ +page.svelte feeds the queued counter from control status data [90m(0.15632ms)[39m[39m
+2026-12-25T11:40:05.3722409Z [34mℹ tests 114[39m
+2026-12-25T11:40:05.3722475Z [34mℹ suites 0[39m
+2026-12-25T11:40:05.3722578Z [34mℹ pass 113[39m
+2026-12-25T11:40:05.3722628Z [34mℹ fail 1[39m
+2026-12-25T11:40:05.3722716Z [34mℹ cancelled 0[39m
+2026-12-25T11:40:05.3722817Z [34mℹ skipped 0[39m
+2026-12-25T11:40:05.3722898Z [34mℹ todo 0[39m
+2026-12-25T11:40:05.3722975Z [34mℹ duration_ms 443.50992[39m
+2026-12-25T11:40:05.3732805Z 
+2026-12-25T11:40:05.3732976Z [31m✖ failing tests:[39m
+2026-12-25T11:40:05.3733062Z 
+2026-12-25T11:40:05.3733137Z test at test/login.test.js:39:1
+2026-12-25T11:40:05.3733210Z [31m✖ login route emits a static page in the committed build [90m(0.712821ms)[39m[39m
+2026-12-25T11:40:05.3733305Z   AssertionError [ERR_ASSERTION]: npm run build must emit build/login.html
+2026-12-25T11:40:05.3733384Z       at TestContext.<anonymous> [90m(file:///root/.cache/act/cd7bd6d5ffe6916f/hostexecutor/frontend/[39mtest/login.test.js:41:10[90m)[39m
+2026-12-25T11:40:05.3733483Z   [90m    at Test.runInAsyncScope (node:async_hooks:227:14)[39m
+2026-12-25T11:40:05.3733554Z   [90m    at Test.run (node:internal/test_runner/test:1325:25)[39m
+2026-12-25T11:40:05.3733655Z   [90m    at Test.processPendingSubtests (node:internal/test_runner/test:911:18)[39m
+2026-12-25T11:40:05.3733740Z   [90m    at Test.postRun (node:internal/test_runner/test:1465:19)[39m
+2026-12-25T11:40:05.3733808Z   [90m    at Test.run (node:internal/test_runner/test:1390:12)[39m
+2026-12-25T11:40:05.3733877Z   [90m    at async Test.processPendingSubtests (node:internal/test_runner/test:911:7)[39m {
+2026-12-25T11:40:05.3733968Z     generatedMessage: [33mfalse[39m,
+2026-12-25T11:40:05.3734039Z     code: [32m'ERR_ASSERTION'[39m,
+2026-12-25T11:40:05.3734107Z     actual: [33mfalse[39m,
+2026-12-25T11:40:05.3734172Z     expected: [33mtrue[39m,
+2026-12-25T11:40:05.3734328Z     operator: [32m'=='[39m,
+2026-12-25T11:40:05.3734418Z     diff: [32m'simple'[39m
+2026-12-25T11:40:05.3734484Z   }
+2026-12-25T11:40:05.3862593Z   ❌  Failure - Main frontend tests + build
+2026-12-25T11:40:05.3864558Z exit status 1
+2026-12-25T11:40:05.3866600Z skipping post step for 'ruby/setup-ruby@v1'; main step was skipped
+2026-12-25T11:40:05.3866895Z evaluating expression 'success()'
+2026-12-25T11:40:05.3866971Z expression 'success()' evaluated to 'false'
+2026-12-25T11:40:05.3867017Z Skipping step 'actions/setup-node@v4' due to 'success()'
+2026-12-25T11:40:05.3867280Z evaluating expression 'always()'
+2026-12-25T11:40:05.3867356Z expression 'always()' evaluated to 'true'
+2026-12-25T11:40:05.3867398Z ⭐ Run Post actions/checkout@v4
+2026-12-25T11:40:05.3868381Z run post step for 'actions/checkout@v4'
+2026-12-25T11:40:05.3868618Z executing remote job container: [node /root/.cache/act/cd7bd6d5ffe6916f/act/actions/c3fe249fe73091a17d6638fe1341e7bd0bcc3466ce52323c0688e83e2463a4ab/dist/index.js]
+2026-12-25T11:40:05.3871483Z   ❌  Failure - Post actions/checkout@v4
+2026-12-25T11:40:05.3872465Z Cleaning up container for job gate
+2026-12-25T11:40:05.5738591Z 🏁  Job failed
+2026-12-25T11:40:05.5739532Z Error occurred running finally: Error occurred running finally: Error occurred running finally: Error occurred running finally: Error occurred running finally: Error occurred running finally: Error occurred running finally: fork/exec /root/.cache/act/tool_cache/node/22.23.5/x64/bin/node: no such file or directory (original error: <nil>) (original error: <nil>) (original error: <nil>) (original error: <nil>) (original error: <nil>) (original error: <nil>) (original error: <nil>)

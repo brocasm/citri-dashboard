@@ -1,0 +1,17 @@
+Successfully installed minitest-5.25.5
+Successfully installed rake-13.4.2
+Successfully installed rack-3.2.9
+Successfully installed rackup-2.3.1
+Successfully installed webrick-1.9.2
+5 gems installed
+SERVER GET: status=200 ct="text/html; charset=utf-8" body=Array :: "<!doctype html>\n<html><head><meta charset=\"utf-8\"><title>cit"
+SERVER POST: status=401 loc=nil body=Array
+Run options: --seed 2625
+
+# Running:
+
+
+
+Finished in 0.000373s, 0.0000 runs/s, 0.0000 assertions/s.
+
+0 runs, 0 assertions, 0 failures, 0 errors, 0 skips

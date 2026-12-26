@@ -1153,7 +1153,13 @@ module Citri
           begin
             existing = Config.load(conf_path)['CITRI_API_KEY'].to_s
           rescue Config::Error
-            existing = nil # unreadable/hand-broken conf: generate a fresh one
+            # Legacy conf (pre-rename CITRI_CONTROL_* keys) or a hand-broken
+            # file: the new parser rejects it, but the API key inside is still
+            # the live credential — salvage it before regenerating the conf,
+            # never silently rotate it out from under working clients.
+            existing = File.foreach(conf_path)
+                          .map { |l| l[/\ACITRI_API_KEY='?(.*?)'?\s*\z/, 1] }
+                          .compact.first.to_s
           end
         end
         generated = nil
@@ -1183,6 +1189,15 @@ module Citri
         FileUtils.mkdir_p(unit_dir)
         File.write(unit_path, unit)
         File.chmod(0o644, unit_path)
+
+        # gpu-box incident 2026-12-26: install writes CITRI_SERVER_AUDIT_LOG
+        # (default /var/lib/citri-server/audit.jsonl) but never created the
+        # parent dir, so the daemon (unprivileged) hit ENOENT on every audit
+        # write and lost history. Create it alongside the unit, owned by the
+        # install user.
+        audit_dir = File.dirname(audit_log)
+        FileUtils.mkdir_p(audit_dir)
+        best_effort_chown(audit_dir, user)
 
         # Conf (D-05): rendered from the same values as the templates; a value
         # with a quote or newline would source differently than it parses, so
