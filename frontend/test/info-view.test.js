@@ -23,6 +23,11 @@ test('InfoView renders the Backends card with tablist, table and update badges',
   }
 });
 
+test('InfoView side-line says the dashboard is checked against RubyGems, not GitHub', () => {
+  assert.match(view, /the dashboard against RubyGems/);
+  assert.ok(!view.includes('GitHub'), 'InfoView.svelte must not mention GitHub releases');
+});
+
 test('InfoView keeps the six existing info cards', () => {
   for (const label of ['citri-core version', 'Backend', 'Dashboard version', 'Mode',
                        'citri-core updates', 'Dashboard updates']) {

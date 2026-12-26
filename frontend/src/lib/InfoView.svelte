@@ -78,4 +78,4 @@
     {/if}
   </div>
 </section>
-<p class="side-line">Update status is checked on the server (5-minute cache): gems against RubyGems, the dashboard against GitHub releases; unknown when it cannot be verified.</p>
+<p class="side-line">Update status is checked on the server (5-minute cache): gems against RubyGems, the dashboard against RubyGems; unknown when it cannot be verified.</p>
