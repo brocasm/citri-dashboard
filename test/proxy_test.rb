@@ -312,7 +312,7 @@ class ProxyTest < Minitest::Test
                       http_factory: ->(_h, _p) { flunk 'no upstream call expected' },
                       socket_factory: ->(_path) { socket },
                       probe: ->(_host, _port) { probe_result },
-                      control_socket: socket_path, token_file: @token_file)
+                      server_socket: socket_path, token_file: @token_file)
     [proxy, socket]
   end
 
@@ -350,7 +350,7 @@ class ProxyTest < Minitest::Test
                       http_factory: ->(_h, _p) { flunk 'no upstream call expected' },
                       socket_factory: ->(_path) { raise Errno::ENOENT },
                       probe: ->(_h, _p) { true },
-                      control_socket: '/run/fake-control.sock', token_file: nil)
+                      server_socket: '/run/fake-control.sock', token_file: nil)
     status, _, body = proxy.call(env_for('/control/status'))
     assert_equal 503, status
     assert_equal({ 'error' => 'control daemon unavailable' }, JSON.parse(read_body(body)))

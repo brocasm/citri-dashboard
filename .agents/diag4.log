@@ -1,0 +1,103 @@
+Successfully installed minitest-5.25.5
+Successfully installed rake-13.4.2
+Successfully installed rack-3.2.9
+Successfully installed rackup-2.3.1
+Successfully installed webrick-1.9.2
+5 gems installed
+Run options: --verbose --seed 57171
+
+# Running:
+
+RouterTest#test_auto_switch_off_keeps_fallback_routing = citri-server: model "muse" not routed; served by mounted engine
+0.00 s = .
+RouterTest#test_session_hook_denies_unauthorized = 0.00 s = .
+RouterTest#test_busy_strict_refuses_when_another_model_is_mounted = 0.00 s = .
+RouterTest#test_control_settings_put_without_json_is_415 = 0.00 s = .
+RouterTest#test_unknown_model_forwards_to_mounted_engine = citri-server: model "ghost" not routed; served by mounted engine
+0.00 s = .
+RouterTest#test_bad_host_is_400_on_every_route = 0.00 s = .
+RouterTest#test_unknown_model_without_mounted_engine_is_503 = 0.00 s = .
+RouterTest#test_monitor_delegates_with_unmodified_path_info = 0.00 s = .
+RouterTest#test_client_epipe_closes_upstream_without_raising = citri-server: engine stream error: Errno::EPIPE: Broken pipe
+0.00 s = .
+RouterTest#test_buffered_upstream_500_maps_to_single_engine_unavailable_shape = 0.00 s = .
+RouterTest#test_stream_relays_frames_byte_for_byte = 0.00 s = .
+RouterTest#test_dashboard_redirects_to_monitor = 0.00 s = .
+RouterTest#test_v1_models_lists_catalog_union_without_engine = 0.00 s = .
+RouterTest#test_control_settings_get_returns_flags = 0.00 s = .
+RouterTest#test_metrics_relay_to_mounted_engine_port = 0.00 s = .
+RouterTest#test_buffered_relay_strips_hop_headers_and_never_sets_content_length = 0.00 s = .
+RouterTest#test_control_settings_unauthenticated_is_401 = 0.00 s = .
+RouterTest#test_login_with_session_refuses_wrong_token = 0.00 s = .
+RouterTest#test_known_model_forwards_to_its_engine = 0.00 s = .
+RouterTest#test_control_settings_persistence_refusal_maps_to_500 = citri-server: settings persistence failed: no write permission
+0.00 s = .
+RouterTest#test_login_with_session_serves_form_and_mints_cookie = 0.00 s = E
+RouterTest#test_control_settings_put_changes_flags_hot_and_persists = 0.00 s = .
+RouterTest#test_login_without_session_is_not_a_501_stub = 0.00 s = .
+RouterTest#test_auto_switch_routes_request_to_requested_engine = 0.00 s = .
+SseTest#test_stream_non_get_returns_405 = 0.00 s = .
+SseTest#test_body_started_after_close_writes_nothing_and_releases_slot = 0.00 s = .
+SseTest#test_stream_request_after_close_returns_503 = 0.00 s = .
+SseTest#test_stream_emits_changed_snapshot_and_coalesces = 0.27 s = .
+SseTest#test_stream_disconnect_cleanup = 0.07 s = .
+SseTest#test_stream_subscriber_cap_returns_503_and_recovers = 0.12 s = .
+SseTest#test_stream_headers_and_rack3_callable_body = 0.00 s = .
+SseTest#test_slow_subscriber_does_not_block_observer = 0.14 s = .
+SseTest#test_stream_default_snapshot_ignores_query_params = 0.17 s = .
+SseTest#test_stream_initial_retry_and_snapshot_frames = 0.12 s = .
+SseTest#test_stream_keepalive_comment_after_idle = 0.12 s = .
+SseTest#test_body_exit_is_not_a_keepalive_timeout = 0.07 s = .
+SseTest#test_body_exits_on_recorder_close = 0.07 s = .
+Diag4#test_control_settings_put_without_json_is_415 = 0.00 s = .
+Diag4#test_auto_switch_off_keeps_fallback_routing = citri-server: model "muse" not routed; served by mounted engine
+0.00 s = .
+Diag4#test_busy_strict_refuses_when_another_model_is_mounted = 0.00 s = .
+Diag4#test_metrics_relay_to_mounted_engine_port = 0.00 s = .
+Diag4#test_session_hook_denies_unauthorized = 0.00 s = .
+Diag4#test_monitor_delegates_with_unmodified_path_info = 0.00 s = .
+Diag4#test_dashboard_redirects_to_monitor = 0.00 s = .
+Diag4#test_bad_host_is_400_on_every_route = 0.00 s = .
+Diag4#test_unknown_model_without_mounted_engine_is_503 = 0.00 s = .
+Diag4#test_login_without_session_is_not_a_501_stub = 0.00 s = .
+Diag4#test_unknown_model_forwards_to_mounted_engine = citri-server: model "ghost" not routed; served by mounted engine
+0.00 s = .
+Diag4#test_client_epipe_closes_upstream_without_raising = citri-server: engine stream error: Errno::EPIPE: Broken pipe
+0.00 s = .
+Diag4#test_buffered_upstream_500_maps_to_single_engine_unavailable_shape = 0.00 s = .
+Diag4#test_buffered_relay_strips_hop_headers_and_never_sets_content_length = 0.00 s = .
+Diag4#test_stream_relays_frames_byte_for_byte = 0.00 s = .
+Diag4#test_v1_models_lists_catalog_union_without_engine = 0.00 s = .
+Diag4#test_control_settings_get_returns_flags = 0.00 s = .
+Diag4#test_control_settings_unauthenticated_is_401 = 0.00 s = .
+Diag4#test_known_model_forwards_to_its_engine = 0.00 s = .
+Diag4#test_diag4 = status=200 ct="text/html; charset=utf-8"
+body=Array
+joined0="<!doctype html>\n<html><head><meta charset=\"utf-8\">"
+has_form=true
+assert_match: TypeError: no implicit conversion of Array into String
+0.00 s = .
+Diag4#test_control_settings_persistence_refusal_maps_to_500 = citri-server: settings persistence failed: no write permission
+0.00 s = .
+Diag4#test_login_with_session_refuses_wrong_token = 0.00 s = .
+Diag4#test_control_settings_put_changes_flags_hot_and_persists = 0.00 s = .
+Diag4#test_login_with_session_serves_form_and_mints_cookie = 0.00 s = E
+Diag4#test_auto_switch_routes_request_to_requested_engine = 0.00 s = .
+
+Finished in 1.152512s, 53.7955 runs/s, 248.1536 assertions/s.
+
+  1) Error:
+RouterTest#test_login_with_session_serves_form_and_mints_cookie:
+TypeError: no implicit conversion of Array into String
+    test/router_test.rb:217:in `block in test_login_with_session_serves_form_and_mints_cookie'
+    /usr/local/lib/ruby/3.3.0/tmpdir.rb:99:in `mktmpdir'
+    test/router_test.rb:211:in `test_login_with_session_serves_form_and_mints_cookie'
+
+  2) Error:
+Diag4#test_login_with_session_serves_form_and_mints_cookie:
+TypeError: no implicit conversion of Array into String
+    test/router_test.rb:217:in `block in test_login_with_session_serves_form_and_mints_cookie'
+    /usr/local/lib/ruby/3.3.0/tmpdir.rb:99:in `mktmpdir'
+    test/router_test.rb:211:in `test_login_with_session_serves_form_and_mints_cookie'
+
+62 runs, 286 assertions, 0 failures, 2 errors, 0 skips

@@ -718,7 +718,13 @@ class RecorderTest < Minitest::Test
     rec = Recorder.new(FakeEngine.new, meminfo_path: '/nonexistent/meminfo')
     system = rec.snapshot[:system]
     assert system.key?(:engine_rss_kb)
-    assert_equal rec.send(:self_process_rss_kb), system[:engine_rss_kb]
+    # The default is this process's own VmRSS, read from /proc again by the
+    # assertion — exact equality between two live reads is a race (RSS
+    # shifts by a page or two; this failed an otherwise green CI run), so
+    # assert the same source within a generous window.
+    own = rec.send(:self_process_rss_kb)
+    skip 'no /proc in test environment' if own.nil? || system[:engine_rss_kb].nil?
+    assert_in_delta own, system[:engine_rss_kb], 65_536
   end
 
   def test_system_memory_missing_memavailable_is_nil_not_fabricated

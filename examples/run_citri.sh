@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Manual single-engine debug launcher. In production the engine runs are
-# INTERNAL to the router (Supervisor, started by `citri-control serve` or
+# INTERNAL to the router (Supervisor, started by `citri-server serve` or
 # CITRI_AUTOUP_BACKENDS) — this script is kept only for running one engine by
 # hand outside the monolith (rackup + the per-engine .ru file).
 #
@@ -10,7 +10,7 @@
 #   DIR         = this checkout's root (from BASH_SOURCE)
 #   BACKEND_DIR = parent directory, where engine repos live in development mode
 # Configuration comes from one file: ~/.config/citri-server/server.conf
-# (written by `citri-control install`). Engine parameters (model, draft,
+# (written by `citri-server install`). Engine parameters (model, draft,
 # mmproj, ctx, reasoning, cache, mode) are literals in the matching
 # examples/config_<engine>.ru — edit the .ru, not this script.
 set -euo pipefail
@@ -35,12 +35,12 @@ BACKEND_DIR="$(dirname "$DIR")"
 
 # 3. Conf preflight: missing conf fails loudly with the remedy.
 CONF="$HOME/.config/citri-server/server.conf"
-[[ -r "$CONF" ]] || { echo "missing $CONF - run: citri-control install --allowed-host <hosts>" >&2; exit 1; }
+[[ -r "$CONF" ]] || { echo "missing $CONF - run: citri-server install --allowed-host <hosts>" >&2; exit 1; }
 
 # 4. Hard equality check: the conf must point at this checkout.
 source "$CONF"
 [[ "${CITRI_DIR:-}" == "$DIR" ]] || {
-  echo "server.conf CITRI_DIR=$CITRI_DIR but this checkout is $DIR - re-run citri-control install" >&2
+  echo "server.conf CITRI_DIR=$CITRI_DIR but this checkout is $DIR - re-run citri-server install" >&2
   exit 1
 }
 

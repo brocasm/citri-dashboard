@@ -1,0 +1,75 @@
+Successfully installed minitest-5.25.5
+Successfully installed rake-13.4.2
+Successfully installed rack-3.2.9
+Successfully installed rackup-2.3.1
+Successfully installed webrick-1.9.2
+5 gems installed
+/w/lib/citri/dashboard/control.rb:896: warning: assigned but unused variable - timed_out
+/w/lib/citri/router/supervisor.rb:305: warning: assigned but unused variable - backoff
+/w/test/proxy_test.rb:454: warning: assigned but unused variable - status
+/w/test/router_session_test.rb:223: warning: assigned but unused variable - body
+/w/test/router_session_test.rb:248: warning: assigned but unused variable - headers
+/w/test/router_test.rb:163: warning: assigned but unused variable - body
+/w/test/router_test.rb:436: warning: assigned but unused variable - upstream
+Run options: --seed 43437
+
+# Running:
+
+.............................................../w/test/control_test.rb:1225: warning: method redefined; discarding old run
+/usr/local/bundle/gems/rackup-2.3.1/lib/rackup/handler/webrick.rb:32: warning: previous definition of run was here
+/w/test/control_test.rb:1234: warning: method redefined; discarding old run
+/w/test/control_test.rb:1225: warning: previous definition of run was here
+........citri-server: engine stream error: Errno::EPIPE: Broken pipe
+.........citri-server: settings persistence failed: no write permission
+..citri-server: model "ghost" not routed; served by mounted engine
+..citri-server: model "muse" not routed; served by mounted engine
+.........../w/test/router_catalog_test.rb:85: warning: setting Encoding.default_external
+/w/test/router_catalog_test.rb:88: warning: setting Encoding.default_external
+........................................................................./w/test/config_test.rb:68: warning: setting Encoding.default_external
+/w/test/config_test.rb:73: warning: setting Encoding.default_external
+..citri-control: could not chown /tmp/citri-config-test20261224-55-vi31p1/server.conf to deploy - continuing
+.citri-control: could not chown /tmp/citri-config-test20261224-55-vek3h7/server.conf to deploy - continuing
+....citri-control: could not chown /tmp/citri-config-test20261224-55-ev3e3j/server.conf to deploy - continuing
+......./w/test/control_test.rb:1480: warning: method redefined; discarding old run
+/w/test/control_test.rb:1472: warning: previous definition of run was here
+../w/test/control_test.rb:1480: warning: method redefined; discarding old run
+/w/test/control_test.rb:1472: warning: previous definition of run was here
+...citri-control: could not chown /tmp/citri-hf10-install20261224-55-6dc03v/server.conf to deploy - continuing
+./w/test/control_test.rb:1480: warning: method redefined; discarding old run
+/w/test/control_test.rb:1472: warning: previous definition of run was here
+..../w/test/control_test.rb:1480: warning: method redefined; discarding old run
+/w/test/control_test.rb:1472: warning: previous definition of run was here
+.../w/test/control_test.rb:1480: warning: method redefined; discarding old run
+/w/test/control_test.rb:1472: warning: previous definition of run was here
+...............................citri-server: /metrics/stream upstream error: Errno::ECONNREFUSED: Connection refused
+....citri-server: /metrics upstream error: Errno::ECONNREFUSED: Connection refused
+citri-server: /metrics upstream error: Net::ReadTimeout: Net::ReadTimeout
+.......citri-server: control status daemon reply code="bad_token"
+citri-server: control token rejected by daemon (code=bad_token)
+..citri-server: control token rejected by daemon (code=bad_token)
+................../w/test/control_test.rb:866: warning: setting Encoding.default_external
+/w/test/control_test.rb:872: warning: setting Encoding.default_external
+..citri-control: could not chown /tmp/citri-install-test20261224-55-5pyyza/server.conf to deploy - continuing
+.citri-control: could not chown /tmp/citri-install-test20261224-55-qqy083/server.conf to deploy - continuing
+..citri-control: could not chown /tmp/citri-install-test20261224-55-zz6rc9/server.conf to no_such_user_xyz - continuing
+..citri-control: could not chown /tmp/citri-install-test20261224-55-15ak5w/server.conf to deploy - continuing
+..citri-control: could not chown /tmp/citri-install-test20261224-55-3lspeq/server.conf to deploy - continuing
+...citri-control: could not chown /tmp/citri-install-test20261224-55-beu977/server.conf to deploy - continuing
+citri-control: could not chown /tmp/citri-install-test20261224-55-beu977/server.conf to deploy - continuing
+.citri-control: could not chown /tmp/citri-install-test20261224-55-j7eocf/server.conf to deploy - continuing
+.citri-control: could not chown /tmp/citri-install-test20261224-55-8bdlg4/server.conf to deploy - continuing
+.citri-control: could not chown /tmp/citri-install-test20261224-55-9ufugv/server.conf to deploy - continuing
+..citri-control: could not chown /tmp/citri-install-test20261224-55-mca4mm/server.conf to u - continuing
+.citri-control: could not chown /tmp/citri-install-test20261224-55-n1n7ou/server.conf to deploy - continuing
+.citri-control: could not chown /tmp/citri-install-test20261224-55-h6mvld/server.conf to deploy - continuing
+.citri-control: could not chown /tmp/citri-install-test20261224-55-ao56th/server.conf to deploy - continuing
+citri-control: could not chown /tmp/citri-install-test20261224-55-ao56th/server.conf to deploy - continuing
+../w/test/control_test.rb:810: warning: method redefined; discarding old new
+/w/test/control_test.rb:803: warning: previous definition of new was here
+...citri-server: model "qwen4" not routed; served by mounted engine
+citri-server: engine upstream error: Errno::ECONNREFUSED: Failed to open TCP connection to 127.0.0.1:9911 (Connection refused - connect(2) for "127.0.0.1" port 9911)
+..............................................
+
+Finished in 74.905756s, 4.1652 runs/s, 26.2330 assertions/s.
+
+312 runs, 1965 assertions, 0 failures, 0 errors, 0 skips

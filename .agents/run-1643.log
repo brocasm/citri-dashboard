@@ -1,0 +1,35 @@
+2026-12-25T15:00:16.5296463Z Main-action-runner-grevire(version:v0.6.1+1-g8e6b3be9) received task 3117 of job bump, be triggered by event: push
+2026-12-25T15:00:16.5299107Z workflow prepared
+2026-12-25T15:00:16.5299655Z evaluating expression 'always()'
+2026-12-25T15:00:16.5300068Z expression 'always()' evaluated to 'true'
+2026-12-25T15:00:16.5303971Z   ☁  git clone 'https://github.com/actions/checkout' # ref=v4
+2026-12-25T15:00:16.5304097Z   cloning https://github.com/actions/checkout to /root/.cache/act/c3fe249fe73091a17d6638fe1341e7bd0bcc3466ce52323c0688e83e2463a4ab
+2026-12-25T15:00:16.9847724Z Unable to pull refs/heads/v4: non-fast-forward update
+2026-12-25T15:00:16.9848051Z Cloned https://github.com/actions/checkout to /root/.cache/act/c3fe249fe73091a17d6638fe1341e7bd0bcc3466ce52323c0688e83e2463a4ab
+2026-12-25T15:00:16.9893819Z Checked out v4
+2026-12-25T15:00:16.9895919Z expression '${{ secrets.RELEASE_TOKEN }}' rewritten to 'format('{0}', secrets.RELEASE_TOKEN)'
+2026-12-25T15:00:16.9896008Z evaluating expression 'format('{0}', secrets.RELEASE_TOKEN)'
+2026-12-25T15:00:16.9896157Z expression 'format('{0}', secrets.RELEASE_TOKEN)' evaluated to '%!t(string=)'
+2026-12-25T15:00:16.9896243Z evaluating expression ''
+2026-12-25T15:00:16.9896310Z expression '' evaluated to 'true'
+2026-12-25T15:00:16.9896355Z ⭐ Run Main actions/checkout@v4
+2026-12-25T15:00:16.9897716Z ::group::Run actions/checkout@v4
+2026-12-25T15:00:16.9897788Z with:
+2026-12-25T15:00:16.9897836Z   fetch-depth: 0
+2026-12-25T15:00:16.9897873Z   token: ${{ secrets.RELEASE_TOKEN }}
+2026-12-25T15:00:17.1882822Z ::error::Input required and not supplied: token
+2026-12-25T15:00:17.1944185Z ::endgroup::
+2026-12-25T15:00:17.1944476Z   ❌  Failure - Main actions/checkout@v4
+2026-12-25T15:00:17.1945998Z exit status 1
+2026-12-25T15:00:17.1947486Z expression '${{ secrets.RELEASE_TOKEN }}' rewritten to 'format('{0}', secrets.RELEASE_TOKEN)'
+2026-12-25T15:00:17.1947540Z evaluating expression 'format('{0}', secrets.RELEASE_TOKEN)'
+2026-12-25T15:00:17.1947621Z expression 'format('{0}', secrets.RELEASE_TOKEN)' evaluated to '%!t(string=)'
+2026-12-25T15:00:17.1947746Z evaluating expression 'always()'
+2026-12-25T15:00:17.1947804Z expression 'always()' evaluated to 'true'
+2026-12-25T15:00:17.1947846Z ⭐ Run Post actions/checkout@v4
+2026-12-25T15:00:17.1948962Z run post step for 'actions/checkout@v4'
+2026-12-25T15:00:17.1949202Z executing remote job container: [node /root/.cache/act/64c0c4228da6d171/act/actions/c3fe249fe73091a17d6638fe1341e7bd0bcc3466ce52323c0688e83e2463a4ab/dist/index.js]
+2026-12-25T15:00:17.2702713Z   ✅  Success - Post actions/checkout@v4
+2026-12-25T15:00:17.2704307Z Cleaning up container for job bump
+2026-12-25T15:00:17.3106243Z 🏁  Job failed
+2026-12-25T15:00:17.3106789Z Job 'bump' failed

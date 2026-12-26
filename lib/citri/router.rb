@@ -37,7 +37,7 @@ module Citri
         @queued
       end
 
-      def initialize(catalog:, supervisor:, dashboard:, forwarder: nil, control: nil,
+      def initialize(catalog:, supervisor:, dashboard:, forwarder: nil, server_handler: nil,
                      allowed_host: nil, busy_strict: false, auto_switch: false,
                      session: nil, settings_persist: nil,
                      engine_host: '127.0.0.1')
@@ -48,7 +48,7 @@ module Citri
         @forwarder = forwarder || Forwarder.new
         # W2-T4: /control/* is served by this injected handler (daemon bridge /
         # SupervisorRunner in production), never delegated to the dashboard app.
-        @control = control
+        @server_handler = server_handler
         # settings_persist is the injected conf writer (nil = no persistence,
         # tests); PUT /control/settings flips the flags and calls it.
         @busy_strict = busy_strict
@@ -77,7 +77,7 @@ module Citri
         return relay_metrics(env, path) if path == '/metrics' || path == '/metrics/stream'
         return models_json if path == '/v1/models'
         return completions(env) if path == '/v1/chat/completions'
-        return control_route(env, path) if path == '/control/status' || path == '/control/action' ||
+        return server_route(env, path) if path == '/control/status' || path == '/control/action' ||
                                            path == '/control/settings'
         not_found
       end
@@ -108,20 +108,20 @@ module Citri
       # /control/* (W2-T4): answered by the injected control handler — no more
       # delegation to the dashboard app. CSRF rule (P5-D7): /control/action is
       # same-origin fetch only — a JSON content type; anything else is refused.
-      def control_route(env, path)
+      def server_route(env, path)
         if path == '/control/action' && !JSON_CONTENT_TYPE.match?(env['CONTENT_TYPE'].to_s)
           return unsupported_media_type
         end
         if path == '/control/settings'
           return settings_route(env)
         end
-        return json(503, { error: 'control unavailable' }) if @control.nil?
+        return json(503, { error: 'control unavailable' }) if @server_handler.nil?
 
         if path == '/control/status'
           return [405, { 'content-type' => 'text/plain', 'allow' => 'GET, HEAD' }, ["Method Not Allowed\n"]] unless
             %w[GET HEAD].include?(env['REQUEST_METHOD'].to_s)
 
-          reply = @control.call('status', nil, nil)
+          reply = @server_handler.call('status', nil, nil)
           reply = enrich_status(reply)
           reply = reply.merge('queued' => @queued) if reply.is_a?(Hash)
           reply = reply.merge('publisher_reachable' => publisher_reachable?) if reply.is_a?(Hash)
@@ -139,9 +139,9 @@ module Citri
           # The handler decides action validity (it answers invalid_action with
           # its own code); the router only forwards a parsed JSON object.
           return json(400, { error: 'body must be a JSON object' }) unless parsed.is_a?(Hash)
-          reply = @control.call(parsed['action'], parsed['backend'], parsed['confirm'])
+          reply = @server_handler.call(parsed['action'], parsed['backend'], parsed['confirm'])
         end
-        control_reply(reply)
+        server_reply(reply)
       end
 
       # HF14 /control/settings: GET reads the runtime flags, PUT flips them
@@ -241,7 +241,7 @@ module Citri
 
       # Daemon reply -> HTTP status (02-PLAN §3.5 mapping, kept by W2-T4).
       # Handlers may reply with symbol or string keys; normalize once here.
-      def control_reply(reply)
+      def server_reply(reply)
         reply = reply.transform_keys(&:to_s) if reply.is_a?(Hash)
         return json(200, reply) if reply.is_a?(Hash) && reply['ok'] == true
 

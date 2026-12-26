@@ -1,0 +1,38 @@
+=== DOM ===
+
+    Citri Monitor Live engine state, streamed over SSE Theme Live (SSE) idle Live (SSE) Live Requests Stats Controls Info Model Qwen4 35B A3B GSQ-RCO tok/s (live) 0.0 Requests kept 72 / 72 kept Wall time 2.79 s mean last 0.37 s Decode tok/s 213.8 mean tok/s p95 285.8 tok/s Prompt tok/s 1132.9 mean tok/s last 174.5 Drafts (acc/offered) 0 / 0 RAM available 25.8 GiB 82.8% of 31.2 GiB total Server RAM (dashboard+router) 21484 MiB VmRSS router + dashboard, même process Engine RAM (child) — VmRSS child engine process  Work in progress   Juice drops  0.0 tok/s 0.0 tok/s idle —— 0 / — tokens — prefill 0 tokens / — — decode 191,788 / 262,144 context Cumulative tokens 12.4Mio Prefilled277.0Kio Cached12.1Mio Decoded23.9Kio Cache usage97.8% Drafts: 0 / 0 Recent activity: stop 3 · error 0 · disconnect 0 · rejected 0 Recent requests latest 12 of 72 kept Finish Allstoperrordisconnectrejected Search id  Recent completion requests, newest firstidtimefinishpromptcachedoutputprefill tok/sdecode tok/swall serror class5207132254d208:49:19tool_calls191.8Kio191.8Kio58174.5222.30.37— cec390944e4408:49:12tool_calls190.6Kio190.6Kio1.2Kio189.1229.95.31— 58a988c6dc8508:48:50tool_calls189.3Kio131.1Kio1.3Kio4093.3210.220.25— a520326f28ca08:48:45tool_calls189.9Kio180.2Kio1203648.1211.53.26— 88796546495d08:48:34tool_calls188.4Kio188.3Kio126316.7209.10.78— 631bcef15b6108:48:30tool_calls187.7Kio187.1Kio5651842.1219.22.94— f18deefbb5e208:48:28tool_calls187.0Kio186.7Kio1141387.3231.00.74— 6fe0ab1f7fe408:48:25tool_calls186.5Kio186.1Kio1611353.4181.61.20— b8794eed049a08:48:23tool_calls186.0Kio185.6Kio671360.4139.30.79— 697875b86b2308:48:21tool_calls185.5Kio185.0Kio1251575.2157.31.10— 25e938c5910a08:48:18tool_calls184.9Kio184.4Kio1771847.2165.91.32— efa1e1607d8708:48:15tool_calls184.1Kio183.3Kio2812309.2232.11.59—   Cumulative totals 12.4Mio tokens total Prefilled277.0Kio Cached12.1Mio Decoded23.9Kio Cache usage97.8% Requests72 Draft acceptance— Drafts: 0 / 0 Finish counts stop 3 error 0 disconnect 0 re
+=== LOGS ===
+[req] GET /monitor cookie=NO
+[req] GET /monitor/_app/immutable/entry/start.cHRINavo.js cookie=NO
+[req] GET /monitor/_app/immutable/entry/payload.DSmR2FwN.js cookie=NO
+[req] GET /monitor/_app/immutable/chunks/R788qrqa.js cookie=NO
+[req] GET /monitor/_app/immutable/chunks/LUc7FQ8b.js cookie=NO
+[req] GET /monitor/_app/immutable/chunks/ChVmSHrT.js cookie=NO
+[req] GET /monitor/_app/immutable/chunks/CcuY92PQ.js cookie=NO
+[req] GET /monitor/_app/immutable/entry/app.Bt63bqNa.js cookie=NO
+[req] GET /monitor/_app/immutable/nodes/0.C9uOMw_i.js cookie=NO
+[req] GET /monitor/_app/immutable/nodes/2.BvVVbED9.js cookie=NO
+[resp 200] /monitor body=<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <script>
+      // Pre-paint theme (no flash), UI-SPEC §5: persisted in
+      // localStorage["
+[resp 200] /monitor/_app/immutable/entry/start.cHRINavo.js body=const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["/monitor/_app/immutable/chunks/LUc7FQ8b.js","/monitor/_app/immutable/chunks/ChVmSHrT.js","/monitor/_app/immutable/chunks/CcuY92PQ.js","/monitor/_app/immutable/entry/payload.DSmR2FwN.js"])))=>i.map(i=>d[i]);
+import{set_payload as e}from"./payl
+[resp 200] /monitor/_app/immutable/entry/payload.DSmR2FwN.js body=var e={};function t(t){e=t}export{e as payload,t as set_payload};
+[resp 200] /monitor/_app/immutable/chunks/R788qrqa.js body=var e=function(e,t){return new URL(e,t).href},t={},n={},r=function(e){return e.pathname.endsWith(`.css`)},i=function(e,t,n){if(t in e)return e[t];let r=n();if(!r){e[t]=void 0;return}let i=r.then(()=>{e[t]=void 0},n=>{throw delete e[t],n});return e[t]=i,i},a=function(a,o,s){let c=Promise.resolve();if
+[resp 200] /monitor/_app/immutable/chunks/LUc7FQ8b.js body=import{A as e,D as t,E as n,H as r,J as i,K as a,P as o,S as s,T as c,V as l,W as u,_t as d,a as f,ct as p,g as m,j as h,k as g,mt as _,nt as v,q as y,t as ee,ut as b,vt as te,w as x,wt as ne,xt as re,y as ie}from"./ChVmSHrT.js";import{a as ae,c as oe,d as se,i as S,l as ce,n as C,o as le,r as ue,s 
+[req] GET /monitor/_app/immutable/nodes/1.Cl0TQIYc.js cookie=NO
+[resp 200] /monitor/_app/immutable/chunks/CcuY92PQ.js body=import{K as e,ct as t,ut as n}from"./ChVmSHrT.js";import{payload as r}from"../entry/payload.DSmR2FwN.js";function i(e){throw Error(`https://svelte.dev/e/kit/invalid_export`)}function a(e){throw Error(`https://svelte.dev/e/kit/invalid_export_location`)}var o=r.base??`/monitor`,s=r.assets??o??``;funct
+[resp 200] /monitor/_app/immutable/entry/app.Bt63bqNa.js body=const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["/monitor/_app/immutable/nodes/0.C9uOMw_i.js","/monitor/_app/immutable/chunks/ChVmSHrT.js","/monitor/_app/immutable/assets/0.CFVol7e_.css","/monitor/_app/immutable/nodes/1.Cl0TQIYc.js","/monitor/_app/immutable/chunks/CcuY92PQ.js","/monitor/_ap
+[resp 200] /monitor/_app/immutable/chunks/ChVmSHrT.js body=var e=2048,t=4096,n=8192,r=32768,i=1<<25,a=65536,o=1<<17,s=1<<19,c=1<<28,l=1<<21,u=1<<22,d=1<<23,f=1<<26,p=Symbol(`$state`),m=Symbol(`component`),h=Symbol(`legacy props`),g=Symbol(`attributes`),_=Symbol(`class`),v=Symbol(`style`),y=Symbol(`text`),b=Symbol(`form reset`),x=!!globalThis.document?.conte
+[resp 200] /monitor/_app/immutable/nodes/2.BvVVbED9.js body=import{$ as e,A as t,B as n,C as r,Ct as i,E as a,F as o,G as s,H as c,I as l,K as u,L as d,M as f,N as p,O as m,P as h,R as g,S as _,St as v,U as y,V as b,W as x,X as S,Y as C,Z as w,_ as T,_t as E,at as D,b as O,bt as k,c as A,ct as j,d as M,dt as N,f as P,ft as F,g as I,gt as ee,ht as te,i as L,i
+[req] GET /control/settings cookie=NO
+[resp 200] /monitor/_app/immutable/nodes/0.C9uOMw_i.js body=import{A as e,C as t,H as n,k as r}from"../chunks/ChVmSHrT.js";var i=Object.defineProperty,a=((e,t)=>{let n=Object.setPrototypeOf({},null);for(var r in e)i(n,r,{get:e[r],enumerable:!0});return i(n,Symbol.toStringTag,{value:`Module`}),Object.preventExtensions(n)})({prerender:()=>!0,ssr:()=>!0});funct
+[req] GET /metrics/stream cookie=NO
+[resp 200] /monitor/_app/immutable/nodes/1.Cl0TQIYc.js body=import{E as e,H as t,U as n,W as r,_t as i,j as a,k as o,nt as s,vt as c}from"../chunks/ChVmSHrT.js";import{t as l}from"../chunks/CcuY92PQ.js";var u=a(`<h1> </h1> <p> </p>`,1);function d(a,d){c(d,!0);var f=u(),p=t(f),m=n(p,!0),h=r(p,2),g=n(h,!0);s(()=>{e(m,l.status),e(g,l.error?.message)}),o(a,f),i(
+[resp 200] /control/settings body={"busy_strict":false,"auto_switch":false}

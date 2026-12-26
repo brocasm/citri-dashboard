@@ -48,7 +48,7 @@ class LaunchersTest < Minitest::Test
     _out, err, status = run_launcher('run_citri.sh', 'qwen4', 'production')
     assert_equal 1, status.exitstatus
     assert_match(/server\.conf/, err)
-    assert_match(/citri-control install/, err)
+    assert_match(/citri-server install/, err)
   end
 
   # Case 13: conf with a foreign CITRI_DIR -> exit 1, re-run install remedy.
@@ -59,7 +59,7 @@ class LaunchersTest < Minitest::Test
                "CITRI_DIR='/somewhere/else'\n")
     _out, err, status = run_launcher('run_citri.sh', 'qwen4', 'production')
     assert_equal 1, status.exitstatus
-    assert_match(/re-run citri-control install/, err)
+    assert_match(/re-run citri-server install/, err)
   end
 
   # Case 14: dashboard launcher refuses without a conf.
@@ -75,6 +75,6 @@ class LaunchersTest < Minitest::Test
     body = File.read(File.join(EXAMPLES_DIR, 'run_dashboard.sh'))
     refute_match(/8082/, body, 'run_dashboard.sh must not open a second public port')
     refute_match(/rackup/, body, 'run_dashboard.sh must exec the monolith, not rackup')
-    assert_match(/citri-control serve/, body)
+    assert_match(/citri-server serve/, body)
   end
 end

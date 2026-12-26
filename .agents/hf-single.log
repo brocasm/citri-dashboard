@@ -1,0 +1,22 @@
+Successfully installed minitest-5.25.5
+Successfully installed rake-13.4.2
+Successfully installed rack-3.2.9
+Successfully installed rackup-2.3.1
+Successfully installed webrick-1.9.2
+5 gems installed
+Run options: -n test_login_with_session_serves_form_and_mints_cookie --verbose --seed 1
+
+# Running:
+
+RouterTest#test_login_with_session_serves_form_and_mints_cookie = 0.00 s = E
+
+Finished in 0.001526s, 655.2775 runs/s, 1965.8325 assertions/s.
+
+  1) Error:
+RouterTest#test_login_with_session_serves_form_and_mints_cookie:
+TypeError: no implicit conversion of Array into String
+    test/router_test.rb:217:in `block in test_login_with_session_serves_form_and_mints_cookie'
+    /usr/local/lib/ruby/3.3.0/tmpdir.rb:99:in `mktmpdir'
+    test/router_test.rb:211:in `test_login_with_session_serves_form_and_mints_cookie'
+
+1 runs, 3 assertions, 0 failures, 1 errors, 0 skips

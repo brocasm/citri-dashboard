@@ -9,7 +9,7 @@
 #
 # Manual use (one backend, one port):
 #   rackup -o 127.0.0.1 -p 9090 examples/config_mock.ru
-# Catalog use: `citri-control install ... --autoup mock` seeds this file into
+# Catalog use: `citri-server install ... --autoup mock` seeds this file into
 # the config dir (examples/config_*.ru are copied) and the supervisor spawns
 # it as the `mock` backend. The daemon's control allowlist is qwen4/muse only,
 # so the mock is started through autoup, never /control/action.
