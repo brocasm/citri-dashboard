@@ -2,6 +2,14 @@
 
 require_relative 'lib/citri/dashboard/version'
 
+# Hard gate: never ship a dashboard-less gem. /monitor serves index.html, so a
+# build tree without it produces a release where the dashboard is a 404.
+build_index = 'lib/citri/dashboard/build/index.html'
+unless File.file?(build_index)
+  raise "gem build aborted: #{build_index} is missing — build the dashboard first " \
+        '(cd frontend && npm ci && npm run build, then copy frontend/build/. to lib/citri/dashboard/build/)'
+end
+
 Gem::Specification.new do |spec|
   spec.name = 'citri-server'
   spec.version = Citri::Dashboard::VERSION
