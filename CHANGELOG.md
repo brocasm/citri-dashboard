@@ -13,7 +13,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Release workflow pushes `citri-server` to RubyGems (idempotent,
   token only as `GEM_HOST_API_KEY` in an ephemeral container).
 
+### Changed
+- Executable renamed `citri-control` → `citri-server`: the `exe/citri-server`
+  binstub, the `Citri::Dashboard::Server` module (was `Control`), `CITRI_SERVER_*`
+  conf keys (was `CITRI_CONTROL_*`), and all `citri-control` paths (runtime
+  dir, socket, audit log). Existing installs re-run `citri-server install` to
+  regenerate the unit/conf with the new names and paths.
+
 ### Fixed
+- Update action no longer reports `install_failed` on engine gems: per-gem
+  install budget raised 180 s → 900 s and `UPDATE_TIMEOUT` to outlive the
+  whole gem list (engine gems compile llama.cpp from source on install).
+  Installed versions are now visible to the running process (gem cache
+  refresh after each install).
 - Gem build now hard-requires `lib/citri/dashboard/build/index.html` (build stays gitignored; the gate prevents shipping a dashboard-less gem).
 - Engine gem versions/update badges resolve gems whose extension lives
   under `ext/citri/engine/`; dashboard update status now uses RubyGems instead

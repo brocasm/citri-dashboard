@@ -215,6 +215,14 @@ class UpdaterTest < Minitest::Test
     end
   end
 
+  def test_install_timeout_budget_covers_a_full_engine_build
+    assert_operator Updater::INSTALL_TIMEOUT_S, :>=, 900,
+                    'engine gems compile llama.cpp from source; 180 s killed them mid-build'
+    assert_operator Citri::Dashboard::Server::UPDATE_TIMEOUT, :>=,
+                    Updater::INSTALL_TIMEOUT_S * 4 + 60,
+                    'UPDATE_TIMEOUT must outlive every gem install + fetch slack'
+  end
+
   def test_default_gems_include_catalog_engine_gems
     Dir.mktmpdir do |root|
       File.write(File.join(root, 'config_qwen4.ru'),
@@ -226,9 +234,9 @@ class UpdaterTest < Minitest::Test
         CITRI_DIR='#{root}'
         CITRI_ALLOWED_HOST='127.0.0.1'
         CITRI_PUBLISHER_URL='http://127.0.0.1:8080'
-        CITRI_CONTROL_SOCKET='#{root}/control.sock'
-        CITRI_CONTROL_TOKEN_FILE='#{root}/token'
-        CITRI_CONTROL_AUDIT_LOG='#{root}/audit.jsonl'
+        CITRI_SERVER_SOCKET='#{root}/control.sock'
+        CITRI_SERVER_TOKEN_FILE='#{root}/token'
+        CITRI_SERVER_AUDIT_LOG='#{root}/audit.jsonl'
         CITRI_CONFIG_DIR='#{root}'
       CONF
       updater = Updater.new(config_dir: conf)
