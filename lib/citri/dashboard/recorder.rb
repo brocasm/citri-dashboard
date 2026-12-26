@@ -3,8 +3,8 @@
 require 'net/http'
 require 'json'
 require 'uri'
-require 'open3'
 require_relative 'config'
+require_relative 'rubygems'
 require_relative '../router/catalog'
 
 module Citri
@@ -43,10 +43,8 @@ module Citri
                      meminfo_path: '/proc/meminfo',
                      rss_kb: -> { parent_process_rss_kb },
                        engine_rss_reader: nil,
-                      mode: 'production',
-                      dashboard_repo: 'brocasm/citri-server',
-                      http_get: ->(url) { github_get(url) },
-                      config_dir: nil,
+                       mode: 'production',
+                       config_dir: nil,
                       rubygems_http_get: ->(url) { rubygems_get(url) })
         raise ArgumentError, 'engine must respond to #observe (citri >= 0.1.4 required)' unless engine.respond_to?(:observe)
 
@@ -61,8 +59,6 @@ module Citri
         @rss_kb = rss_kb
         @engine_rss_reader = engine_rss_reader
         @mode = mode.to_s
-        @dashboard_repo = dashboard_repo
-        @http_get = http_get
         # config_dir: String = use that dir; nil = resolve once lazily from
         # Config.load (deployed .ru files can't be relied on to pass it);
         # false = discovery disabled. Resolved once per Recorder — a new
@@ -471,8 +467,8 @@ module Citri
       end
 
       # Info envelope for the dashboard Info tab: installed gem version, this
-      # gem's version, injected mode, update availability (citri + backends
-      # via RubyGems, dashboard via GitHub) and the backend inventory.
+      # gem's version, injected mode, update availability (citri + backends +
+      # dashboard via RubyGems) and the backend inventory.
       # Never fabricates: unknown stays nil; update checks never raise into
       # the snapshot path and are TTL-cached per key (one fetch per 5 min per
       # key at most, regardless of snapshot/SSE rate). Additive: `backends`
@@ -484,7 +480,7 @@ module Citri
           mode: @mode,
           updates: {
             citri: rubygems_update_status('citri', installed_gem_version),
-            dashboard: update_status(@dashboard_repo, :dashboard)
+            dashboard: rubygems_update_status('citri-server', VERSION)
           },
           backends: backends_info
         }
@@ -504,17 +500,27 @@ module Citri
       # Engine identifier -> gem name by convention:
       #   'Qwen4/RX7900XTX' -> 'citri-qwen4-rx7900xtx'
       #   'MuseGlimmer15/RX7900XTX' -> 'citri-museglimmer15-rx7900xtx'
-      # Installed spec present: accept only if spec.files lists
-      #   lib/citri/engine/<downcased engine>.rb ; absent spec: keep candidate
-      #   (installed nil).
-      def engine_gem(engine)
+      def self.engine_gem_name(engine)
         return nil unless engine.is_a?(String) && !engine.empty?
 
-        candidate = "citri-#{engine.downcase.tr('/', '-')}"
+        "citri-#{engine.downcase.tr('/', '-')}"
+      end
+
+      # Installed spec present: accept only if spec.files lists either
+      #   lib/citri/engine/<downcased engine>.rb or the real ext layout
+      #   ext/citri/engine/<downcased engine>/extconf.rb ; absent spec: keep
+      #   candidate (installed nil).
+      def engine_gem(engine)
+        candidate = self.class.engine_gem_name(engine)
+        return nil unless candidate
+
         spec = find_spec(candidate)
         return candidate unless spec
 
-        spec.files.include?("lib/citri/engine/#{engine.downcase}.rb") ? candidate : nil
+        if spec.files.include?("lib/citri/engine/#{engine.downcase}.rb") ||
+           spec.files.include?("ext/citri/engine/#{engine.downcase}/extconf.rb")
+          candidate
+        end
       rescue StandardError
         nil
       end
@@ -621,92 +627,11 @@ module Citri
         NIL_UPDATE.dup
       end
 
-      # Stdlib Net::HTTP GET of a RubyGems API URL. Hardened: https-only, the
-      # host must be exactly rubygems.org and the path must be the single
-      # /api/v1/gems/<gem>.json endpoint (versions endpoint unused → not
-      # allowlisted). Follows up to 3 redirects, re-validating on every hop.
-      # Raises on anything unexpected; callers rescue.
+      # Delegates to the shared hardened RubyGems client (Task C): https-only,
+      # exact host, exact path allowlist, <= 3 re-validated redirects. Raises on
+      # anything unexpected; callers rescue.
       def rubygems_get(url)
-        uri = validate_rubygems_uri(url)
-        4.times do
-          response = Net::HTTP.start(uri.host, uri.port, use_ssl: true, open_timeout: 5, read_timeout: 5) do |http|
-            request = Net::HTTP::Get.new(uri)
-            request['accept'] = 'application/json'
-            http.request(request)
-          end
-          return response.body.to_s if response.is_a?(Net::HTTPSuccess)
-          if response.is_a?(Net::HTTPRedirection) && response['location']
-            uri = validate_rubygems_uri(URI.join(uri, response['location']))
-            next
-          end
-          raise "rubygems responded #{response.code}"
-        end
-        raise 'too many rubygems redirects'
-      end
-
-      def validate_rubygems_uri(url)
-        uri = URI.parse(url.to_s)
-        raise ArgumentError, 'only https rubygems.org URLs allowed' unless uri.is_a?(URI::HTTPS)
-        raise ArgumentError, 'host must be rubygems.org' unless uri.host == 'rubygems.org'
-        unless uri.path.match?(%r{\A/api/v1/gems/[a-z0-9][a-z0-9._-]*\.json\z}) && uri.query.nil?
-          raise ArgumentError, 'path not a rubygems gem metadata endpoint'
-        end
-
-        uri
-      end
-
-      # available: true when the remote tip differs from the local checkout,
-      # false when identical, nil when it cannot be verified (no local checkout
-      # for a gem, network failure, unexpected payload). latest is the remote
-      # tip sha, checked_at an epoch or nil. Never raises.
-      def update_status(repo, local_kind)
-        key = "#{local_kind}:#{repo}"
-        cached = @update_cache[key]
-        now = @wall_clock.call
-        return cached[:result] if cached && now - cached[:at] < UPDATE_TTL_S
-
-        result = check_repo_updates(repo, local_kind)
-        @update_cache[key] = { at: now, result: result }
-        result
-      rescue StandardError
-        # Cache failures too: a failing fallback fetch must not retry per snapshot.
-        @update_cache[key] = { at: @wall_clock.call, result: NIL_UPDATE.dup }
-        NIL_UPDATE.dup
-      end
-
-      # Version-based availability, which works on gem installs (no .git):
-      # FIRST try GET /repos/#{repo}/releases/latest and compare its tag_name
-      # (leading 'v' stripped, semver compared numerically) against the
-      # installed version — VERSION for dashboard (citri goes through
-      # RubyGems in build_info). Both parseable → available = (latest >
-      # installed); installed
-      # version nil/unparseable → available: nil (never fabricate). If the
-      # releases fetch fails (exception, 403/404, no tag_name), FALL BACK to
-      # the existing commit-sha comparison via local_head. `latest` is the
-      # release tag name when using releases, the remote sha when falling back.
-      # Never raises: update_status rescues around this.
-      def check_repo_updates(repo, local_kind)
-        release = begin
-          data = JSON.parse(@http_get.call("https://api.github.com/repos/#{repo}/releases/latest"))
-          data.is_a?(Hash) ? data['tag_name'] : nil
-        rescue StandardError
-          nil
-        end
-        if release.is_a?(String) && !release.empty?
-          latest_v = parse_version(release)
-          installed = parse_version(VERSION)
-          if latest_v && installed
-            return { available: (latest_v <=> installed) == 1, latest: release,
-                     checked_at: @wall_clock.call.to_f.round(3) }
-          end
-        end
-
-        data = JSON.parse(@http_get.call("https://api.github.com/repos/#{repo}/commits?per_page=1"))
-        sha = data.is_a?(Array) && data.first.is_a?(Hash) ? data.first['sha'] : nil
-        return NIL_UPDATE.dup unless sha.is_a?(String) && !sha.empty?
-
-        local = local_head(local_kind)
-        { available: local ? local != sha : nil, latest: sha, checked_at: @wall_clock.call.to_f.round(3) }
+        RubyGems.get(url)
       end
 
       # Parse 'v1.2.3' / '1.2' into [1, 2, 3] / [1, 2]; nil when not semver-ish.
@@ -716,55 +641,6 @@ module Citri
         return nil if parts.empty? || parts.any? { |p| !p.match?(/\A\d+\z/) }
 
         parts.map(&:to_i).then { |v| v + [0] * (3 - v.length) }.first(3)
-      end
-
-      # Local checkout tip for the dashboard sha comparison: nil when the
-      # repo is not a git checkout (a gem install has no commit to compare),
-      # so `available` stays nil instead of being fabricated. local_kind is
-      # kept for existing test stubs; only :dashboard is used now.
-      def local_head(local_kind)
-        return nil unless local_kind == :dashboard
-
-        root = File.expand_path('../../..', __dir__)
-        return nil unless root && File.directory?(File.join(root, '.git'))
-
-        out, _status = Open3.capture2('git', '-C', root, 'rev-parse', 'HEAD')
-        sha = out.to_s.strip
-        sha.empty? ? nil : sha
-      rescue StandardError
-        nil
-      end
-
-      # Stdlib Net::HTTP GET of a GitHub API URL. Hardened: https-only, the
-      # host must be api.github.com and the path must stay under /repos/<repo>/.
-      # Follows up to 3 redirects (301/302/307/308), re-validating the same
-      # rules on every hop (renamed repos answer 301). Raises on anything
-      # unexpected; callers rescue.
-      def github_get(url)
-        uri = validate_github_uri(url)
-        4.times do
-          response = Net::HTTP.start(uri.host, uri.port, use_ssl: true, open_timeout: 5, read_timeout: 5) do |http|
-            request = Net::HTTP::Get.new(uri)
-            request['accept'] = 'application/vnd.github+json'
-            http.request(request)
-          end
-          return response.body.to_s if response.is_a?(Net::HTTPSuccess)
-          if response.is_a?(Net::HTTPRedirection) && response['location']
-            uri = validate_github_uri(URI.join(uri, response['location']))
-            next
-          end
-          raise "github responded #{response.code}"
-        end
-        raise 'too many github redirects'
-      end
-
-      def validate_github_uri(url)
-        uri = URI.parse(url.to_s)
-        raise ArgumentError, 'only https api.github.com URLs allowed' unless uri.is_a?(URI::HTTPS)
-        raise ArgumentError, 'host must be api.github.com' unless uri.host == 'api.github.com'
-        raise ArgumentError, 'path not under /repos/' unless uri.path.start_with?('/repos/')
-
-        uri
       end
 
       def int_value(value, default)

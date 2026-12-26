@@ -1,11 +1,22 @@
 # Changelog
 
 All notable changes to this project are documented in this file.
-
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
+
+### Added
+- Info tab update button: manually install available updates for the
+  dashboard, `citri` and catalog backends from RubyGems (SHA-256 verified), then
+  restart the service; no background auto-update.
+- Release workflow pushes `citri-server` to RubyGems (idempotent,
+  token only as `GEM_HOST_API_KEY` in an ephemeral container).
+
+### Fixed
+- Engine gem versions/update badges resolve gems whose extension lives
+  under `ext/citri/engine/`; dashboard update status now uses RubyGems instead
+  of the rate-limited GitHub API.
 
 ## v0.1.6 — 2026-12-26
 

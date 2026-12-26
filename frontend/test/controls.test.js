@@ -355,3 +355,86 @@ test('setSetting failure surfaces an error and keeps prior settings', async () =
   assert.ok(core.state.settingsError, 'a settings error is surfaced');
   assert.deepEqual(core.state.settings, { busy_strict: false, auto_switch: false }, 'prior settings kept');
 });
+
+// --- update() (info-update-release Task C) ----------------------------------
+
+// Fetcher for update tests: routes /control/action with a configurable
+// response or rejection; /control/status always resolves.
+function updateFetcher({ actionResponse = { ok: true, status: 200 }, reject = false } = {}) {
+  const calls = [];
+  return {
+    calls,
+    fn(url, init) {
+      calls.push({ url, init });
+      if (url === '/control/action') {
+        if (reject) return Promise.reject(new Error('connection lost'));
+        return Promise.resolve(actionResponse);
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) });
+    }
+  };
+}
+
+test('update() POSTs {action:update, confirm:true} with JSON content type and sets busy while in flight', async () => {
+  const fetcher = updateFetcher();
+  const clock = fakeClock();
+  const core = createControlsCore({
+    fetchImpl: fetcher.fn, now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer
+  });
+  core.start();
+  const p = core.update();
+  assert.equal(core.state.busy, true);
+  assert.equal(core.state.pendingKind, 'update');
+  assert.equal(core.state.updateMessage, null);
+  await p;
+  const post = fetcher.calls.find((c) => c.url === '/control/action');
+  assert.ok(post, 'a POST to /control/action was sent');
+  assert.equal(post.init.method, 'POST');
+  assert.equal(post.init.headers['content-type'], 'application/json');
+  assert.deepEqual(JSON.parse(post.init.body), { action: 'update', confirm: true });
+  assert.equal(core.state.busy, false);
+  assert.equal(core.state.pendingKind, null);
+  assert.equal(core.state.updateMessage, 'Update installed — service restarting');
+  // refresh ran after the update (status re-read)
+  assert.ok(fetcher.calls.filter((c) => c.url === '/control/status').length >= 2);
+});
+
+test('update() non-2xx response shows the failure message without touching error', async () => {
+  const fetcher = updateFetcher({ actionResponse: { ok: false, status: 500 } });
+  const clock = fakeClock();
+  const core = createControlsCore({
+    fetchImpl: fetcher.fn, now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer
+  });
+  core.start();
+  await core.update();
+  assert.equal(core.state.updateMessage, 'Update failed — see the service log');
+  assert.equal(core.state.error, null, 'update never touches error (ControlsView unaffected)');
+  assert.equal(core.state.daemonDown, false);
+});
+
+test('update() fetch rejection shows the restarting message and never throws', async () => {
+  const fetcher = updateFetcher({ reject: true });
+  const clock = fakeClock();
+  const core = createControlsCore({
+    fetchImpl: fetcher.fn, now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer
+  });
+  core.start();
+  await core.update(); // must not throw
+  assert.equal(core.state.updateMessage, 'Update requested — service restarting; reconnecting…');
+  assert.equal(core.state.busy, false);
+  assert.equal(core.state.error, null);
+});
+
+test('update() while busy is skipped: no second POST', async () => {
+  const fetcher = updateFetcher();
+  const clock = fakeClock();
+  const core = createControlsCore({
+    fetchImpl: fetcher.fn, now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer
+  });
+  core.start();
+  const p1 = core.update();
+  const p2 = core.update(); // overlapping: ignored
+  await Promise.all([p1, p2]);
+  const posts = fetcher.calls.filter((c) => c.url === '/control/action');
+  assert.equal(posts.length, 1, 'exactly one POST');
+});

@@ -116,7 +116,7 @@
       </Tabs.Content>
 
       <Tabs.Content value="info" class="pt-4">
-        <InfoView info={live.snapshot ? live.snapshot.info : null} engine={live.snapshot ? live.snapshot.engine : null} />
+        <InfoView info={live.snapshot ? live.snapshot.info : null} engine={live.snapshot ? live.snapshot.engine : null} controls={controls} />
       </Tabs.Content>
     </Tabs.Root>
   </div>

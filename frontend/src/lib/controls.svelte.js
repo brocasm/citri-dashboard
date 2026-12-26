@@ -11,6 +11,7 @@ export function createControls() {
   let daemonDown = $state(false);
   let settings = $state(null);
   let settingsError = $state(null);
+  let updateMessage = $state(null);
 
   const core = createControlsCore({
     onChange: (state) => {
@@ -22,6 +23,7 @@ export function createControls() {
       daemonDown = state.daemonDown;
       settings = state.settings;
       settingsError = state.settingsError;
+      updateMessage = state.updateMessage;
     }
   });
 
@@ -50,10 +52,14 @@ export function createControls() {
     get settingsError() {
       return settingsError;
     },
+    get updateMessage() {
+      return updateMessage;
+    },
     start: () => core.start(),
     stop: () => core.stop(),
     refresh: () => core.refresh(),
     action: (kind, backend) => core.action(kind, backend),
+    update: () => core.update(),
     loadSettings: () => core.loadSettings(),
     setSetting: (name, value) => core.setSetting(name, value)
   };

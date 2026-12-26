@@ -12,6 +12,7 @@ require 'fileutils'
 require 'openssl'
 require 'tempfile'
 require 'rbconfig'
+require_relative 'updater'
 require 'citri/router'
 require 'rackup'
 require 'rackup/handler/webrick'
@@ -24,18 +25,22 @@ module Citri
     # straight to the router supervisor — no privileged helpers anywhere (P5).
     module Control
       BACKENDS = { 'qwen4' => 'citri-qwen4.service', 'muse' => 'citri-muse.service' }.freeze
-      ACTIONS = %w[status start stop restart switch].freeze
-      MUTATING = %w[start stop restart switch].freeze
-      CONFIRM_REQUIRED = %w[stop restart switch].freeze
+      ACTIONS = %w[status start stop restart switch update].freeze
+      MUTATING = %w[start stop restart switch update].freeze
+      CONFIRM_REQUIRED = %w[stop restart switch update].freeze
       MAX_LINE = 4096
       # P5 hotfix 8: the wall-clock budgets must cover a full engine boot
       # (40-60 s observed in prod). One constant so the daemon ActionGuard
       # and the DaemonBridge read deadline never disagree.
       ACTION_TIMEOUT = 300
+      # Manual update budget (info-update-release): under the DaemonBridge
+      # 300 s read deadline so a hung update is reported as timeout, not a
+      # bridge timeout.
+      UPDATE_TIMEOUT = 240
       # Supervisor codes are part of the daemon vocabulary (W3-T2): the
       # SupervisorRunner adapter carries them through on failed actions.
       CODES = %w[invalid_request invalid_action invalid_backend bad_token busy timeout
-                 spawn_failed stop_failed start_failed unknown_error
+                 spawn_failed stop_failed start_failed update_failed unknown_error
                  engine_exited model_not_loaded port_exhausted restart_limit restart_refused].freeze
       AUDIT_KEYS = %w[ts action backend unit result code exit_status duration_ms error token_ok].freeze
 
@@ -50,13 +55,17 @@ module Citri
 
       class Daemon
         def initialize(socket_path:, token_path:, audit_path:, runner: nil,
-                     logger: $stderr, guard: ACTION_TIMEOUT)
+                     logger: $stderr, guard: ACTION_TIMEOUT, updater: nil, on_restart: nil)
           @socket_path = socket_path
           @token_path = token_path
           @audit_path = audit_path
           @runner = runner
           @logger = logger
           @guard = guard
+          @updater = updater
+          @on_restart = on_restart
+          @restart_pending = false
+          @restart_mutex = Mutex.new
           @mutex = Mutex.new
           @audit_mutex = Mutex.new
           @audit_recent = []
@@ -124,6 +133,7 @@ module Citri
 
           reply = handle_request(line)
           conn.write("#{JSON.generate(reply)}\n")
+          maybe_restart
         rescue StandardError => e
           warn("control connection error: #{e.class}: #{e.message}")
           conn.write(%({"ok":false,"code":"unknown_error"}\n))
@@ -153,7 +163,10 @@ module Citri
           end
 
           backend = req['backend']
-          if action != 'status' && !(backend.is_a?(String) && BACKENDS.key?(backend))
+          # `update` needs no backend (the server owns the gem list); any
+          # backend field on it is ignored. Other non-status actions require
+          # an allowlisted backend.
+          if action != 'status' && action != 'update' && !(backend.is_a?(String) && BACKENDS.key?(backend))
             audit(req, 'invalid_backend', token_ok: true)
             return error_reply(req, 'invalid_backend')
           end
@@ -175,7 +188,7 @@ module Citri
             return error_reply(req, 'busy')
           end
           begin
-            run_mutating_action(req, action, backend)
+            action == 'update' ? run_update(req) : run_mutating_action(req, action, backend)
           ensure
             @mutex.unlock
           end
@@ -249,6 +262,61 @@ module Citri
           when 'stop' then simple_action(req, 'stop', backend, unit)
           when 'switch' then switch_action(req, backend, unit)
           end
+        end
+
+        # Manual update (info-update-release): the server-owned gem list runs
+        # inside the busy lock under UPDATE_TIMEOUT. Success marks @restart_pending
+        # (the reply is written first, then on_restart fires once); any failure
+        # answers update_failed/timeout with a truncated error and no restart.
+        # No token, URL or path in audit/reply; the installed list is never audited.
+        def run_update(req)
+          started = monotonic_ms
+          result = begin
+            ActionGuard.call(UPDATE_TIMEOUT, nil) { (@updater || Updater.new).update }
+          rescue ActionGuard::TimedOut
+            raise TimeoutError
+          end
+          duration = monotonic_ms - started
+          if result.is_a?(Hash) && result[:ok]
+            @restart_mutex.synchronize { @restart_pending = true }
+            audit(req, 'ok', token_ok: true, duration_ms: duration)
+            return { 'ok' => true, 'action' => 'update', 'restart' => true,
+                     'installed' => Array(result[:installed]).map { |e| { 'gem' => e[:gem], 'version' => e[:version] } } }
+          end
+
+          failed = result.is_a?(Hash) ? result[:failed] : nil
+          gem = failed.is_a?(Hash) ? failed[:gem] : nil
+          code = failed.is_a?(Hash) ? failed[:code] : 'update_failed'
+          error = "#{gem}: #{code}"
+          audit(req, 'update_failed', token_ok: true, duration_ms: duration, error: trunc(error))
+          error_reply(req, 'update_failed', error: "update failed: #{gem} (#{code})")
+        rescue TimeoutError
+          audit(req, 'timeout', token_ok: true, duration_ms: monotonic_ms - started)
+          error_reply(req, 'timeout')
+        rescue StandardError => e
+          audit(req, 'update_failed', token_ok: true, error: trunc(e.message))
+          error_reply(req, 'update_failed', error: e.message[0, 200])
+        end
+
+        # After a successful reply is on the wire, fire on_restart exactly once
+        # (systemd Restart=always brings the process back with the new gems).
+        # A failed reply write never reaches here: gems stay installed side by
+        # side and the next start uses them.
+        def maybe_restart
+          fire = @restart_mutex.synchronize do
+            return false unless @restart_pending
+
+            @restart_pending = false
+            true
+          end
+          return false unless fire
+          return false unless @on_restart
+
+          @on_restart.call
+          true
+        rescue StandardError => e
+          warn("control restart failed: #{e.class}: #{e.message}")
+          false
         end
 
         def start_or_restart(req, action, backend, unit)
@@ -560,9 +628,15 @@ module Citri
           supervisor ||= supervisor_factory&.call(conf) ||
                         SupervisorRunner.new(production_supervisor(conf))
           runner = supervisor.is_a?(SupervisorRunner) ? supervisor : SupervisorRunner.new(supervisor)
+          # Manual update (info-update-release): after a successful update reply,
+          # the monolith exits (TERM) and systemd Restart=always restarts it with
+          # the newly installed gems. Only blocking production mode wires this;
+          # --port 0 / ephemeral / test serve never self-kills.
+          on_restart = async ? nil : -> { Thread.new { sleep 1; Process.kill('TERM', Process.pid) } }
           daemon = daemon_factory&.call(paths, runner, stderr) ||
                    Daemon.new(socket_path: paths[:socket_path], token_path: paths[:token_path],
-                              audit_path: paths[:audit_path], runner: runner, logger: stderr)
+                              audit_path: paths[:audit_path], runner: runner, logger: stderr,
+                              on_restart: on_restart)
           daemon_thread = Thread.new { daemon.serve_thread }
           wait_for_socket(paths[:socket_path], daemon_thread)
           # P5 hotfix 7 (gpu-box prod crash): the daemon keeps the runner,

@@ -161,3 +161,23 @@ jobs:
                 -e TAG="$tag" -e GITEA_TOKEN -e GITEA_API_URL -e GITEA_REPO \
                 -e GITHUB_TOKEN -e GITHUB_REPO \
                 node:22 bash -c 'set -euo pipefail; tar xf -; node scripts/publish-release.mjs'
+
+      - name: push gem to RubyGems
+        env:
+          RUBYGEMS_TOKEN: ${{ secrets.RUBYGEMS_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag=$(cat release-version.txt)
+          version="${tag#v}"
+          tar cf - release-assets/citri-server.gem | docker run -i --rm -w /work \
+            -e VERSION="$version" -e RUBYGEMS_TOKEN ruby:3.3 bash -c '
+              set -euo pipefail
+              tar xf -
+              ruby -rnet/http -rjson -e "
+                res = Net::HTTP.get_response(URI(%q(https://rubygems.org/api/v1/versions/citri-server.json)))
+                published = res.is_a?(Net::HTTPSuccess) &&
+                            JSON.parse(res.body).any? { |v| v[%q(number)] == ENV[%q(VERSION)] }
+                exit(published ? 0 : 1)
+              " && { echo "v$VERSION already on RubyGems — skipping push"; exit 0; }
+              GEM_HOST_API_KEY="$RUBYGEMS_TOKEN" gem push release-assets/citri-server.gem
+            ' >&2

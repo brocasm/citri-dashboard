@@ -143,6 +143,14 @@ export function updateBadge(update) {
 export function infoValue(value) {
   return typeof value === 'string' && value.length > 0 ? value : EM_DASH;
 }
+// True when any component reports an available update (boolean true only).
+export function hasUpdates(info) {
+  if (!info || typeof info !== 'object') return false;
+  const u = info.updates && typeof info.updates === 'object' ? info.updates : {};
+  if ((u.citri && u.citri.available === true) || (u.dashboard && u.dashboard.available === true)) return true;
+  const list = Array.isArray(info.backends) ? info.backends : [];
+  return list.some((b) => b && b.updates && b.updates.available === true);
+}
 
 // snapshot.info.backends -> table rows + active index. Missing/malformed ->
 // empty view (no throw, no fabrication). Badge variant comes only from

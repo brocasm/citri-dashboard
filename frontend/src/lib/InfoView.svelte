@@ -1,7 +1,7 @@
 <script>
-  import { EM_DASH, backendsView, infoValue, updateBadge } from '#lib/derive.js';
+  import { EM_DASH, backendsView, hasUpdates, infoValue, updateBadge } from '#lib/derive.js';
 
-  let { info = null, engine = null } = $props();
+  let { info = null, engine = null, controls = null } = $props();
 
   const updates = $derived(info ? info.updates : null);
   const citriUpdate = $derived(updateBadge(updates ? updates.citri : null));
@@ -11,6 +11,8 @@
   const backends = $derived(backendsView(info));
   const rows = $derived(backends.rows);
   let picked = $state(null);
+  let confirming = $state(false);
+  const canUpdate = $derived(hasUpdates(info) && controls !== null && !controls.busy);
   const selectedName = $derived(
     picked && rows.some((r) => r.name === picked)
       ? picked
@@ -77,5 +79,21 @@
       </div>
     {/if}
   </div>
+  <div class="card update-card">
+    <div class="label">Update</div>
+    <button type="button" class="btn success" disabled={!canUpdate}
+            onclick={() => { confirming = true; }}>Update</button>
+    {#if confirming}
+      <div class="inline-confirm" role="alertdialog" aria-labelledby="info-update-confirm-title">
+        <p id="info-update-confirm-title">Install available updates for the dashboard, core and backends, then restart the service? Active requests may be interrupted.</p>
+        <div class="btn-row">
+          <button type="button" class="ui-btn" onclick={() => { confirming = false; }}>Cancel</button>
+          <button type="button" class="btn danger" id="info-update-confirm-go"
+                  onclick={() => { confirming = false; controls.update().catch(() => {}); }}>Confirm update</button>
+        </div>
+      </div>
+    {/if}
+    <p class="side-line" role="status" aria-live="polite">{controls ? controls.updateMessage : null}</p>
+  </div>
 </section>
-<p class="side-line">Update status is checked on the server (5-minute cache): gems against RubyGems, the dashboard against GitHub releases; unknown when it cannot be verified.</p>
+<p class="side-line">Update status is checked on the server (5-minute cache): gems and the dashboard against RubyGems; unknown when it cannot be verified. Update installs from RubyGems after verifying SHA-256, then restarts the service.</p>
