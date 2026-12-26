@@ -144,6 +144,31 @@ export function infoValue(value) {
   return typeof value === 'string' && value.length > 0 ? value : EM_DASH;
 }
 
+// snapshot.info.backends -> table rows + active index. Missing/malformed ->
+// empty view (no throw, no fabrication). Badge variant comes only from
+// updateBadge (whitelist).
+export function backendsView(info) {
+  const list = info && Array.isArray(info.backends) ? info.backends : [];
+  const rows = [];
+  for (const b of list) {
+    if (!b || typeof b.name !== 'string' || b.name.length === 0) continue;
+    const badge = updateBadge(b.updates);
+    const latest = b.updates && typeof b.updates.latest === 'string' && b.updates.latest.length > 0
+      ? b.updates.latest : EM_DASH;
+    rows.push({
+      name: b.name,
+      engine: infoValue(b.engine),
+      gem: infoValue(b.gem),
+      installed: infoValue(b.installed),
+      latest,
+      active: b.active === true,
+      variant: badge.variant,
+      updateLabel: badge.label
+    });
+  }
+  return { rows, activeIndex: rows.findIndex((r) => r.active) };
+}
+
 export function finishVariant(finish) {
   return FINISH_VARIANT[finish] || 'secondary';
 }

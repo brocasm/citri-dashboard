@@ -6,7 +6,7 @@ import {
   fmt, fmtInt, fmtCount, agg, timeLabel, finishVariant, finishLabel,
   prefillInfo, prefillTiming, elapsedAnchor, decodeInfo, contextInfo, pct, totalsView, draftsView,
   finishCounts, statsRow, mapRequestRow, filterRequests, searchRequests,
-  progressbarAttrs, phaseLabel, tweenDuration, ramInfo, updateBadge, infoValue, TRANSPORT_LABELS,
+  progressbarAttrs, phaseLabel, tweenDuration, ramInfo, updateBadge, infoValue, backendsView, TRANSPORT_LABELS,
   STATE_VARIANT, FINISH_VARIANT,
   EM_DASH, PLACEHOLDER_ROW_MESSAGES
 } from '../src/lib/derive.js';
@@ -413,4 +413,52 @@ test('infoValue: non-empty strings pass through, everything else → —', () =>
   assert.equal(infoValue(null), EM_DASH);
   assert.equal(infoValue(undefined), EM_DASH);
   assert.equal(infoValue(42), EM_DASH);
+});
+
+test('backendsView: full payload maps rows, badge from updateBadge, activeIndex', () => {
+  const info = { backends: [
+    { name: 'muse', engine: 'MuseGlimmer15/RX7900XTX', gem: 'citri-museglimmer15-rx7900xtx',
+      installed: '0.4.1', active: false, updates: { available: false, latest: '0.4.1', checked_at: 1 } },
+    { name: 'qwen4', engine: 'Qwen4/RX7900XTX', gem: 'citri-qwen4-rx7900xtx',
+      installed: '0.1.4', active: true, updates: { available: true, latest: '0.1.5', checked_at: 1 } }
+  ] };
+  assert.deepEqual(backendsView(info), {
+    rows: [
+      { name: 'muse', engine: 'MuseGlimmer15/RX7900XTX', gem: 'citri-museglimmer15-rx7900xtx',
+        installed: '0.4.1', latest: '0.4.1', active: false, variant: 'success', updateLabel: 'up to date' },
+      { name: 'qwen4', engine: 'Qwen4/RX7900XTX', gem: 'citri-qwen4-rx7900xtx',
+        installed: '0.1.4', latest: '0.1.5', active: true, variant: 'warning', updateLabel: 'update available' }
+    ],
+    activeIndex: 1
+  });
+});
+
+test('backendsView: no active row → activeIndex -1; updateBadge parity', () => {
+  const { rows, activeIndex } = backendsView({ backends: [
+    { name: 'a', updates: { available: true, latest: '2.0.0' } },
+    { name: 'b', updates: { available: false, latest: '1.0.0' } },
+    { name: 'c', updates: { available: null, latest: null } }
+  ] });
+  assert.equal(activeIndex, -1);
+  assert.deepEqual(rows.map((r) => [r.variant, r.updateLabel]), [
+    ['warning', 'update available'], ['success', 'up to date'], ['secondary', 'unknown']
+  ]);
+});
+
+test('backendsView: missing/invalid fields → —; malformed update → unknown', () => {
+  const { rows } = backendsView({ backends: [
+    { name: 'x', engine: null, gem: '', installed: 42, updates: { latest: '' } },
+    { name: 'y', updates: 'not-an-object' }
+  ] });
+  assert.deepEqual(rows[0], { name: 'x', engine: EM_DASH, gem: EM_DASH, installed: EM_DASH,
+    latest: EM_DASH, active: false, variant: 'secondary', updateLabel: 'unknown' });
+  assert.equal(rows[1].latest, EM_DASH);
+  assert.equal(rows[1].variant, 'secondary');
+});
+
+test('backendsView: missing/malformed info → empty view, no throw', () => {
+  for (const bad of [null, undefined, {}, { backends: null }, { backends: 'x' }, { backends: [] },
+                    { backends: [null, { name: '' }, { name: 42 }, {}] }]) {
+    assert.deepEqual(backendsView(bad), { rows: [], activeIndex: -1 });
+  }
 });
