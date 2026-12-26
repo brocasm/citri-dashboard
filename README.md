@@ -118,6 +118,15 @@ only; every other route requires the Bearer or the session cookie.
 
 ## Installation
 
+Primary (published to RubyGems by the release workflow):
+
+```sh
+gem install citri-server
+```
+
+Fallback — GitHub release assets (same gem, pinned to the latest release or a
+version):
+
 ```sh
 gem install https://github.com/brocasm/citri-server/releases/latest/download/citri-server.gem
 ```
@@ -129,9 +138,7 @@ gem install https://github.com/brocasm/citri-server/releases/download/v0.1.0/cit
 ```
 
 Requires Ruby >= 3.2 and `rack ~> 3.0`. The gem ships the dashboard static
-build; no local Node build step is needed. The gem is not published to
-RubyGems.org (yet), so a Gemfile `gem 'citri-server'` will not resolve
-from RubyGems.
+build; no local Node build step is needed.
 
 ## Usage
 
@@ -348,6 +355,13 @@ release bodies are promoted from it, never model-generated. GitHub Apps/Actions
 are not involved: GitHub release objects are mirrored via the GitHub API by the
 Gitea workflow. Every push to `main` creates a release; there is no "merge
 without release".
+
+After the Gitea/GitHub release assets are published, the same workflow pushes
+`citri-server.gem` to RubyGems using the Gitea Actions secret `RUBYGEMS_TOKEN`
+as `GEM_HOST_API_KEY` inside an ephemeral `ruby:3.3` container; the push is
+idempotent per version (already-published versions are skipped) and the token
+is CI-only, never stored on servers. The first merge after the secret exists
+is the RubyGems publish gate — an irreversible public version.
 
 Production (gpu-box) keeps building from source in the `live` checkout —
 `git pull` no longer brings the build, so run the frontend build before

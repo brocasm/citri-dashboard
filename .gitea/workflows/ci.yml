@@ -37,4 +37,4 @@ jobs:
         run: |
           set -euo pipefail
           tar cf - --exclude=.git --exclude=frontend/node_modules --exclude=frontend/build . \
-            | docker run -i --rm -w /work node:22 bash -c "tar xf - && node --test scripts/release-notes.test.mjs scripts/publish-release.test.mjs"
+            | docker run -i --rm -w /work node:22 bash -c "tar xf - && node --test scripts/release-notes.test.mjs scripts/publish-release.test.mjs scripts/release-workflow.test.mjs"
