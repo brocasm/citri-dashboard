@@ -21,6 +21,12 @@ module Citri
       BACKOFF = [2, 5, 10].freeze
       LOG_TAIL_BYTES = 2048
       FORBIDDEN_RESTART_RE = /model not found|draft not found/i
+      # A dying engine can hold its GPU memory for tens of seconds past TERM
+      # (WEBrick graceful shutdown unloading ~18 GB of weights). The next
+      # engine's boot-time memory planner must not see that memory, so a
+      # stop waits for the real exit and escalates to KILL after TERM_GRACE.
+      TERM_GRACE = 15
+      TERM_DEADLINE = 90
 
       attr_writer :prober, :sleep, :reserve, :spawn
 
@@ -78,9 +84,8 @@ module Citri
         return { ok: false, code: 'invalid_backend', error: "unknown backend #{backend.inspect}" } unless entry
         return { ok: true, code: nil } if entry[:state] == 'stopped'
 
-        kill_child(backend)
+        terminate(backend)
         @mutex.synchronize { entry[:state] = 'stopped' }
-        reap_thread(backend)&.join(2)
         { ok: true, code: nil }
       end
 
@@ -108,8 +113,7 @@ module Citri
           return { ok: false, code: 'restart_refused', error: 'abort-class exit: not restarted' }
         end
 
-        kill_child(backend)
-        reap_thread(backend)&.join(2)
+        terminate(backend)
         @mutex.synchronize do
           entry[:state] = 'restarting'
           entry[:attempts] += 1
@@ -216,8 +220,7 @@ module Citri
 
           # Not ready: the child is dead (engine_exited) or alive (timeout).
           pid = entry[:pid]
-          kill_child(backend)
-          reap_thread(backend)&.join(2)
+          terminate(backend)
           @mutex.synchronize do
             entry[:state] = 'failed'
             entry[:code] = result[:code]
@@ -340,6 +343,35 @@ module Citri
         rescue StandardError
           nil
         end
+      end
+
+      # TERM the child, wait for the real exit, escalate to KILL after
+      # TERM_GRACE, give up (state still advances) at TERM_DEADLINE. VRAM is
+      # released at child death; `switch`/`restart` must not spawn the next
+      # engine before that (muse 0.3.2 aborts boot when free VRAM is short).
+      def terminate(backend)
+        entry = @engines[backend]
+        pid = entry && entry[:pid]
+        return unless pid
+
+        kill_child(backend)
+        started = @clock.call
+        killed = false
+        until child_dead?(backend)
+          elapsed = @clock.call - started
+          break if elapsed >= TERM_DEADLINE
+
+          if !killed && elapsed >= TERM_GRACE
+            begin
+              @kill.call(pid, 'KILL')
+            rescue StandardError
+              nil
+            end
+            killed = true
+          end
+          @sleep.call(POLL_SECONDS)
+        end
+        reap_thread(backend)&.join(2)
       end
 
       # Kill a child spawned during a failed reserve attempt (best-effort).
