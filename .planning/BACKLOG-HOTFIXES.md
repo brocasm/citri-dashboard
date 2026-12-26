@@ -92,6 +92,14 @@ Règle PO (2026-12-24) : **un seul enfant coding-local à la fois** ; toute dema
   - Monorepo : le build est copié dans `lib/citri/dashboard/build/` — le SW doit être émis par le build SvelteKit et copié avec.
 - **Attendu** : investigation (options SvelteKit vs vite-plugin-pwa) + implémentation si validée PO. Tâche non planifiée (backlog, à dispatcher en série après T10).
 
+### HF23 — Rotation des logs engine (`engine-*.log`)
+- **Constat** (2026-12-26, incident muse switch) : le supervisor ouvre `CITRI_DIR/logs/engine-<backend>.log` en append sans limite — `engine-muse.log` 31 Mo / 381 k lignes, `engine-qwen4.log` 22 Mo. Chaque boot moteur redump le loader GGUF complet (~10 k lignes de tokens). Disque cachyos-ia à 98 % (55 Go libres sur 1,9 To) — pas urgent, mais croissance non bornée.
+- **Pistes** :
+  - Rotation au spawn : `log_io` lambda renomme l'ancien `.log` en `.log.1` (ou `.log.<ts>`) avant d'ouvrir le nouveau, garde N=2 rotations, supprime au-delà.
+  - Ou copytruncate périodique côté systemd-tmpfiles/logrotate (mais logrotate enverrait SIGHUP au ruby : à éviter).
+  - Alternative gem: `logger-rotate` — non, stdlib `Logger` avec `shift_age`/`shift_size` suffit (rung 3-4 : `Logger.new(path, 5, 10*1024**2)`).
+- **Attendu** : rotation native dans `production_supervisor#log_io` (rung stdlib, zéro dépendance) + test (fakes : fichier ouvert, renommé, purgé). À dispatcher en série après HF22.
+
 ## Arbitrages PO 2026-12-24 (voir 06-PLAN.md pour le détail)
 
 - HF14: implémenter auto-switch (~20 lignes) — pas de toggle fantôme.
