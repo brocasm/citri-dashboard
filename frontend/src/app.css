@@ -275,6 +275,14 @@ html[data-theme="light"] {
     border-left: 4px solid var(--info); background: var(--card); border-radius: 2px;
   }
   .settings-section h2 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
+
+  /* Backends info card (single full-width card in the info grid). */
+  .card.backends-card { grid-column: 1 / -1; }
+  .backends-card .tabs { margin-top: 8px; }
+  .backends-card table { margin-top: 10px; }
+  .backends-card tbody tr.selected th,
+  .backends-card tbody tr.selected td { background: var(--bg); }
+  .backends-card tbody tr.selected th { color: var(--info); }
 }
 
 /* Reduced motion: no transitions/animations anywhere (UI-SPEC §7). */
