@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>HF16 preview — Live cards</title>
+<link rel="stylesheet" href="app.compiled.css">
+<style>
+  /* ---- HF16 proposal additions (preview only) ---- */
+  .card .value.main { font-size: 20px; font-weight: 700; line-height: 1.2; margin-top: 2px; }
+  .card .value.main small { font-size: 11px; font-weight: 400; color: var(--muted); }
+  .side-line { color: var(--muted); font-size: 11px; margin: 6px 0 0; }
+  .side-line b { color: var(--fg); font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <!-- ============ AVANT : markup actuel LiveView.svelte L70-107 ============ -->
+  <h2 style="font-size:11px;text-transform:uppercase;letter-spacing:.16em;color:var(--info)">AVANT — Live cards actuelles</h2>
+  <section class="grid cards" aria-label="Key indicators">
+    <div class="card"><div class="label">Model</div><div class="value wrap">Qwen3-Coder-30B-A3B</div></div>
+    <div class="card"><div class="label">tok/s (live)</div><div class="value num">42.7</div></div>
+    <div class="card"><div class="label">Requests kept</div><div class="value num">128 / 342</div></div>
+    <div class="card"><div class="label">Wall time</div><div class="value wrap num">mean 4.21 s · last 3.87 s</div></div>
+    <div class="card"><div class="label">Decode tok/s</div><div class="value wrap num">mean 38.2 · p95 44.9 tok/s</div></div>
+    <div class="card"><div class="label">Prompt tok/s</div><div class="value wrap num">mean 612.4 · last 598.1</div></div>
+    <div class="card"><div class="label">Drafts (acc/offered)</div><div class="value wrap num">1 284 / 2 907</div></div>
+    <div class="card"><div class="label">RAM available</div><div class="value wrap num">61.2 GiB · 78%</div></div>
+    <div class="card"><div class="label">Engine process RAM</div><div class="value num">1 204 MiB</div></div>
+  </section>
+
+  <!-- ============ APRÈS : hiérarchie + carte RAM combinée ============ -->
+  <h2 style="font-size:11px;text-transform:uppercase;letter-spacing:.16em;color:var(--info);margin-top:32px">APRÈS — hiérarchie valeur principale + side-line, carte RAM combinée</h2>
+  <section class="grid cards" aria-label="Key indicators">
+    <div class="card"><div class="label">Model</div><div class="value wrap">Qwen3-Coder-30B-A3B</div></div>
+    <div class="card"><div class="label">tok/s (live)</div><div class="value main num">42.7 <small>tok/s</small></div></div>
+    <div class="card"><div class="label">Requests kept</div><div class="value main num">128 <small>/ 342 kept</small></div></div>
+    <div class="card">
+      <div class="label">Wall time</div>
+      <div class="value main num">4.21 s <small>mean</small></div>
+      <p class="side-line num">last 3.87 s</p>
+    </div>
+    <div class="card">
+      <div class="label">Decode tok/s</div>
+      <div class="value main num">38.2 <small>mean</small></div>
+      <p class="side-line num">p95 44.9 tok/s</p>
+    </div>
+    <div class="card">
+      <div class="label">Prompt tok/s</div>
+      <div class="value main num">612.4 <small>mean</small></div>
+      <p class="side-line num">last 598.1</p>
+    </div>
+    <div class="card"><div class="label">Drafts (acc/offered)</div><div class="value wrap num">1 284 / 2 907</div></div>
+    <div class="card">
+      <div class="label">RAM available</div>
+      <div class="value main num">61.2 GiB <small>78%</small></div>
+      <p class="side-line num">of 78.4 GiB total</p>
+    </div>
+    <div class="card">
+      <div class="label">Server RAM (dashboard+router)</div>
+      <div class="value main num">312 MiB <small>VmRSS</small></div>
+      <p class="side-line">router + dashboard, même process</p>
+    </div>
+    <div class="card">
+      <div class="label">Engine process RAM</div>
+      <div class="value main num">1 204 MiB</div>
+    </div>
+  </section>
+
+  <!-- busy state variant for the AFTER section -->
+  <h2 style="font-size:11px;text-transform:uppercase;letter-spacing:.16em;color:var(--info);margin-top:32px">APRÈS — état busy (phase writing, drops actifs)</h2>
+  <section class="grid cards" aria-label="Key indicators">
+    <div class="card"><div class="label">Model</div><div class="value wrap">Qwen3-Coder-30B-A3B</div></div>
+    <div class="card"><div class="label">tok/s (live)</div><div class="value main num">44.1 <small>tok/s</small></div><p class="side-line" style="color:var(--success)">writing</p></div>
+    <div class="card"><div class="label">Requests kept</div><div class="value main num">129 <small>/ 343 kept</small></div></div>
+    <div class="card"><div class="label">Wall time</div><div class="value main num">4.22 s <small>mean</small></div><p class="side-line num">last 3.87 s</p></div>
+    <div class="card"><div class="label">Decode tok/s</div><div class="value main num">38.4 <small>mean</small></div><p class="side-line num">p95 44.9 tok/s</p></div>
+    <div class="card"><div class="label">Prompt tok/s</div><div class="value main num">612.4 <small>mean</small></div><p class="side-line num">last 598.1</p></div>
+    <div class="card"><div class="label">Drafts (acc/offered)</div><div class="value wrap num">1 291 / 2 918</div></div>
+    <div class="card"><div class="label">RAM available</div><div class="value main num">61.1 GiB <small>78%</small></div><p class="side-line num">of 78.4 GiB total</p></div>
+    <div class="card"><div class="label">Server RAM (dashboard+router)</div><div class="value main num">314 MiB <small>VmRSS</small></div><p class="side-line">router + dashboard, même process</p></div>
+    <div class="card"><div class="label">Engine process RAM</div><div class="value main num">1 207 MiB</div></div>
+  </section>
+</main>
+</body>
+</html>

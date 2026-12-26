@@ -17,19 +17,19 @@ class NoEnvTest < Minitest::Test
     end
   end
 
-  def test_lib_env_reads_are_allowlisted_to_sudo_user_and_user_in_control_rb
+  def test_lib_env_reads_are_allowlisted_to_sudo_user_and_user_in_server_rb
     violations = []
     Dir[File.join(ROOT, 'lib', '**', '*.rb')].each do |path|
-      allowed_file = File.basename(path) == 'control.rb'
+      allowed_file = File.basename(path) == 'server.rb'
       File.readlines(path).each_with_index do |line, i|
         next unless line.match?(/ENV\[/) || line.match?(/ENV\.fetch/)
-        # Exact-line allowlist: only the SUDO_USER/USER lines of control.rb.
+        # Exact-line allowlist: only the SUDO_USER/USER lines of server.rb.
         next if allowed_file && line.match?(/ENV\[['"](?:SUDO_USER|USER)['"]\]/)
         violations << "#{path}:#{i + 1}: #{line.chomp}"
       end
     end
     assert_empty violations,
-                 "ENV reads allowed only for SUDO_USER/USER in control.rb: #{violations.inspect}"
+                 "ENV reads allowed only for SUDO_USER/USER in server.rb: #{violations.inspect}"
   end
 
   def test_unit_templates_have_no_environment_lines

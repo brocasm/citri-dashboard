@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 # Conf-file reader (Phase 4, R-12): the installation conf written by
-# `citri-control install` to ~/.config/citri-server/server.conf. The conf is
-# root-written, holds no secrets (CITRI_CONTROL_TOKEN_FILE is a path, never the
+# `citri-server install` to ~/.config/citri-server/server.conf. The conf is
+# root-written, holds no secrets (CITRI_SERVER_TOKEN_FILE is a path, never the
 # token), and is parsed here WITHOUT evaluation: no eval, no YAML, no
 # Shellwords — a strict line regex over seven known keys. Bash consumers `source`
 # the same file; the parity is covered by test/config_test.rb.
@@ -13,7 +13,7 @@ module Citri
       # Phase-5 optional keys follow (generated-file order matters: the
       # installer writes them in this order, W3-T1).
       KEYS = %w[CITRI_USER CITRI_DIR CITRI_ALLOWED_HOST CITRI_PUBLISHER_URL
-                CITRI_CONTROL_SOCKET CITRI_CONTROL_TOKEN_FILE CITRI_CONTROL_AUDIT_LOG].freeze
+                CITRI_SERVER_SOCKET CITRI_SERVER_TOKEN_FILE CITRI_SERVER_AUDIT_LOG].freeze
       # Optional keys (Phase 5): accepted, never required, and written by the
       # installer when provided. Empty value = absent for the consumer.
       # HF11: CITRI_API_KEY (renamed from CITRI_BEARER_TOKEN — the HTTP header
@@ -21,7 +21,7 @@ module Citri
       # session token (P5-D7); empty = every
       # route passes (Router::Session contract) — it is the ONE inline
       # credential the conf may hold (P5-D7/R-21); the daemon token lives at
-      # CITRI_CONTROL_TOKEN_FILE (a path, never the value).
+      # CITRI_SERVER_TOKEN_FILE (a path, never the value).
       # P5 hotfix 10: CITRI_PORT — the listen port (integer 1-65535); empty or
       # absent = the 8080 default. CLI --port/--set override it.
       # cfg-dir hotfix: CITRI_CONFIG_DIR — the productive config dir holding
@@ -57,7 +57,7 @@ module Citri
       def self.load(path = nil)
         path ||= default_path
         unless File.file?(path)
-          raise Error, "missing #{path} - run: citri-control install --allowed-host <hosts>"
+          raise Error, "missing #{path} - run: citri-server install --allowed-host <hosts>"
         end
 
         values = {}
@@ -112,7 +112,7 @@ module Citri
           raise Error, "cannot write unknown key #{key} (allowed: #{(KEYS + OPTIONAL).join(', ')})"
         end
         unless File.file?(path)
-          raise Error, "cannot write #{path} - missing conf (run: citri-control install)"
+          raise Error, "cannot write #{path} - missing conf (run: citri-server install)"
         end
 
         line = "#{key}='#{value}'\n"

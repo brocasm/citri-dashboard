@@ -310,7 +310,7 @@ class RouterSessionTest < Minitest::Test
       calls << [action, backend]
       { ok: true, action: action, backend: backend }
     end
-    server = build_server(control: handler)
+    server = build_server(server_handler: handler)
     status, = call(server, '/control/action', method: 'POST',
                    headers: cookie_header(TOKEN).merge('CONTENT_TYPE' => 'application/json'),
                    body: '{}')
@@ -326,7 +326,7 @@ class RouterSessionTest < Minitest::Test
       calls << [action, backend, confirm]
       { ok: true, action: action }
     end
-    server = build_server(control: handler)
+    server = build_server(server_handler: handler)
     status, = call(server, '/control/action', method: 'POST',
                    headers: cookie_header(TOKEN).merge('CONTENT_TYPE' => 'application/json'),
                    body: JSON.generate({ 'action' => 'update', 'confirm' => true }))
@@ -340,7 +340,7 @@ class RouterSessionTest < Minitest::Test
       calls << [action]
       { ok: true, action: action }
     end
-    server = build_server(control: handler)
+    server = build_server(server_handler: handler)
     status, = call(server, '/control/action', method: 'POST',
                    headers: { 'CONTENT_TYPE' => 'application/json' },
                    body: JSON.generate({ 'action' => 'update', 'confirm' => true }))
@@ -354,7 +354,7 @@ class RouterSessionTest < Minitest::Test
       calls << [action]
       { ok: true, action: action }
     end
-    server = build_server(control: handler)
+    server = build_server(server_handler: handler)
     status, = call(server, '/control/action', method: 'POST',
                    headers: cookie_header(TOKEN).merge('CONTENT_TYPE' => 'text/plain'),
                    body: JSON.generate({ 'action' => 'update', 'confirm' => true }))

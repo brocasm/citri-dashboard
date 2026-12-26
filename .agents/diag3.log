@@ -1,0 +1,42 @@
+Successfully installed minitest-5.25.5
+Successfully installed rake-13.4.2
+Successfully installed rack-3.2.9
+Successfully installed rackup-2.3.1
+Successfully installed webrick-1.9.2
+5 gems installed
+Run options: --seed 47351
+
+# Running:
+
+....................citri-server: model "muse" not routed; served by mounted engine
+...citri-server: engine stream error: Errno::EPIPE: Broken pipe
+.....citri-server: model "ghost" not routed; served by mounted engine
+..status=200 ct="text/html; charset=utf-8"
+body=Array len=1
+body0=String :: "<!doctype html>\n<html><head><meta charset=\"utf-8\">"
+joined0="<!doctype html>\n<html><head><meta charset=\"utf-8\">"
+has_form=true
+....Ecitri-server: settings persistence failed: no write permission
+..........citri-server: model "muse" not routed; served by mounted engine
+..E...citri-server: model "ghost" not routed; served by mounted engine
+...citri-server: engine stream error: Errno::EPIPE: Broken pipe
+......citri-server: settings persistence failed: no write permission
+..
+
+Finished in 1.205880s, 51.4147 runs/s, 236.3418 assertions/s.
+
+  1) Error:
+DiagRouterTest#test_login_with_session_serves_form_and_mints_cookie:
+TypeError: no implicit conversion of Array into String
+    test/router_test.rb:217:in `block in test_login_with_session_serves_form_and_mints_cookie'
+    /usr/local/lib/ruby/3.3.0/tmpdir.rb:99:in `mktmpdir'
+    test/router_test.rb:211:in `test_login_with_session_serves_form_and_mints_cookie'
+
+  2) Error:
+RouterTest#test_login_with_session_serves_form_and_mints_cookie:
+TypeError: no implicit conversion of Array into String
+    test/router_test.rb:217:in `block in test_login_with_session_serves_form_and_mints_cookie'
+    /usr/local/lib/ruby/3.3.0/tmpdir.rb:99:in `mktmpdir'
+    test/router_test.rb:211:in `test_login_with_session_serves_form_and_mints_cookie'
+
+62 runs, 285 assertions, 0 failures, 2 errors, 0 skips

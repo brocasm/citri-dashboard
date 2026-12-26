@@ -1,0 +1,18 @@
+Successfully installed minitest-5.25.5
+Successfully installed rake-13.4.2
+Successfully installed rack-3.2.9
+Successfully installed rackup-2.3.1
+Successfully installed webrick-1.9.2
+5 gems installed
+/w/test/router_test.rb:163: warning: assigned but unused variable - body
+/w/test/router_test.rb:435: warning: assigned but unused variable - upstream
+/w/lib/citri/dashboard/control.rb:896: warning: assigned but unused variable - timed_out
+/w/lib/citri/router/supervisor.rb:305: warning: assigned but unused variable - backoff
+
+File does not exist: /w/1
+
+rake aborted!
+Command failed with status (1)
+/usr/local/bundle/gems/rake-13.4.2/exe/rake:27:in `<top (required)>'
+Tasks: TOP => test
+(See full trace by running task with --trace)

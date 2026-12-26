@@ -1,0 +1,102 @@
+2026-12-25T15:17:34.6911001Z Main-action-runner-grevire(version:v0.6.1+1-g8e6b3be9) received task 3124 of job bump, be triggered by event: push
+2026-12-25T15:17:34.6914331Z workflow prepared
+2026-12-25T15:17:34.6914798Z evaluating expression 'always()'
+2026-12-25T15:17:34.6915419Z expression 'always()' evaluated to 'true'
+2026-12-25T15:17:34.6919121Z   ☁  git clone 'https://github.com/actions/checkout' # ref=v4
+2026-12-25T15:17:34.6919300Z   cloning https://github.com/actions/checkout to /root/.cache/act/c3fe249fe73091a17d6638fe1341e7bd0bcc3466ce52323c0688e83e2463a4ab
+2026-12-25T15:17:35.2277008Z Unable to pull refs/heads/v4: non-fast-forward update
+2026-12-25T15:17:35.2277317Z Cloned https://github.com/actions/checkout to /root/.cache/act/c3fe249fe73091a17d6638fe1341e7bd0bcc3466ce52323c0688e83e2463a4ab
+2026-12-25T15:17:35.2334330Z Checked out v4
+2026-12-25T15:17:35.2336842Z expression '${{ secrets.RELEASE_TOKEN }}' rewritten to 'format('{0}', secrets.RELEASE_TOKEN)'
+2026-12-25T15:17:35.2336963Z evaluating expression 'format('{0}', secrets.RELEASE_TOKEN)'
+2026-12-25T15:17:35.2337134Z expression 'format('{0}', secrets.RELEASE_TOKEN)' evaluated to '%!t(string=***)'
+2026-12-25T15:17:35.2337239Z evaluating expression ''
+2026-12-25T15:17:35.2337333Z expression '' evaluated to 'true'
+2026-12-25T15:17:35.2337388Z ⭐ Run Main actions/checkout@v4
+2026-12-25T15:17:35.2340486Z ::group::Run actions/checkout@v4
+2026-12-25T15:17:35.2340771Z with:
+2026-12-25T15:17:35.2340874Z   fetch-depth: 0
+2026-12-25T15:17:35.2340979Z   token: ${{ secrets.RELEASE_TOKEN }}
+2026-12-25T15:17:35.4396887Z ::add-matcher::/root/.cache/act/c6da1f01ca7b7f92/act/actions/c3fe249fe73091a17d6638fe1341e7bd0bcc3466ce52323c0688e83e2463a4ab/dist/problem-matcher.json
+2026-12-25T15:17:35.4401660Z Syncing repository: Grevire/citri-server
+2026-12-25T15:17:35.4406205Z ::group::Getting Git version info
+2026-12-25T15:17:35.4407157Z Working directory is '/root/.cache/act/c6da1f01ca7b7f92/hostexecutor'
+2026-12-25T15:17:35.4443501Z [command]/usr/bin/git version
+2026-12-25T15:17:35.4486622Z git version 2.52.0
+2026-12-25T15:17:35.4516608Z ::endgroup::
+2026-12-25T15:17:35.4531544Z Temporarily overriding HOME='/root/.cache/act/c6da1f01ca7b7f92/tmp/c37df954-95db-4072-a907-6131b5c354a0' before making global git config changes
+2026-12-25T15:17:35.4532151Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-25T15:17:35.4536390Z [command]/usr/bin/git config --global --add safe.directory /root/.cache/act/c6da1f01ca7b7f92/hostexecutor
+2026-12-25T15:17:35.4563503Z Deleting the contents of '/root/.cache/act/c6da1f01ca7b7f92/hostexecutor'
+2026-12-25T15:17:35.4567543Z ::group::Initializing the repository
+2026-12-25T15:17:35.4570660Z [command]/usr/bin/git init /root/.cache/act/c6da1f01ca7b7f92/hostexecutor
+2026-12-25T15:17:35.4620216Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-25T15:17:35.4620708Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-25T15:17:35.4620816Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-25T15:17:35.4620903Z hint: call:
+2026-12-25T15:17:35.4620968Z hint:
+2026-12-25T15:17:35.4621038Z hint: 	git config --global init.defaultBranch <name>
+2026-12-25T15:17:35.4621117Z hint:
+2026-12-25T15:17:35.4621190Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-25T15:17:35.4621271Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-25T15:17:35.4621353Z hint:
+2026-12-25T15:17:35.4621418Z hint: 	git branch -m <name>
+2026-12-25T15:17:35.4621486Z hint:
+2026-12-25T15:17:35.4621542Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-25T15:17:35.4622158Z Initialized empty Git repository in /root/.cache/act/c6da1f01ca7b7f92/hostexecutor/.git/
+2026-12-25T15:17:35.4631680Z [command]/usr/bin/git remote add origin https://gitea.grevire.dev/Grevire/citri-server
+2026-12-25T15:17:35.4658534Z ::endgroup::
+2026-12-25T15:17:35.4658703Z ::group::Disabling automatic garbage collection
+2026-12-25T15:17:35.4662440Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-25T15:17:35.4685542Z ::endgroup::
+2026-12-25T15:17:35.4685720Z ::group::Setting up auth
+2026-12-25T15:17:35.4691593Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-25T15:17:35.4748839Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-25T15:17:35.4896726Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/gitea\.grevire\.dev\/\.extraheader
+2026-12-25T15:17:35.4917728Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/gitea\.grevire\.dev\/\.extraheader' && git config --local --unset-all 'http.https://gitea.grevire.dev/.extraheader' || :"
+2026-12-25T15:17:35.5063305Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-25T15:17:35.5085819Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-25T15:17:35.5226537Z [command]/usr/bin/git config --local http.https://gitea.grevire.dev/.extraheader AUTHORIZATION: basic ***
+2026-12-25T15:17:35.5253220Z ::endgroup::
+2026-12-25T15:17:35.5253416Z ::group::Fetching the repository
+2026-12-25T15:17:35.5263274Z [command]/usr/bin/git -c protocol.version=2 fetch --prune --no-recurse-submodules origin +refs/heads/*:refs/remotes/origin/* +refs/tags/*:refs/tags/*
+2026-12-25T15:17:35.5788625Z fatal: could not read Username for 'https://gitea.grevire.dev': terminal prompts disabled
+2026-12-25T15:17:35.5806796Z The process '/usr/bin/git' failed with exit code 128
+2026-12-25T15:17:35.5807310Z Waiting 11 seconds before trying again
+2026-12-25T15:17:46.5819312Z [command]/usr/bin/git -c protocol.version=2 fetch --prune --no-recurse-submodules origin +refs/heads/*:refs/remotes/origin/* +refs/tags/*:refs/tags/*
+2026-12-25T15:17:46.6333844Z fatal: could not read Username for 'https://gitea.grevire.dev': terminal prompts disabled
+2026-12-25T15:17:46.6350119Z The process '/usr/bin/git' failed with exit code 128
+2026-12-25T15:17:46.6350362Z Waiting 17 seconds before trying again
+2026-12-25T15:18:03.6388845Z [command]/usr/bin/git -c protocol.version=2 fetch --prune --no-recurse-submodules origin +refs/heads/*:refs/remotes/origin/* +refs/tags/*:refs/tags/*
+2026-12-25T15:18:03.6890146Z fatal: could not read Username for 'https://gitea.grevire.dev': terminal prompts disabled
+2026-12-25T15:18:03.6912032Z ::remove-matcher owner=checkout-git::
+2026-12-25T15:18:03.6913551Z ::error::The process '/usr/bin/git' failed with exit code 128
+2026-12-25T15:18:03.6995233Z ::endgroup::
+2026-12-25T15:18:03.6995577Z   ❌  Failure - Main actions/checkout@v4
+2026-12-25T15:18:03.6997426Z exit status 1
+2026-12-25T15:18:03.6999187Z expression '${{ secrets.RELEASE_TOKEN }}' rewritten to 'format('{0}', secrets.RELEASE_TOKEN)'
+2026-12-25T15:18:03.6999250Z evaluating expression 'format('{0}', secrets.RELEASE_TOKEN)'
+2026-12-25T15:18:03.6999350Z expression 'format('{0}', secrets.RELEASE_TOKEN)' evaluated to '%!t(string=***)'
+2026-12-25T15:18:03.6999504Z evaluating expression 'always()'
+2026-12-25T15:18:03.6999579Z expression 'always()' evaluated to 'true'
+2026-12-25T15:18:03.6999631Z ⭐ Run Post actions/checkout@v4
+2026-12-25T15:18:03.7001008Z run post step for 'actions/checkout@v4'
+2026-12-25T15:18:03.7002152Z executing remote job container: [node /root/.cache/act/c6da1f01ca7b7f92/act/actions/c3fe249fe73091a17d6638fe1341e7bd0bcc3466ce52323c0688e83e2463a4ab/dist/index.js]
+2026-12-25T15:18:03.7737856Z [command]/usr/bin/git version
+2026-12-25T15:18:03.7771550Z git version 2.52.0
+2026-12-25T15:18:03.7794600Z ***
+2026-12-25T15:18:03.7808800Z Temporarily overriding HOME='/root/.cache/act/c6da1f01ca7b7f92/tmp/8fc88ce5-f861-4d5c-9f58-fdaf25d6eb68' before making global git config changes
+2026-12-25T15:18:03.7809093Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-25T15:18:03.7813245Z [command]/usr/bin/git config --global --add safe.directory /root/.cache/act/c6da1f01ca7b7f92/hostexecutor
+2026-12-25T15:18:03.7838606Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-25T15:18:03.7860993Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-25T15:18:03.8000679Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/gitea\.grevire\.dev\/\.extraheader
+2026-12-25T15:18:03.8023212Z http.https://gitea.grevire.dev/.extraheader
+2026-12-25T15:18:03.8032097Z [command]/usr/bin/git config --local --unset-all http.https://gitea.grevire.dev/.extraheader
+2026-12-25T15:18:03.8059060Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/gitea\.grevire\.dev\/\.extraheader' && git config --local --unset-all 'http.https://gitea.grevire.dev/.extraheader' || :"
+2026-12-25T15:18:03.8200449Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-25T15:18:03.8221758Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-25T15:18:03.8444662Z   ✅  Success - Post actions/checkout@v4
+2026-12-25T15:18:03.8446625Z Cleaning up container for job bump
+2026-12-25T15:18:03.8888057Z 🏁  Job failed
+2026-12-25T15:18:03.8888573Z Job 'bump' failed

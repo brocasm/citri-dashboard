@@ -21,11 +21,25 @@ module Citri
     # (no-env gate): the gem list comes from the catalog conf, not the client.
     class Updater
       MAX_GEM_BYTES = 20 * 1024 * 1024
-      INSTALL_TIMEOUT_S = 180
       BASE_GEMS = %w[citri-server citri].freeze
 
       VERSION_RE = /\A[0-9][0-9A-Za-z.-]*\z/
       SHA_RE = /\A\h{64}\z/
+
+      # ponytail: flat per-gem budget — engine gems compile llama.cpp from
+      # source on install (observed >180 s on cachyos, still running at the
+      # kill). 900 s per gem, and UPDATE_TIMEOUT must outlive the whole list;
+      # raise both together if a build ever needs more.
+      INSTALL_TIMEOUT_S = 900
+
+      # gem_install is the only writer of the process gem cache, so clearing
+      # the loaded-spec cache after each install is enough to expose the
+      # version just installed to the running process.
+      def self.refresh_gem_cache
+        Gem::Specification.reset
+      rescue StandardError
+        nil
+      end
 
       def initialize(gems: nil, config_dir: nil, http_get: nil, install: nil)
         @gems = gems                       # explicit list for tests; nil = default_gems
@@ -65,6 +79,7 @@ module Citri
               return { ok: false, installed: installed,
                        failed: { gem: gem, code: 'install_failed' } }
             end
+            self.class.refresh_gem_cache
             installed << { gem: gem, version: version }
           end
         end

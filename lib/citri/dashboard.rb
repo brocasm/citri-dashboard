@@ -8,7 +8,7 @@ require_relative 'dashboard/shutdown'
 require_relative 'dashboard/middleware'
 require_relative 'dashboard/publisher'
 require_relative 'dashboard/proxy'
-require_relative 'dashboard/control'
+require_relative 'dashboard/server'
 require_relative 'router'
 
 module Citri

@@ -1,0 +1,36 @@
+COOKIES: citri_session=8125f960c1f5... path=/ sameSite=Strict
+ASSET-RESPONSES:
+[resp 401] start.cHRINavo.js
+[error] Failed to load resource: the server responded with a status of 401 (Unauthorized)
+[error] Refused to apply style from 'http://cachyos-ia.netbird.grevire:8080/monitor/_app/immutable/assets/0.CFVol7e_.css' because its MIME type ('application/json') is not a supported stylesheet MIME type, and strict MIME checking is enabled.
+[error] Refused to apply style from 'http://cachyos-ia.netbird.grevire:8080/monitor/_app/immutable/assets/3.DY3vZxCd.css' because its MIME type ('application/json') is not a supported stylesheet MIME type, and strict MIME checking is enabled.
+[resp 401] payload.DSmR2FwN.js
+[error] Failed to load resource: the server responded with a status of 401 (Unauthorized)
+[resp 401] R788qrqa.js
+[error] Failed to load resource: the server responded with a status of 401 (Unauthorized)
+[resp 401] LUc7FQ8b.js
+[error] Failed to load resource: the server responded with a status of 401 (Unauthorized)
+[resp 401] ChVmSHrT.js
+[error] Failed to load resource: the server responded with a status of 401 (Unauthorized)
+[resp 401] CcuY92PQ.js
+[error] Failed to load resource: the server responded with a status of 401 (Unauthorized)
+[resp 401] app.Bt63bqNa.js
+[error] Failed to load resource: the server responded with a status of 401 (Unauthorized)
+[resp 401] 0.C9uOMw_i.js
+[error] Failed to load resource: the server responded with a status of 401 (Unauthorized)
+[resp 401] 3.BTk5csd6.js
+[error] Failed to load resource: the server responded with a status of 401 (Unauthorized)
+[resp 401] start.cHRINavo.js
+[error] Failed to load resource: the server responded with a status of 401 (Unauthorized)
+[resp 200] 0.CFVol7e_.css
+[resp 200] 2.CM7OZqIk.css
+[resp 200] start.cHRINavo.js
+[resp 200] R788qrqa.js
+[resp 200] payload.DSmR2FwN.js
+[resp 200] LUc7FQ8b.js
+[resp 200] ChVmSHrT.js
+[resp 200] CcuY92PQ.js
+[resp 200] app.Bt63bqNa.js
+[resp 200] 2.BvVVbED9.js
+[resp 200] 0.C9uOMw_i.js
+[resp 200] 1.Cl0TQIYc.js

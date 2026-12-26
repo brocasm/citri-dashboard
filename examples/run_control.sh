@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Launch the citri control daemon. Used by the citri-control.service unit
+# Launch the citri control daemon. Used by the citri-server.service unit
 # (ExecStart=/usr/bin/bash <dir>/examples/run_control.sh).
 set -euo pipefail
 
@@ -7,4 +7,4 @@ set -euo pipefail
 PATH="$(ruby -e 'print Gem.user_dir')/bin:$PATH"
 export PATH
 
-exec citri-control serve
+exec citri-server serve

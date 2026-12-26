@@ -6,6 +6,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Changed
+- Executable renamed `citri-control` → `citri-server`: the `exe/citri-server`
+  binstub, the `Citri::Dashboard::Server` module (was `Control`), `CITRI_SERVER_*`
+  conf keys (was `CITRI_CONTROL_*`), and all `citri-control` paths (runtime
+  dir, socket, audit log). Existing installs re-run `citri-server install` to
+  regenerate the unit/conf with the new names and paths.
+
+### Fixed
+- `install` creates the audit log's parent directory (default
+  `/var/lib/citri-server`) and hands it to the install user — the daemon
+  previously hit ENOENT on every audit write and lost history.
+- `install` preserves `CITRI_API_KEY` from a legacy conf (pre-rename
+  `CITRI_CONTROL_*` keys) the new parser rejects, instead of silently
+  generating a fresh key and rotating the live credential.
+- Update action no longer reports `install_failed` on engine gems: per-gem
+  install budget raised 180 s → 900 s and `UPDATE_TIMEOUT` to outlive the
+  whole gem list (engine gems compile llama.cpp from source on install).
+  Installed versions are now visible to the running process (gem cache
+  refresh after each install).
+
 ## v0.1.8 — 2026-12-26
 
 ## v0.1.7 — 2026-12-26
