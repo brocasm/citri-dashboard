@@ -27,17 +27,18 @@ class RouterSupervisorTest < Minitest::Test
   # Child stand-in: pid + recorded signals; `alive` flips to false on TERM.
   class FakeChild
     attr_reader :pid, :signals
-    attr_accessor :alive
+    attr_accessor :alive, :ignore_term
 
     def initialize(pid, alive: true)
       @pid = pid
       @alive = alive
       @signals = []
+      @ignore_term = false
     end
 
     def kill(sig)
       @signals << sig
-      @alive = false if sig == 'TERM'
+      @alive = false if sig == 'KILL' || (sig == 'TERM' && !@ignore_term)
       true
     rescue Errno::ESRCH
       false
@@ -167,12 +168,41 @@ class RouterSupervisorTest < Minitest::Test
     assert_equal 'stopped', @supervisor.status('qwen4')[:state]
   end
 
+  # A dying engine can hold its GPU memory for tens of seconds past TERM;
+  # stop must not report done (switch would boot the next engine into a
+  # full GPU) before the child is really gone. TERM -> wait -> KILL.
+  def test_stop_escalates_to_kill_when_child_ignores_term
+    @supervisor.start('qwen4')
+    st = @supervisor.status('qwen4')
+    @children[st[:pid]].ignore_term = true
+    res = @supervisor.stop('qwen4')
+    assert_equal true, res[:ok]
+    child = @children[st[:pid]]
+    assert_equal %w[TERM KILL], child.signals
+    assert_equal false, child.alive
+    assert_equal 'stopped', @supervisor.status('qwen4')[:state]
+  end
+
   def test_switch_stops_active_before_starting_target
     @supervisor.start('qwen4')
     q = @supervisor.status('qwen4')
     res = @supervisor.switch('muse')
     assert_equal true, res[:ok]
     assert_includes @children[q[:pid]].signals, 'TERM'
+    assert_equal 'ready', @supervisor.status('muse')[:state]
+    assert_equal 'stopped', @supervisor.status('qwen4')[:state]
+  end
+
+  # The muse 0.3.2 boot aborts when the sibling's VRAM is still held; the
+  # switch must not start the target until the lingering child is dead.
+  def test_switch_escalates_kill_on_lingering_engine_before_starting_target
+    @supervisor.start('qwen4')
+    q = @supervisor.status('qwen4')
+    @children[q[:pid]].ignore_term = true
+    res = @supervisor.switch('muse')
+    assert_equal true, res[:ok]
+    assert_equal %w[TERM KILL], @children[q[:pid]].signals
+    assert_equal false, @children[q[:pid]].alive
     assert_equal 'ready', @supervisor.status('muse')[:state]
     assert_equal 'stopped', @supervisor.status('qwen4')[:state]
   end
