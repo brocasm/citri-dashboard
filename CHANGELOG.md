@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## v0.1.9 — 2026-12-26
+
 ### Changed
 - Executable renamed `citri-control` → `citri-server`: the `exe/citri-server`
   binstub, the `Citri::Dashboard::Server` module (was `Control`), `CITRI_SERVER_*`
