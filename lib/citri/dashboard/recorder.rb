@@ -4,6 +4,8 @@ require 'net/http'
 require 'json'
 require 'uri'
 require 'open3'
+require_relative 'config'
+require_relative '../router/catalog'
 
 module Citri
   module Dashboard
@@ -29,6 +31,8 @@ module Citri
 
       UPDATE_TTL_S = 300
 
+      NIL_UPDATE = { available: nil, latest: nil, checked_at: nil }.freeze
+
       attr_reader :keepalive_interval, :min_interval, :max_subscribers,
                   :history_limit, :snapshot_limit
 
@@ -38,11 +42,12 @@ module Citri
                      wall_clock: -> { Time.now.to_f },
                      meminfo_path: '/proc/meminfo',
                      rss_kb: -> { parent_process_rss_kb },
-                      engine_rss_reader: nil,
-                     mode: 'production',
-                     citri_repo: 'kazuho/citri',
-                     dashboard_repo: 'brocasm/citri-server',
-                     http_get: ->(url) { github_get(url) })
+                       engine_rss_reader: nil,
+                      mode: 'production',
+                      dashboard_repo: 'brocasm/citri-server',
+                      http_get: ->(url) { github_get(url) },
+                      config_dir: nil,
+                      rubygems_http_get: ->(url) { rubygems_get(url) })
         raise ArgumentError, 'engine must respond to #observe (citri >= 0.1.4 required)' unless engine.respond_to?(:observe)
 
         @history_limit = history_limit
@@ -56,9 +61,14 @@ module Citri
         @rss_kb = rss_kb
         @engine_rss_reader = engine_rss_reader
         @mode = mode.to_s
-        @citri_repo = citri_repo
         @dashboard_repo = dashboard_repo
         @http_get = http_get
+        # config_dir: String = use that dir; nil = resolve once lazily from
+        # Config.load (deployed .ru files can't be relied on to pass it);
+        # false = discovery disabled. Resolved once per Recorder — a new
+        # config_*.ru shows after the engine child restarts (ponytail).
+        @config_dir = config_dir
+        @rubygems_http_get = rubygems_http_get
         # TTL cache of update-check results, keyed per repo. ponytail: process-
         # global, no per-instance isolation; per-recorder cache if a test needs it.
         @update_cache = {}
@@ -461,27 +471,190 @@ module Citri
       end
 
       # Info envelope for the dashboard Info tab: installed gem version, this
-      # gem's version, injected mode, and GitHub update availability. Never
-      # fabricates: unknown stays nil; GitHub checks never raise into the
-      # snapshot path and are TTL-cached per repo (one fetch per 5 min per repo
-      # at most, regardless of snapshot/SSE rate).
+      # gem's version, injected mode, update availability (citri + backends
+      # via RubyGems, dashboard via GitHub) and the backend inventory.
+      # Never fabricates: unknown stays nil; update checks never raise into
+      # the snapshot path and are TTL-cached per key (one fetch per 5 min per
+      # key at most, regardless of snapshot/SSE rate). Additive: `backends`
+      # is new; old frontends ignore it.
       def build_info
         {
           citri_version: installed_gem_version,
           dashboard_version: VERSION,
           mode: @mode,
           updates: {
-            citri: update_status(@citri_repo, :citri),
+            citri: rubygems_update_status('citri', installed_gem_version),
             dashboard: update_status(@dashboard_repo, :dashboard)
-          }
+          },
+          backends: backends_info
         }
       end
 
       def installed_gem_version
-        spec = Gem.loaded_specs['citri']
+        installed_version('citri')
+      end
+
+      # Loaded spec first, else installed spec; nil when absent (never raises).
+      def find_spec(name)
+        Gem.loaded_specs[name] || Gem::Specification.find_by_name(name)
+      rescue StandardError, LoadError # Gem::MissingSpecError is a LoadError, not StandardError
+        nil
+      end
+
+      # Engine identifier -> gem name by convention:
+      #   'Qwen4/RX7900XTX' -> 'citri-qwen4-rx7900xtx'
+      #   'MuseGlimmer15/RX7900XTX' -> 'citri-museglimmer15-rx7900xtx'
+      # Installed spec present: accept only if spec.files lists
+      #   lib/citri/engine/<downcased engine>.rb ; absent spec: keep candidate
+      #   (installed nil).
+      def engine_gem(engine)
+        return nil unless engine.is_a?(String) && !engine.empty?
+
+        candidate = "citri-#{engine.downcase.tr('/', '-')}"
+        spec = find_spec(candidate)
+        return candidate unless spec
+
+        spec.files.include?("lib/citri/engine/#{engine.downcase}.rb") ? candidate : nil
+      rescue StandardError
+        nil
+      end
+
+      def installed_version(gem)
+        spec = find_spec(gem)
         spec && spec.version && spec.version.to_s
       rescue StandardError
         nil
+      end
+
+      def loaded_engine_gems
+        Gem.loaded_specs.keys.select { |k| k.start_with?('citri-') && k != 'citri-server' }.sort
+      rescue StandardError
+        []
+      end
+
+      def active_engine_gem
+        loaded_engine_gems.first
+      end
+
+      # Config dir resolved once per Recorder; nil/false disables discovery
+      # (tests / no conf). Errors are swallowed: backends discovery must never
+      # break the snapshot path.
+      def resolved_config_dir
+        return @config_dir if @config_dir
+        return @resolved_config_dir if @config_dir_checked
+
+        @config_dir_checked = true
+        @resolved_config_dir = Citri::Dashboard::Config.config_dir(Citri::Dashboard::Config.load)
+      rescue StandardError
+        @resolved_config_dir = nil
+      end
+
+      def backends_catalog
+        return @backends_catalog if defined?(@backends_catalog)
+
+        dir = resolved_config_dir
+        @backends_catalog = dir ? Citri::Router::Catalog.discover(dir) : {}
+      rescue StandardError
+        @backends_catalog = {}
+      end
+
+      # Catalog → rows in discover order (sorted by file name), else the
+      # loaded-specs fallback when the catalog is empty/unknown. Active
+      # precedence: (1) catalog entry whose resolved gem equals
+      # active_engine_gem; (2) engine.model_id in a catalog entry's models;
+      # (3) none. At most one active: true.
+      def backends_info
+        cat = backends_catalog
+        active_gem = active_engine_gem
+        if cat.empty?
+          return loaded_engine_gems.map do |gem|
+            installed = installed_version(gem)
+            { name: gem.delete_prefix('citri-'), engine: nil, gem: gem, installed: installed,
+              active: gem == active_gem,
+              updates: rubygems_update_status(gem, installed) }
+          end
+        end
+
+        active = nil
+        unless active_gem.nil?
+          active = cat.find { |_n, e| engine_gem(e[:engine]) == active_gem }&.first
+        end
+        if active.nil?
+          model = @engine_info[:model]
+          active = cat.find { |_n, e| model && (e[:models] || []).include?(model) }&.first
+        end
+
+        cat.map do |name, entry|
+          gem = engine_gem(entry[:engine])
+          installed = gem ? installed_version(gem) : nil
+          { name: name, engine: entry[:engine], gem: gem, installed: installed,
+            active: name == active,
+            updates: gem ? rubygems_update_status(gem, installed) : NIL_UPDATE.dup }
+        end
+      end
+
+      # RubyGems update status, TTL-cached per "rubygems:<gem>" key shared
+      # with GitHub keys in @update_cache. Any failure → all-nil, never raises.
+      # Assumption: RubyGems' `version` field is the latest non-prerelease
+      # release by RubyGems definition; no client-side prerelease filter.
+      def rubygems_update_status(gem, installed)
+        key = "rubygems:#{gem}"
+        cached = @update_cache[key]
+        now = @wall_clock.call
+        return cached[:result] if cached && now - cached[:at] < UPDATE_TTL_S
+
+        result = check_rubygems_update(gem, installed)
+        @update_cache[key] = { at: now, result: result }
+        result
+      rescue StandardError
+        NIL_UPDATE.dup
+      end
+
+      def check_rubygems_update(gem, installed)
+        data = JSON.parse(@rubygems_http_get.call("https://rubygems.org/api/v1/gems/#{gem}.json"))
+        version = data.is_a?(Hash) && data['version'].is_a?(String) && !data['version'].empty? ? data['version'] : nil
+        return NIL_UPDATE.dup unless version
+
+        latest_v = parse_version(version)
+        installed_v = parse_version(installed)
+        { available: latest_v && installed_v ? ((latest_v <=> installed_v) == 1) : nil,
+          latest: version, checked_at: @wall_clock.call.to_f.round(3) }
+      rescue StandardError
+        NIL_UPDATE.dup
+      end
+
+      # Stdlib Net::HTTP GET of a RubyGems API URL. Hardened: https-only, the
+      # host must be exactly rubygems.org and the path must be the single
+      # /api/v1/gems/<gem>.json endpoint (versions endpoint unused → not
+      # allowlisted). Follows up to 3 redirects, re-validating on every hop.
+      # Raises on anything unexpected; callers rescue.
+      def rubygems_get(url)
+        uri = validate_rubygems_uri(url)
+        4.times do
+          response = Net::HTTP.start(uri.host, uri.port, use_ssl: true, open_timeout: 5, read_timeout: 5) do |http|
+            request = Net::HTTP::Get.new(uri)
+            request['accept'] = 'application/json'
+            http.request(request)
+          end
+          return response.body.to_s if response.is_a?(Net::HTTPSuccess)
+          if response.is_a?(Net::HTTPRedirection) && response['location']
+            uri = validate_rubygems_uri(URI.join(uri, response['location']))
+            next
+          end
+          raise "rubygems responded #{response.code}"
+        end
+        raise 'too many rubygems redirects'
+      end
+
+      def validate_rubygems_uri(url)
+        uri = URI.parse(url.to_s)
+        raise ArgumentError, 'only https rubygems.org URLs allowed' unless uri.is_a?(URI::HTTPS)
+        raise ArgumentError, 'host must be rubygems.org' unless uri.host == 'rubygems.org'
+        unless uri.path.match?(%r{\A/api/v1/gems/[a-z0-9][a-z0-9._-]*\.json\z}) && uri.query.nil?
+          raise ArgumentError, 'path not a rubygems gem metadata endpoint'
+        end
+
+        uri
       end
 
       # available: true when the remote tip differs from the local checkout,
@@ -498,14 +671,17 @@ module Citri
         @update_cache[key] = { at: now, result: result }
         result
       rescue StandardError
-        { available: nil, latest: nil, checked_at: nil }
+        # Cache failures too: a failing fallback fetch must not retry per snapshot.
+        @update_cache[key] = { at: @wall_clock.call, result: NIL_UPDATE.dup }
+        NIL_UPDATE.dup
       end
 
       # Version-based availability, which works on gem installs (no .git):
       # FIRST try GET /repos/#{repo}/releases/latest and compare its tag_name
       # (leading 'v' stripped, semver compared numerically) against the
-      # installed version — VERSION for dashboard, installed_gem_version for
-      # citri. Both parseable → available = (latest > installed); installed
+      # installed version — VERSION for dashboard (citri goes through
+      # RubyGems in build_info). Both parseable → available = (latest >
+      # installed); installed
       # version nil/unparseable → available: nil (never fabricate). If the
       # releases fetch fails (exception, 403/404, no tag_name), FALL BACK to
       # the existing commit-sha comparison via local_head. `latest` is the
@@ -520,7 +696,7 @@ module Citri
         end
         if release.is_a?(String) && !release.empty?
           latest_v = parse_version(release)
-          installed = parse_version(local_kind == :dashboard ? VERSION : installed_gem_version)
+          installed = parse_version(VERSION)
           if latest_v && installed
             return { available: (latest_v <=> installed) == 1, latest: release,
                      checked_at: @wall_clock.call.to_f.round(3) }
@@ -529,7 +705,7 @@ module Citri
 
         data = JSON.parse(@http_get.call("https://api.github.com/repos/#{repo}/commits?per_page=1"))
         sha = data.is_a?(Array) && data.first.is_a?(Hash) ? data.first['sha'] : nil
-        return { available: nil, latest: nil, checked_at: nil } unless sha.is_a?(String) && !sha.empty?
+        return NIL_UPDATE.dup unless sha.is_a?(String) && !sha.empty?
 
         local = local_head(local_kind)
         { available: local ? local != sha : nil, latest: sha, checked_at: @wall_clock.call.to_f.round(3) }
@@ -544,16 +720,14 @@ module Citri
         parts.map(&:to_i).then { |v| v + [0] * (3 - v.length) }.first(3)
       end
 
-      # Local checkout tip for sha comparison: nil when the repo is not a git
-      # checkout (a gem install has no commit to compare), so `available`
-      # stays nil instead of being fabricated.
+      # Local checkout tip for the dashboard sha comparison: nil when the
+      # repo is not a git checkout (a gem install has no commit to compare),
+      # so `available` stays nil instead of being fabricated. local_kind is
+      # kept for existing test stubs; only :dashboard is used now.
       def local_head(local_kind)
-        root = if local_kind == :dashboard
-                 File.expand_path('../../..', __dir__)
-               else
-                 dir = Gem.loaded_specs['citri']&.full_gem_path
-                 dir && File.directory?(dir) ? dir : nil
-               end
+        return nil unless local_kind == :dashboard
+
+        root = File.expand_path('../../..', __dir__)
         return nil unless root && File.directory?(File.join(root, '.git'))
 
         out, _status = Open3.capture2('git', '-C', root, 'rev-parse', 'HEAD')
