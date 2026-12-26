@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Fixed
+- `install` creates the audit log's parent directory (default
+  `/var/lib/citri-server`) and hands it to the install user — the daemon
+  previously hit ENOENT on every audit write and lost history.
+- `install` preserves `CITRI_API_KEY` from a legacy conf (pre-rename
+  `CITRI_CONTROL_*` keys) the new parser rejects, instead of silently
+  generating a fresh key and rotating the live credential.
+
 ### Added
 - Info tab update button: manually install available updates for the
   dashboard, `citri` and catalog backends from RubyGems (SHA-256 verified), then

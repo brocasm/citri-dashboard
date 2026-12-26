@@ -1165,6 +1165,21 @@ class ServerInstallerTest < Minitest::Test
     assert_equal 'tok-keep-me', Citri::Dashboard::Config.load(conf)['CITRI_API_KEY']
   end
 
+  # gpu-box incident 2026-12-26: a legacy conf (pre-rename CITRI_CONTROL_*
+  # keys) fails the new parser, and install silently generated a FRESH api
+  # key — rotating the live credential out from under working clients. The
+  # key must be salvaged from the unreadable conf.
+  def test_api_key_is_salvaged_from_a_legacy_conf_the_new_parser_rejects
+    conf = File.join(@dir, 'server.conf')
+    File.write(conf, "CITRI_CONTROL_SOCKET='/run/citri-control/control.sock'\n" \
+                     "CITRI_API_KEY='bonsai-legacy'\n")
+
+    install(conf_path: conf)
+
+    assert_equal 'bonsai-legacy', Citri::Dashboard::Config.load(conf)['CITRI_API_KEY']
+    refute_match(/bonsai-legacy/, @out.string, 'a salvaged key must not be printed')
+  end
+
   # --- W3-T2: one controller unit per service, nothing else ---
 
   def test_install_renders_only_the_controller_unit_and_no_sudoers
@@ -1175,6 +1190,14 @@ class ServerInstallerTest < Minitest::Test
                  Dir[File.join(@dir, 'etc', '**', '*')].select { |p| File.file?(p) }
                    .map { |p| File.basename(p) }.sort,
                  'engine/sudoers files must not be rendered any more'
+  end
+
+  # gpu-box incident 2026-12-26: install never created the audit parent dir,
+  # so the unprivileged daemon hit ENOENT on every audit write.
+  def test_install_creates_the_audit_parent_dir
+    audit = File.join(@dir, 'var', 'lib', 'citri-server', 'audit.jsonl')
+    install(audit_log: audit)
+    assert File.directory?(File.dirname(audit)), 'install must create the audit parent dir'
   end
 
   # P5 hotfix 4 regression (gpu-box prod): the gem is installed user-local

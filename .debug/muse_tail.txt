@@ -1,0 +1,363 @@
+Warning: Permanently added 'cachyos-ia' (ED25519) to the list of known hosts.
+ved_special_token_512|>' is not marked as EOG
+load: control token: 201104 '<|reserved_special_token_1104|>' is not marked as EOG
+load: control token: 200031 '<|reserved_special_token_31|>' is not marked as EOG
+load: control token: 200320 '<|reserved_special_token_320|>' is not marked as EOG
+load: control token: 200503 '<|reserved_special_token_503|>' is not marked as EOG
+load: control token: 200147 '<|reserved_special_token_147|>' is not marked as EOG
+load: control token: 200323 '<|reserved_special_token_323|>' is not marked as EOG
+load: control token: 200607 '<|reserved_special_token_607|>' is not marked as EOG
+load: control token: 200765 '<|reserved_special_token_765|>' is not marked as EOG
+load: control token: 201929 '<|reserved_special_token_1929|>' is not marked as EOG
+load: control token: 201768 '<|reserved_special_token_1768|>' is not marked as EOG
+load: control token: 200537 '<|reserved_special_token_537|>' is not marked as EOG
+load: control token: 201649 '<|reserved_special_token_1649|>' is not marked as EOG
+load: control token: 201035 '<|reserved_special_token_1035|>' is not marked as EOG
+load: control token: 201742 '<|reserved_special_token_1742|>' is not marked as EOG
+load: control token: 201063 '<|reserved_special_token_1063|>' is not marked as EOG
+load: control token: 201011 '<|reserved_special_token_1011|>' is not marked as EOG
+load: control token: 200068 '<|reserved_special_token_68|>' is not marked as EOG
+load: control token: 200895 '<|reserved_special_token_895|>' is not marked as EOG
+load: control token: 201334 '<|reserved_special_token_1334|>' is not marked as EOG
+load: control token: 201785 '<|reserved_special_token_1785|>' is not marked as EOG
+load: control token: 201175 '<|reserved_special_token_1175|>' is not marked as EOG
+load: control token: 200430 '<|reserved_special_token_430|>' is not marked as EOG
+load: control token: 201837 '<|reserved_special_token_1837|>' is not marked as EOG
+load: control token: 201189 '<|reserved_special_token_1189|>' is not marked as EOG
+load: control token: 200028 '<|reserved_special_token_28|>' is not marked as EOG
+load: control token: 200336 '<|reserved_special_token_336|>' is not marked as EOG
+load: control token: 201023 '<|reserved_special_token_1023|>' is not marked as EOG
+load: control token: 201787 '<|reserved_special_token_1787|>' is not marked as EOG
+load: control token: 200223 '<|reserved_special_token_223|>' is not marked as EOG
+load: control token: 201803 '<|reserved_special_token_1803|>' is not marked as EOG
+load: control token: 201194 '<|reserved_special_token_1194|>' is not marked as EOG
+load: control token: 200346 '<|reserved_special_token_346|>' is not marked as EOG
+load: control token: 201622 '<|reserved_special_token_1622|>' is not marked as EOG
+load: control token: 200416 '<|reserved_special_token_416|>' is not marked as EOG
+load: control token: 201311 '<|reserved_special_token_1311|>' is not marked as EOG
+load: control token: 201122 '<|reserved_special_token_1122|>' is not marked as EOG
+load: control token: 201730 '<|reserved_special_token_1730|>' is not marked as EOG
+load: control token: 200887 '<|reserved_special_token_887|>' is not marked as EOG
+load: control token: 200819 '<|reserved_special_token_819|>' is not marked as EOG
+load: control token: 200706 '<|reserved_special_token_706|>' is not marked as EOG
+load: control token: 200442 '<|reserved_special_token_442|>' is not marked as EOG
+load: control token: 200884 '<|reserved_special_token_884|>' is not marked as EOG
+load: control token: 200783 '<|reserved_special_token_783|>' is not marked as EOG
+load: control token: 200108 '<|reserved_special_token_108|>' is not marked as EOG
+load: control token: 201426 '<|reserved_special_token_1426|>' is not marked as EOG
+load: control token: 201716 '<|reserved_special_token_1716|>' is not marked as EOG
+load: control token: 200587 '<|reserved_special_token_587|>' is not marked as EOG
+load: control token: 201087 '<|reserved_special_token_1087|>' is not marked as EOG
+load: control token: 200996 '<|reserved_special_token_996|>' is not marked as EOG
+load: control token: 200131 '<|reserved_special_token_131|>' is not marked as EOG
+load: control token: 200648 '<|reserved_special_token_648|>' is not marked as EOG
+load: control token: 200798 '<|reserved_special_token_798|>' is not marked as EOG
+load: control token: 200435 '<|reserved_special_token_435|>' is not marked as EOG
+load: control token: 201691 '<|reserved_special_token_1691|>' is not marked as EOG
+load: control token: 200397 '<|reserved_special_token_397|>' is not marked as EOG
+load: control token: 200011 '<|reserved_special_token_11|>' is not marked as EOG
+load: control token: 201931 '<|reserved_special_token_1931|>' is not marked as EOG
+load: control token: 201570 '<|reserved_special_token_1570|>' is not marked as EOG
+load: control token: 201679 '<|reserved_special_token_1679|>' is not marked as EOG
+load: control token: 202041 '<|reserved_special_token_2041|>' is not marked as EOG
+load: control token: 201556 '<|reserved_special_token_1556|>' is not marked as EOG
+load: control token: 200534 '<|reserved_special_token_534|>' is not marked as EOG
+load: control token: 200622 '<|reserved_special_token_622|>' is not marked as EOG
+load: control token: 201513 '<|reserved_special_token_1513|>' is not marked as EOG
+load: control token: 201924 '<|reserved_special_token_1924|>' is not marked as EOG
+load: control token: 201674 '<|reserved_special_token_1674|>' is not marked as EOG
+load: control token: 201970 '<|reserved_special_token_1970|>' is not marked as EOG
+load: control token: 202009 '<|reserved_special_token_2009|>' is not marked as EOG
+load: control token: 201778 '<|reserved_special_token_1778|>' is not marked as EOG
+load: control token: 200718 '<|reserved_special_token_718|>' is not marked as EOG
+load: control token: 201323 '<|reserved_special_token_1323|>' is not marked as EOG
+load: control token: 201421 '<|reserved_special_token_1421|>' is not marked as EOG
+load: control token: 201659 '<|reserved_special_token_1659|>' is not marked as EOG
+load: control token: 200740 '<|reserved_special_token_740|>' is not marked as EOG
+load: control token: 200897 '<|reserved_special_token_897|>' is not marked as EOG
+load: control token: 201918 '<|reserved_special_token_1918|>' is not marked as EOG
+load: control token: 201673 '<|reserved_special_token_1673|>' is not marked as EOG
+load: control token: 201613 '<|reserved_special_token_1613|>' is not marked as EOG
+load: control token: 200681 '<|reserved_special_token_681|>' is not marked as EOG
+load: control token: 201747 '<|reserved_special_token_1747|>' is not marked as EOG
+load: control token: 200938 '<|reserved_special_token_938|>' is not marked as EOG
+load: control token: 200784 '<|reserved_special_token_784|>' is not marked as EOG
+load: control token: 200246 '<|reserved_special_token_246|>' is not marked as EOG
+load: control token: 200731 '<|reserved_special_token_731|>' is not marked as EOG
+load: control token: 200049 '<|reserved_special_token_49|>' is not marked as EOG
+load: control token: 201028 '<|reserved_special_token_1028|>' is not marked as EOG
+load: control token: 200691 '<|reserved_special_token_691|>' is not marked as EOG
+load: control token: 201786 '<|reserved_special_token_1786|>' is not marked as EOG
+load: control token: 201624 '<|reserved_special_token_1624|>' is not marked as EOG
+load: control token: 201888 '<|reserved_special_token_1888|>' is not marked as EOG
+load: control token: 201894 '<|reserved_special_token_1894|>' is not marked as EOG
+load: control token: 201183 '<|reserved_special_token_1183|>' is not marked as EOG
+load: control token: 201145 '<|reserved_special_token_1145|>' is not marked as EOG
+load: control token: 200229 '<|reserved_special_token_229|>' is not marked as EOG
+load: control token: 201536 '<|reserved_special_token_1536|>' is not marked as EOG
+load: control token: 201917 '<|reserved_special_token_1917|>' is not marked as EOG
+load: control token: 201161 '<|reserved_special_token_1161|>' is not marked as EOG
+load: control token: 201329 '<|reserved_special_token_1329|>' is not marked as EOG
+load: control token: 201881 '<|reserved_special_token_1881|>' is not marked as EOG
+load: control token: 200923 '<|reserved_special_token_923|>' is not marked as EOG
+load: control token: 201068 '<|reserved_special_token_1068|>' is not marked as EOG
+load: control token: 201783 '<|reserved_special_token_1783|>' is not marked as EOG
+load: control token: 200790 '<|reserved_special_token_790|>' is not marked as EOG
+load: control token: 201388 '<|reserved_special_token_1388|>' is not marked as EOG
+load: control token: 200135 '<|reserved_special_token_135|>' is not marked as EOG
+load: control token: 200113 '<|reserved_special_token_113|>' is not marked as EOG
+load: control token: 200483 '<|reserved_special_token_483|>' is not marked as EOG
+load: control token: 200546 '<|reserved_special_token_546|>' is not marked as EOG
+load: control token: 200021 '<|reserved_special_token_21|>' is not marked as EOG
+load: control token: 201903 '<|reserved_special_token_1903|>' is not marked as EOG
+load: control token: 200769 '<|reserved_special_token_769|>' is not marked as EOG
+load: control token: 202043 '<|reserved_special_token_2043|>' is not marked as EOG
+load: control token: 201664 '<|reserved_special_token_1664|>' is not marked as EOG
+load: control token: 201516 '<|reserved_special_token_1516|>' is not marked as EOG
+load: control token: 200807 '<|reserved_special_token_807|>' is not marked as EOG
+load: control token: 200148 '<|reserved_special_token_148|>' is not marked as EOG
+load: control token: 200604 '<|reserved_special_token_604|>' is not marked as EOG
+load: control token: 201518 '<|reserved_special_token_1518|>' is not marked as EOG
+load: control token: 200162 '<|reserved_special_token_162|>' is not marked as EOG
+load: control token: 200038 '<|reserved_special_token_38|>' is not marked as EOG
+load: control token: 200360 '<|reserved_special_token_360|>' is not marked as EOG
+load: control token: 200814 '<|reserved_special_token_814|>' is not marked as EOG
+load: control token: 200768 '<|reserved_special_token_768|>' is not marked as EOG
+load: control token: 200840 '<|reserved_special_token_840|>' is not marked as EOG
+load: control token: 200358 '<|reserved_special_token_358|>' is not marked as EOG
+load: control token: 201059 '<|reserved_special_token_1059|>' is not marked as EOG
+load: control token: 200801 '<|reserved_special_token_801|>' is not marked as EOG
+load: control token: 201400 '<|reserved_special_token_1400|>' is not marked as EOG
+load: control token: 200994 '<|reserved_special_token_994|>' is not marked as EOG
+load: control token: 201791 '<|reserved_special_token_1791|>' is not marked as EOG
+load: control token: 201036 '<|reserved_special_token_1036|>' is not marked as EOG
+load: control token: 200014 '<|reserved_special_token_14|>' is not marked as EOG
+load: control token: 201637 '<|reserved_special_token_1637|>' is not marked as EOG
+load: control token: 201933 '<|reserved_special_token_1933|>' is not marked as EOG
+load: control token: 201776 '<|reserved_special_token_1776|>' is not marked as EOG
+load: control token: 201965 '<|reserved_special_token_1965|>' is not marked as EOG
+load: control token: 201242 '<|reserved_special_token_1242|>' is not marked as EOG
+load: control token: 200026 '<|reserved_special_token_26|>' is not marked as EOG
+load: control token: 201349 '<|reserved_special_token_1349|>' is not marked as EOG
+load: control token: 200562 '<|reserved_special_token_562|>' is not marked as EOG
+load: control token: 200448 '<|reserved_special_token_448|>' is not marked as EOG
+load: control token: 201775 '<|reserved_special_token_1775|>' is not marked as EOG
+load: control token: 200676 '<|reserved_special_token_676|>' is not marked as EOG
+load: control token: 200475 '<|reserved_special_token_475|>' is not marked as EOG
+load: control token: 200862 '<|reserved_special_token_862|>' is not marked as EOG
+load: control token: 200436 '<|reserved_special_token_436|>' is not marked as EOG
+load: control token: 201617 '<|reserved_special_token_1617|>' is not marked as EOG
+load: control token: 200022 '<|start|>' is not marked as EOG
+load: control token: 200304 '<|reserved_special_token_304|>' is not marked as EOG
+load: control token: 201481 '<|reserved_special_token_1481|>' is not marked as EOG
+load: control token: 200190 '<|reserved_special_token_190|>' is not marked as EOG
+load: control token: 200729 '<|reserved_special_token_729|>' is not marked as EOG
+load: control token: 201171 '<|reserved_special_token_1171|>' is not marked as EOG
+load: control token: 201537 '<|reserved_special_token_1537|>' is not marked as EOG
+load: control token: 201935 '<|reserved_special_token_1935|>' is not marked as EOG
+load: control token: 200415 '<|reserved_special_token_415|>' is not marked as EOG
+load: control token: 201350 '<|reserved_special_token_1350|>' is not marked as EOG
+load: control token: 200181 '<|reserved_special_token_181|>' is not marked as EOG
+load: control token: 201233 '<|reserved_special_token_1233|>' is not marked as EOG
+load: control token: 200556 '<|reserved_special_token_556|>' is not marked as EOG
+load: control token: 201275 '<|reserved_special_token_1275|>' is not marked as EOG
+load: control token: 201992 '<|reserved_special_token_1992|>' is not marked as EOG
+load: control token: 200452 '<|reserved_special_token_452|>' is not marked as EOG
+load: control token: 200507 '<|reserved_special_token_507|>' is not marked as EOG
+load: control token: 200078 '<|reserved_special_token_78|>' is not marked as EOG
+load: control token: 200364 '<|reserved_special_token_364|>' is not marked as EOG
+load: control token: 201220 '<|reserved_special_token_1220|>' is not marked as EOG
+load: control token: 201922 '<|reserved_special_token_1922|>' is not marked as EOG
+load: control token: 201371 '<|reserved_special_token_1371|>' is not marked as EOG
+load: control token: 201540 '<|reserved_special_token_1540|>' is not marked as EOG
+load: control token: 202031 '<|reserved_special_token_2031|>' is not marked as EOG
+load: control token: 201616 '<|reserved_special_token_1616|>' is not marked as EOG
+load: control token: 201902 '<|reserved_special_token_1902|>' is not marked as EOG
+load: control token: 200110 '<|reserved_special_token_110|>' is not marked as EOG
+load: control token: 201528 '<|reserved_special_token_1528|>' is not marked as EOG
+load: control token: 201738 '<|reserved_special_token_1738|>' is not marked as EOG
+load: control token: 201779 '<|reserved_special_token_1779|>' is not marked as EOG
+load: control token: 201165 '<|reserved_special_token_1165|>' is not marked as EOG
+load: control token: 200167 '<|reserved_special_token_167|>' is not marked as EOG
+load: control token: 202025 '<|reserved_special_token_2025|>' is not marked as EOG
+load: control token: 200387 '<|reserved_special_token_387|>' is not marked as EOG
+load: control token: 201493 '<|reserved_special_token_1493|>' is not marked as EOG
+load: control token: 200192 '<|reserved_special_token_192|>' is not marked as EOG
+load: control token: 200910 '<|reserved_special_token_910|>' is not marked as EOG
+load: control token: 200345 '<|reserved_special_token_345|>' is not marked as EOG
+load: control token: 201719 '<|reserved_special_token_1719|>' is not marked as EOG
+load: control token: 200040 '<|reserved_special_token_40|>' is not marked as EOG
+load: control token: 200265 '<|reserved_special_token_265|>' is not marked as EOG
+load: control token: 200410 '<|reserved_special_token_410|>' is not marked as EOG
+load: control token: 201953 '<|reserved_special_token_1953|>' is not marked as EOG
+load: control token: 201505 '<|reserved_special_token_1505|>' is not marked as EOG
+load: control token: 201583 '<|reserved_special_token_1583|>' is not marked as EOG
+load: control token: 201756 '<|reserved_special_token_1756|>' is not marked as EOG
+load: control token: 200614 '<|reserved_special_token_614|>' is not marked as EOG
+load: control token: 200189 '<|reserved_special_token_189|>' is not marked as EOG
+load: control token: 201442 '<|reserved_special_token_1442|>' is not marked as EOG
+load: control token: 200791 '<|reserved_special_token_791|>' is not marked as EOG
+load: control token: 201207 '<|reserved_special_token_1207|>' is not marked as EOG
+load: control token: 200592 '<|reserved_special_token_592|>' is not marked as EOG
+load: control token: 200381 '<|reserved_special_token_381|>' is not marked as EOG
+load: control token: 201117 '<|reserved_special_token_1117|>' is not marked as EOG
+load: control token: 201398 '<|reserved_special_token_1398|>' is not marked as EOG
+load: control token: 200067 '<|reserved_special_token_67|>' is not marked as EOG
+load: control token: 200869 '<|reserved_special_token_869|>' is not marked as EOG
+load: control token: 200931 '<|reserved_special_token_931|>' is not marked as EOG
+load: control token: 201283 '<|reserved_special_token_1283|>' is not marked as EOG
+load: control token: 200378 '<|reserved_special_token_378|>' is not marked as EOG
+load: control token: 201430 '<|reserved_special_token_1430|>' is not marked as EOG
+load: control token: 201462 '<|reserved_special_token_1462|>' is not marked as EOG
+load: control token: 200120 '<|reserved_special_token_120|>' is not marked as EOG
+load: control token: 201911 '<|reserved_special_token_1911|>' is not marked as EOG
+load: control token: 200321 '<|reserved_special_token_321|>' is not marked as EOG
+load: control token: 200383 '<|reserved_special_token_383|>' is not marked as EOG
+load: control token: 201103 '<|reserved_special_token_1103|>' is not marked as EOG
+load: control token: 200098 '<|reserved_special_token_98|>' is not marked as EOG
+load: control token: 200569 '<|reserved_special_token_569|>' is not marked as EOG
+load: control token: 201690 '<|reserved_special_token_1690|>' is not marked as EOG
+load: control token: 200655 '<|reserved_special_token_655|>' is not marked as EOG
+load: control token: 200488 '<|reserved_special_token_488|>' is not marked as EOG
+load: control token: 201413 '<|reserved_special_token_1413|>' is not marked as EOG
+load: control token: 200018 '<|finetune_right_pad|>' is not marked as EOG
+load: control token: 201362 '<|reserved_special_token_1362|>' is not marked as EOG
+load: control token: 200115 '<|reserved_special_token_115|>' is not marked as EOG
+load: control token: 200847 '<|reserved_special_token_847|>' is not marked as EOG
+load: control token: 201199 '<|reserved_special_token_1199|>' is not marked as EOG
+load: control token: 200056 '<|reserved_special_token_56|>' is not marked as EOG
+load: control token: 201248 '<|reserved_special_token_1248|>' is not marked as EOG
+load: control token: 201853 '<|reserved_special_token_1853|>' is not marked as EOG
+load: control token: 201276 '<|reserved_special_token_1276|>' is not marked as EOG
+load: control token: 200964 '<|reserved_special_token_964|>' is not marked as EOG
+load: control token: 201961 '<|reserved_special_token_1961|>' is not marked as EOG
+load: control token: 201986 '<|reserved_special_token_1986|>' is not marked as EOG
+load: control token: 202015 '<|reserved_special_token_2015|>' is not marked as EOG
+load: control token: 201782 '<|reserved_special_token_1782|>' is not marked as EOG
+load: control token: 200054 '<|reserved_special_token_54|>' is not marked as EOG
+load: control token: 201136 '<|reserved_special_token_1136|>' is not marked as EOG
+load: control token: 200221 '<|reserved_special_token_221|>' is not marked as EOG
+load: control token: 200341 '<|reserved_special_token_341|>' is not marked as EOG
+load: control token: 201080 '<|reserved_special_token_1080|>' is not marked as EOG
+load: control token: 201439 '<|reserved_special_token_1439|>' is not marked as EOG
+load: control token: 202033 '<|reserved_special_token_2033|>' is not marked as EOG
+load: control token: 200553 '<|reserved_special_token_553|>' is not marked as EOG
+load: control token: 201389 '<|reserved_special_token_1389|>' is not marked as EOG
+load: control token: 200594 '<|reserved_special_token_594|>' is not marked as EOG
+load: control token: 201800 '<|reserved_special_token_1800|>' is not marked as EOG
+load: control token: 200081 '<|image_end|>' is not marked as EOG
+load: control token: 200966 '<|reserved_special_token_966|>' is not marked as EOG
+load: control token: 201750 '<|reserved_special_token_1750|>' is not marked as EOG
+load: control token: 200726 '<|reserved_special_token_726|>' is not marked as EOG
+load: control token: 200122 '<|reserved_special_token_122|>' is not marked as EOG
+load: control token: 201391 '<|reserved_special_token_1391|>' is not marked as EOG
+load: control token: 200715 '<|reserved_special_token_715|>' is not marked as EOG
+load: control token: 201088 '<|reserved_special_token_1088|>' is not marked as EOG
+load: control token: 200044 '<|reserved_special_token_44|>' is not marked as EOG
+load: control token: 201181 '<|reserved_special_token_1181|>' is not marked as EOG
+load: control token: 201054 '<|reserved_special_token_1054|>' is not marked as EOG
+load: control token: 201434 '<|reserved_special_token_1434|>' is not marked as EOG
+load: control token: 201187 '<|reserved_special_token_1187|>' is not marked as EOG
+load: control token: 201215 '<|reserved_special_token_1215|>' is not marked as EOG
+load: control token: 201443 '<|reserved_special_token_1443|>' is not marked as EOG
+load: control token: 201200 '<|reserved_special_token_1200|>' is not marked as EOG
+load: control token: 201949 '<|reserved_special_token_1949|>' is not marked as EOG
+load: control token: 201109 '<|reserved_special_token_1109|>' is not marked as EOG
+load: control token: 201240 '<|reserved_special_token_1240|>' is not marked as EOG
+load: control token: 200695 '<|reserved_special_token_695|>' is not marked as EOG
+load: control token: 201071 '<|reserved_special_token_1071|>' is not marked as EOG
+load: control token: 200632 '<|reserved_special_token_632|>' is not marked as EOG
+load: control token: 200069 '<|reserved_special_token_69|>' is not marked as EOG
+load: control token: 200349 '<|reserved_special_token_349|>' is not marked as EOG
+load: control token: 201848 '<|reserved_special_token_1848|>' is not marked as EOG
+load: control token: 201939 '<|reserved_special_token_1939|>' is not marked as EOG
+load: control token: 201008 '<|reserved_special_token_1008|>' is not marked as EOG
+load: control token: 200520 '<|reserved_special_token_520|>' is not marked as EOG
+load: control token: 201118 '<|reserved_special_token_1118|>' is not marked as EOG
+load: control token: 201989 '<|reserved_special_token_1989|>' is not marked as EOG
+load: control token: 201773 '<|reserved_special_token_1773|>' is not marked as EOG
+load: control token: 201936 '<|reserved_special_token_1936|>' is not marked as EOG
+load: control token: 201521 '<|reserved_special_token_1521|>' is not marked as EOG
+load: control token: 200144 '<|reserved_special_token_144|>' is not marked as EOG
+load: control token: 200328 '<|reserved_special_token_328|>' is not marked as EOG
+load: control token: 200096 '<|reserved_special_token_96|>' is not marked as EOG
+load: control token: 200850 '<|reserved_special_token_850|>' is not marked as EOG
+load: control token: 201930 '<|reserved_special_token_1930|>' is not marked as EOG
+load: control token: 200544 '<|reserved_special_token_544|>' is not marked as EOG
+load: control token: 201058 '<|reserved_special_token_1058|>' is not marked as EOG
+load: control token: 200106 '<|reserved_special_token_106|>' is not marked as EOG
+load: control token: 200885 '<|reserved_special_token_885|>' is not marked as EOG
+load: control token: 200002 '<|reserved_special_token_2|>' is not marked as EOG
+load: control token: 200393 '<|reserved_special_token_393|>' is not marked as EOG
+load: control token: 202046 '<|reserved_special_token_2046|>' is not marked as EOG
+load: control token: 200649 '<|reserved_special_token_649|>' is not marked as EOG
+load: control token: 201452 '<|reserved_special_token_1452|>' is not marked as EOG
+load: control token: 201762 '<|reserved_special_token_1762|>' is not marked as EOG
+load: control token: 200327 '<|reserved_special_token_327|>' is not marked as EOG
+load: control token: 201576 '<|reserved_special_token_1576|>' is not marked as EOG
+load: control token: 200611 '<|reserved_special_token_611|>' is not marked as EOG
+load: control token: 200606 '<|reserved_special_token_606|>' is not marked as EOG
+load: control token: 201687 '<|reserved_special_token_1687|>' is not marked as EOG
+load: control token: 200258 '<|reserved_special_token_258|>' is not marked as EOG
+load: control token: 200568 '<|reserved_special_token_568|>' is not marked as EOG
+load: control token: 200912 '<|reserved_special_token_912|>' is not marked as EOG
+load: control token: 201043 '<|reserved_special_token_1043|>' is not marked as EOG
+load: control token: 200404 '<|reserved_special_token_404|>' is not marked as EOG
+load: control token: 200088 '<|reserved_special_token_88|>' is not marked as EOG
+load: control token: 200440 '<|reserved_special_token_440|>' is not marked as EOG
+load: control token: 200013 '<|reserved_special_token_13|>' is not marked as EOG
+load: control token: 200725 '<|reserved_special_token_725|>' is not marked as EOG
+load: control token: 200314 '<|reserved_special_token_314|>' is not marked as EOG
+load: control token: 201082 '<|reserved_special_token_1082|>' is not marked as EOG
+load: control token: 201584 '<|reserved_special_token_1584|>' is not marked as EOG
+load: control token: 201814 '<|reserved_special_token_1814|>' is not marked as EOG
+load: control token: 200174 '<|reserved_special_token_174|>' is not marked as EOG
+load: control token: 201468 '<|reserved_special_token_1468|>' is not marked as EOG
+load: control token: 201278 '<|reserved_special_token_1278|>' is not marked as EOG
+load: control token: 200461 '<|reserved_special_token_461|>' is not marked as EOG
+load: control token: 201596 '<|reserved_special_token_1596|>' is not marked as EOG
+load: control token: 201378 '<|reserved_special_token_1378|>' is not marked as EOG
+load: control token: 200960 '<|reserved_special_token_960|>' is not marked as EOG
+load: control token: 202036 '<|reserved_special_token_2036|>' is not marked as EOG
+load: control token: 201707 '<|reserved_special_token_1707|>' is not marked as EOG
+load: control token: 201272 '<|reserved_special_token_1272|>' is not marked as EOG
+load: control token: 201081 '<|reserved_special_token_1081|>' is not marked as EOG
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+load: printing all EOG tokens:
+load:   - 200001 ('<|end_of_text|>')
+load:   - 200008 ('<|eot|>')
+load: special tokens cache size = 2048
+load: token to piece cache size = 1.4065 MB
+print_info: arch                  = muse-glimmer
+print_info: vocab_only            = 1
+print_info: no_alloc              = 0
+print_info: vocab type            = BPE
+print_info: n_vocab               = 202048
+print_info: n_merges              = 439802
+print_info: BOS token             = 200000 '<|begin_of_text|>'
+print_info: EOS token             = 200001 '<|end_of_text|>'
+print_info: EOT token             = 200008 '<|eot|>'
+print_info: PAD token             = 200018 '<|finetune_right_pad|>'
+print_info: LF token              = 198 'Ċ'
+print_info: EOG token             = 200001 '<|end_of_text|>'
+print_info: EOG token             = 200008 '<|eot|>'
+print_info: max token length      = 192
+llama_model_load: vocab only - skipping tensors
+/home/kirosbr/.local/share/gem/ruby/3.4.0/gems/citri-museglimmer15-rx7900xtx-0.3.2/lib/citri/engine/museglimmer15/rx7900xtx/muse_prompt_cache.rb:75:in 'Citri::Engine::MuseGlimmer15::RX7900XTX::MusePromptCache.plan': GPU memory is full: a context of 262144 tokens needs 19078 MiB and 6919 MiB are free; no context fits (or pass --disable-draft) (RuntimeError)
+	from /home/kirosbr/.local/share/gem/ruby/3.4.0/gems/citri-museglimmer15-rx7900xtx-0.3.2/lib/citri/engine/museglimmer15/rx7900xtx.rb:106:in 'Citri::Engine::MuseGlimmer15::RX7900XTX#plan_memory'
+	from /home/kirosbr/.local/share/gem/ruby/3.4.0/gems/citri-museglimmer15-rx7900xtx-0.3.2/lib/citri/engine/museglimmer15/rx7900xtx.rb:87:in 'Citri::Engine::MuseGlimmer15::RX7900XTX#initialize'
+	from /home/kirosbr/.config/citri-server/config_muse.ru:19:in 'Class#new'
+	from /home/kirosbr/.config/citri-server/config_muse.ru:19:in 'block (2 levels) in <top (required)>'
+	from /home/kirosbr/.local/share/gem/ruby/3.4.0/gems/rack-3.2.9/lib/rack/builder.rb:108:in 'Kernel#eval'
+	from /home/kirosbr/.local/share/gem/ruby/3.4.0/gems/rack-3.2.9/lib/rack/builder.rb:108:in 'Rack::Builder.new_from_string'
+	from /home/kirosbr/.local/share/gem/ruby/3.4.0/gems/rack-3.2.9/lib/rack/builder.rb:97:in 'Rack::Builder.load_file'
+	from /home/kirosbr/.local/share/gem/ruby/3.4.0/gems/rack-3.2.9/lib/rack/builder.rb:67:in 'Rack::Builder.parse_file'
+	from /home/kirosbr/.local/share/gem/ruby/3.4.0/gems/rackup-2.3.1/lib/rackup/server.rb:354:in 'Rackup::Server#build_app_and_options_from_config'
+	from /home/kirosbr/.local/share/gem/ruby/3.4.0/gems/rackup-2.3.1/lib/rackup/server.rb:263:in 'Rackup::Server#app'
+	from /home/kirosbr/.local/share/gem/ruby/3.4.0/gems/rackup-2.3.1/lib/rackup/server.rb:424:in 'Rackup::Server#wrapped_app'
+	from /home/kirosbr/.local/share/gem/ruby/3.4.0/gems/rackup-2.3.1/lib/rackup/server.rb:326:in 'block in Rackup::Server#start'
+	from /home/kirosbr/.local/share/gem/ruby/3.4.0/gems/rackup-2.3.1/lib/rackup/server.rb:382:in 'Rackup::Server#handle_profiling'
+	from /home/kirosbr/.local/share/gem/ruby/3.4.0/gems/rackup-2.3.1/lib/rackup/server.rb:325:in 'Rackup::Server#start'
+	from /home/kirosbr/.local/share/gem/ruby/3.4.0/gems/rackup-2.3.1/lib/rackup/server.rb:182:in 'Rackup::Server.start'
+	from /home/kirosbr/.local/share/gem/ruby/3.4.0/gems/rackup-2.3.1/bin/rackup:5:in '<main>'

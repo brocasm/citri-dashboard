@@ -1,0 +1,101 @@
+2026-12-25T17:10:21.2031969Z Main-action-runner-grevire(version:v0.6.1+1-g8e6b3be9) received task 3127 of job apply-protection, be triggered by event: push
+2026-12-25T17:10:21.2034630Z workflow prepared
+2026-12-25T17:10:21.2035200Z evaluating expression 'always()'
+2026-12-25T17:10:21.2035783Z expression 'always()' evaluated to 'true'
+2026-12-25T17:10:21.2039948Z   ☁  git clone 'https://github.com/actions/checkout' # ref=v4
+2026-12-25T17:10:21.2040101Z   cloning https://github.com/actions/checkout to /root/.cache/act/c3fe249fe73091a17d6638fe1341e7bd0bcc3466ce52323c0688e83e2463a4ab
+2026-12-25T17:10:21.7464116Z Unable to pull refs/heads/v4: non-fast-forward update
+2026-12-25T17:10:21.7464497Z Cloned https://github.com/actions/checkout to /root/.cache/act/c3fe249fe73091a17d6638fe1341e7bd0bcc3466ce52323c0688e83e2463a4ab
+2026-12-25T17:10:21.7523468Z Checked out v4
+2026-12-25T17:10:21.7525981Z evaluating expression ''
+2026-12-25T17:10:21.7526229Z expression '' evaluated to 'true'
+2026-12-25T17:10:21.7526292Z ⭐ Run Main actions/checkout@v4
+2026-12-25T17:10:21.7528047Z ::group::Run actions/checkout@v4
+2026-12-25T17:10:21.9673864Z ::add-matcher::/root/.cache/act/11b594325ee4d31f/act/actions/c3fe249fe73091a17d6638fe1341e7bd0bcc3466ce52323c0688e83e2463a4ab/dist/problem-matcher.json
+2026-12-25T17:10:21.9678206Z Syncing repository: Grevire/citri-server
+2026-12-25T17:10:21.9682184Z ::group::Getting Git version info
+2026-12-25T17:10:21.9683082Z Working directory is '/root/.cache/act/11b594325ee4d31f/hostexecutor'
+2026-12-25T17:10:21.9717177Z [command]/usr/bin/git version
+2026-12-25T17:10:21.9760718Z git version 2.52.0
+2026-12-25T17:10:21.9791992Z ::endgroup::
+2026-12-25T17:10:21.9807813Z Temporarily overriding HOME='/root/.cache/act/11b594325ee4d31f/tmp/7ffe7f97-3bc7-4fb7-9a5f-2604d8f0ac2b' before making global git config changes
+2026-12-25T17:10:21.9808200Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-25T17:10:21.9846425Z [command]/usr/bin/git config --global --add safe.directory /root/.cache/act/11b594325ee4d31f/hostexecutor
+2026-12-25T17:10:21.9880091Z Deleting the contents of '/root/.cache/act/11b594325ee4d31f/hostexecutor'
+2026-12-25T17:10:21.9885022Z ::group::Initializing the repository
+2026-12-25T17:10:21.9889016Z [command]/usr/bin/git init /root/.cache/act/11b594325ee4d31f/hostexecutor
+2026-12-25T17:10:21.9934400Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-25T17:10:21.9934828Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-25T17:10:21.9934910Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-25T17:10:21.9934989Z hint: call:
+2026-12-25T17:10:21.9935078Z hint:
+2026-12-25T17:10:21.9935133Z hint: 	git config --global init.defaultBranch <name>
+2026-12-25T17:10:21.9935223Z hint:
+2026-12-25T17:10:21.9935291Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-25T17:10:21.9935374Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-25T17:10:21.9935457Z hint:
+2026-12-25T17:10:21.9935507Z hint: 	git branch -m <name>
+2026-12-25T17:10:21.9935563Z hint:
+2026-12-25T17:10:21.9935606Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-25T17:10:21.9937843Z Initialized empty Git repository in /root/.cache/act/11b594325ee4d31f/hostexecutor/.git/
+2026-12-25T17:10:21.9946664Z [command]/usr/bin/git remote add origin https://gitea.grevire.dev/Grevire/citri-server
+2026-12-25T17:10:21.9981340Z ::endgroup::
+2026-12-25T17:10:21.9981514Z ::group::Disabling automatic garbage collection
+2026-12-25T17:10:21.9986469Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-25T17:10:22.0017535Z ::endgroup::
+2026-12-25T17:10:22.0017823Z ::group::Setting up auth
+2026-12-25T17:10:22.0027656Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-25T17:10:22.0061628Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-25T17:10:22.0232808Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/gitea\.grevire\.dev\/\.extraheader
+2026-12-25T17:10:22.0260679Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/gitea\.grevire\.dev\/\.extraheader' && git config --local --unset-all 'http.https://gitea.grevire.dev/.extraheader' || :"
+2026-12-25T17:10:22.0438170Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-25T17:10:22.0466936Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-25T17:10:22.0651464Z [command]/usr/bin/git config --local http.https://gitea.grevire.dev/.extraheader AUTHORIZATION: basic ***
+2026-12-25T17:10:22.0692157Z ::endgroup::
+2026-12-25T17:10:22.0692364Z ::group::Fetching the repository
+2026-12-25T17:10:22.0702404Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +5c2041e29a8c1866bbd1c458c70f63b3461c3146:refs/remotes/origin/main
+2026-12-25T17:10:22.2607628Z From https://gitea.grevire.dev/Grevire/citri-server
+2026-12-25T17:10:22.2608064Z  * [new ref]         5c2041e29a8c1866bbd1c458c70f63b3461c3146 -> origin/main
+2026-12-25T17:10:22.2625961Z ::endgroup::
+2026-12-25T17:10:22.2626116Z ::group::Determining the checkout info
+2026-12-25T17:10:22.2628382Z ::endgroup::
+2026-12-25T17:10:22.2632231Z [command]/usr/bin/git sparse-checkout disable
+2026-12-25T17:10:22.2676957Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-25T17:10:22.2698650Z ::group::Checking out the ref
+2026-12-25T17:10:22.2701912Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+2026-12-25T17:10:22.2862844Z branch 'main' set up to track 'origin/main'.
+2026-12-25T17:10:22.2864541Z Switched to a new branch 'main'
+2026-12-25T17:10:22.2873333Z ::endgroup::
+2026-12-25T17:10:22.2904571Z [command]/usr/bin/git log -1 --format=%H
+2026-12-25T17:10:22.2922283Z 5c2041e29a8c1866bbd1c458c70f63b3461c3146
+2026-12-25T17:10:22.2934051Z ::remove-matcher owner=checkout-git::
+2026-12-25T17:10:22.3012133Z ::endgroup::
+2026-12-25T17:10:22.3023879Z ::group::Run set -euo pipefail
+2026-12-25T17:10:22.3024057Z set -euo pipefail
+2026-12-25T17:10:22.3024129Z tar cf - --exclude=.git --exclude=frontend/node_modules --exclude=frontend/build . | docker run -i --rm -w /work -e GITEA_TOKEN -e GITHUB_REPOSITORY -e GITHUB_SERVER_URL node:22 bash -c "tar xf - && node scripts/apply-branch-protection.mjs"
+2026-12-25T17:10:22.3024253Z shell: bash --noprofile --norc -e -o pipefail {0}
+2026-12-25T17:10:22.3024363Z ::endgroup::
+2026-12-25T17:10:22.7722871Z PATCH main: OK
+2026-12-25T17:10:22.7723354Z Branch protection applied successfully.
+2026-12-25T17:10:22.9217173Z evaluating expression 'always()'
+2026-12-25T17:10:22.9217514Z expression 'always()' evaluated to 'true'
+2026-12-25T17:10:22.9217577Z ⭐ Run Post actions/checkout@v4
+2026-12-25T17:10:22.9218699Z run post step for 'actions/checkout@v4'
+2026-12-25T17:10:22.9219221Z executing remote job container: [node /root/.cache/act/11b594325ee4d31f/act/actions/c3fe249fe73091a17d6638fe1341e7bd0bcc3466ce52323c0688e83e2463a4ab/dist/index.js]
+2026-12-25T17:10:23.0120839Z [command]/usr/bin/git version
+2026-12-25T17:10:23.0170332Z git version 2.52.0
+2026-12-25T17:10:23.0209295Z ***
+2026-12-25T17:10:23.0231435Z Temporarily overriding HOME='/root/.cache/act/11b594325ee4d31f/tmp/26ab59d9-e8cb-457e-ae0b-76557d9353dc' before making global git config changes
+2026-12-25T17:10:23.0231934Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-25T17:10:23.0237709Z [command]/usr/bin/git config --global --add safe.directory /root/.cache/act/11b594325ee4d31f/hostexecutor
+2026-12-25T17:10:23.0275846Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-25T17:10:23.0310798Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-25T17:10:23.0487246Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/gitea\.grevire\.dev\/\.extraheader
+2026-12-25T17:10:23.0518249Z http.https://gitea.grevire.dev/.extraheader
+2026-12-25T17:10:23.0527127Z [command]/usr/bin/git config --local --unset-all http.https://gitea.grevire.dev/.extraheader
+2026-12-25T17:10:23.0553985Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/gitea\.grevire\.dev\/\.extraheader' && git config --local --unset-all 'http.https://gitea.grevire.dev/.extraheader' || :"
+2026-12-25T17:10:23.0721491Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-25T17:10:23.0746137Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-25T17:10:23.0990604Z   ✅  Success - Post actions/checkout@v4
+2026-12-25T17:10:23.0993117Z Cleaning up container for job apply-protection
+2026-12-25T17:10:23.1629336Z 🏁  Job succeeded

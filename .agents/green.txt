@@ -1,0 +1,117 @@
+Successfully installed minitest-5.25.5
+Successfully installed rake-13.4.2
+Successfully installed rack-3.2.9
+Successfully installed rackup-2.3.1
+Successfully installed webrick-1.9.2
+5 gems installed
+/work/lib/citri/dashboard/control.rb:901: warning: assigned but unused variable - timed_out
+/work/lib/citri/router/supervisor.rb:319: warning: assigned but unused variable - backoff
+/work/test/proxy_test.rb:454: warning: assigned but unused variable - status
+/work/test/router_session_test.rb:223: warning: assigned but unused variable - body
+/work/test/router_session_test.rb:248: warning: assigned but unused variable - headers
+/work/test/router_test.rb:175: warning: assigned but unused variable - body
+/work/test/router_test.rb:591: warning: assigned but unused variable - upstream
+Run options: --seed 54629
+
+# Running:
+
+..citri-server: model "muse" not routed; served by mounted engine
+..citri-server: model "ghost" not routed; served by mounted engine
+.....................citri-server: settings persistence failed: no write permission
+..citri-server: model "ghost" not routed; served by mounted engine
+citri-server: engine stream error: Errno::EPIPE: Broken pipe
+.........../work/test/router_catalog_test.rb:83: warning: setting Encoding.default_external
+/work/test/router_catalog_test.rb:86: warning: setting Encoding.default_external
+.............citri-server: model "qwen4" not routed; served by mounted engine
+citri-server: engine upstream error: Errno::ECONNREFUSED: Failed to open TCP connection to 127.0.0.1:9911 (Connection refused - connect(2) for "127.0.0.1" port 9911)
+......./work/test/control_test.rb:810: warning: method redefined; discarding old new
+/work/test/control_test.rb:803: warning: previous definition of new was here
+..../work/examples/config_mock.ru:20: warning: already initialized constant MODELS
+/work/examples/config_mock.ru:20: warning: previous definition of MODELS was here
+/work/examples/config_mock.ru:25: warning: already initialized constant MockEngine::APP
+/work/examples/config_mock.ru:25: warning: previous definition of APP was here
+/work/examples/config_mock.ru:48: warning: method redefined; discarding old json
+/work/examples/config_mock.ru:48: warning: previous definition of json was here
+./work/examples/config_mock.ru:20: warning: already initialized constant MODELS
+/work/examples/config_mock.ru:20: warning: previous definition of MODELS was here
+/work/examples/config_mock.ru:25: warning: already initialized constant MockEngine::APP
+/work/examples/config_mock.ru:25: warning: previous definition of APP was here
+/work/examples/config_mock.ru:48: warning: method redefined; discarding old json
+/work/examples/config_mock.ru:48: warning: previous definition of json was here
+./work/examples/config_mock.ru:20: warning: already initialized constant MODELS
+/work/examples/config_mock.ru:20: warning: previous definition of MODELS was here
+/work/examples/config_mock.ru:25: warning: already initialized constant MockEngine::APP
+/work/examples/config_mock.ru:25: warning: previous definition of APP was here
+/work/examples/config_mock.ru:48: warning: method redefined; discarding old json
+/work/examples/config_mock.ru:48: warning: previous definition of json was here
+./work/examples/config_mock.ru:20: warning: already initialized constant MODELS
+/work/examples/config_mock.ru:20: warning: previous definition of MODELS was here
+/work/examples/config_mock.ru:25: warning: already initialized constant MockEngine::APP
+/work/examples/config_mock.ru:25: warning: previous definition of APP was here
+/work/examples/config_mock.ru:48: warning: method redefined; discarding old json
+/work/examples/config_mock.ru:48: warning: previous definition of json was here
+.../work/test/control_test.rb:1265: warning: method redefined; discarding old run
+/usr/local/bundle/gems/rackup-2.3.1/lib/rackup/handler/webrick.rb:32: warning: previous definition of run was here
+/work/test/control_test.rb:1274: warning: method redefined; discarding old run
+/work/test/control_test.rb:1265: warning: previous definition of run was here
+......./work/test/config_test.rb:69: warning: setting Encoding.default_external
+/work/test/config_test.rb:74: warning: setting Encoding.default_external
+...citri-control: could not chown /tmp/citri-config-test20261225-53-nfenla/server.conf to deploy - continuing
+.......citri-control: could not chown /tmp/citri-config-test20261225-53-klc8k0/server.conf to deploy - continuing
+..citri-control: could not chown /tmp/citri-config-test20261225-53-263ijv/server.conf to deploy - continuing
+.....citri-control: could not chown /tmp/citri-config-test20261225-53-t8pgud/server.conf to deploy - continuing
+.......................................................................F......./work/test/control_test.rb:1520: warning: method redefined; discarding old run
+/work/test/control_test.rb:1512: warning: previous definition of run was here
+../work/test/control_test.rb:1520: warning: method redefined; discarding old run
+/work/test/control_test.rb:1512: warning: previous definition of run was here
+..../work/test/control_test.rb:1520: warning: method redefined; discarding old run
+/work/test/control_test.rb:1512: warning: previous definition of run was here
+.citri-control: could not chown /tmp/citri-hf10-install20261225-53-sedsyj/server.conf to deploy - continuing
+./work/test/control_test.rb:1520: warning: method redefined; discarding old run
+/work/test/control_test.rb:1512: warning: previous definition of run was here
+./work/test/control_test.rb:1520: warning: method redefined; discarding old run
+/work/test/control_test.rb:1512: warning: previous definition of run was here
+............................citri-control: could not chown /tmp/citri-install-test20261225-53-jhhpg2/server.conf to deploy - continuing
+..citri-control: could not chown /tmp/citri-install-test20261225-53-xkqw4t/server.conf to deploy - continuing
+.citri-control: could not chown /tmp/citri-install-test20261225-53-t6q37b/server.conf to deploy - continuing
+citri-control: could not chown /tmp/citri-install-test20261225-53-t6q37b/server.conf to deploy - continuing
+..citri-control: could not chown /tmp/citri-install-test20261225-53-4jrfdh/server.conf to deploy - continuing
+.citri-control: could not chown /tmp/citri-install-test20261225-53-7vgcy0/server.conf to u - continuing
+.citri-control: could not chown /tmp/citri-install-test20261225-53-d4yenc/server.conf to deploy - continuing
+./work/test/control_test.rb:925: warning: method redefined; discarding old default_dir
+/work/lib/citri/dashboard/config.rb:39: warning: previous definition of default_dir was here
+citri-control: could not chown /tmp/citri-install-test20261225-53-5jkrzk/server.conf to deploy - continuing
+/work/test/control_test.rb:929: warning: method redefined; discarding old default_dir
+/work/test/control_test.rb:925: warning: previous definition of default_dir was here
+..citri-control: could not chown /tmp/citri-install-test20261225-53-72cqp0/server.conf to deploy - continuing
+..citri-control: could not chown /tmp/citri-install-test20261225-53-l5027c/server.conf to deploy - continuing
+.citri-control: could not chown /tmp/citri-install-test20261225-53-j0ml8x/server.conf to deploy - continuing
+..citri-control: could not chown /tmp/citri-install-test20261225-53-ugq9k/server.conf to deploy - continuing
+./work/test/control_test.rb:866: warning: setting Encoding.default_external
+/work/test/control_test.rb:872: warning: setting Encoding.default_external
+.....citri-control: could not chown /tmp/citri-install-test20261225-53-ix2v86/server.conf to no_such_user_xyz - continuing
+..citri-control: could not chown /tmp/citri-install-test20261225-53-3kcs83/server.conf to deploy - continuing
+..citri-control: could not chown /tmp/citri-install-test20261225-53-lam31i/server.conf to deploy - continuing
+citri-control: could not chown /tmp/citri-install-test20261225-53-lam31i/server.conf to deploy - continuing
+...................................................citri-server: control status daemon reply code="bad_token"
+citri-server: control token rejected by daemon (code=bad_token)
+....citri-server: /metrics upstream error: Errno::ECONNREFUSED: Connection refused
+citri-server: /metrics upstream error: Net::ReadTimeout: Net::ReadTimeout
+.....citri-server: /metrics/stream upstream error: Errno::ECONNREFUSED: Connection refused
+..citri-server: control token rejected by daemon (code=bad_token)
+.........................................
+
+Finished in 74.991114s, 4.4805 runs/s, 27.6833 assertions/s.
+
+  1) Failure:
+RouterSessionTest#test_login_form_is_html_without_cookie_or_token [test/router_session_test.rb:158]:
+Expected # encoding: ASCII-8BIT
+#    valid: true
+"<!doctype html>\n<html lang=\"en\" data-theme=\"dark\">\n  <head>\n    <meta charset=\"utf-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n    <link rel=\"icon\" href=\"data:,\" />\n    <script>\n      // Pre-paint theme (no flash), UI-SPEC \xC2\xA75: persisted in\n      // localStorage[\"citri-dashboard-theme\"], default dark \xE2\x80\x94 anything not\n      // stored as 'light' renders dark; never prefers-color-scheme.\n      try {\n        document.documentElement.dataset.theme =\n          localStorage.getItem('citri-dashboard-theme') === 'light' ? 'light' : 'dark';\n      } catch (e) {}\n    </script>\n    <link href=\"/monitor/_app/immutable/entry/start.cHRINavo.js\" rel=\"modulepreload\">\n\t\t<link href=\"/monitor/_app/immutable/entry/payload.DSmR2FwN.js\" rel=\"modulepreload\">\n\t\t<link href=\"/monitor/_app/immutable/chunks/R788qrqa.js\" rel=\"modulepreload\">\n\t\t<link href=\"/monitor/_app/immutable/chunks/LUc7FQ8b.js\" rel=\"modulepreload\">\n\t\t<link href=\"/monitor/_app/immutable/chunks/ChVmSHrT.js\" rel=\"modulepreload\">\n\t\t<link href=\"/monitor/_app/immutable/chunks/CcuY92PQ.js\" rel=\"modulepreload\">\n\t\t<link href=\"/monitor/_app/immutable/entry/app.BV-gx6HJ.js\" rel=\"modulepreload\">\n\t\t<link href=\"/monitor/_app/immutable/nodes/0.C9uOMw_i.js\" rel=\"modulepreload\">\n\t\t<link href=\"/monitor/_app/immutable/nodes/3.BTk5csd6.js\" rel=\"modulepreload\">\n\t\t<!--1x05zx6--><!----><title>citri login</title>\n\t\t<link href=\"/monitor/_app/immutable/assets/0.CFVol7e_.css\" rel=\"stylesheet\">\n\t\t<link href=\"/monitor/_app/immutable/assets/3.DY3vZxCd.css\" rel=\"stylesheet\">\n  </head>\n  <body data-sveltekit-preload-data=\"hover\">\n    <div style=\"display: contents\"><!--[--><!--[--><!--[0--><!--[--><!--[--><!--[-1--><!--[--><main data-theme=\"dark\"><form class=\"card login-card svelte-1x05zx6\" method=\"post\" action=\"/dashboard/login\"><h2>citri login</h2> <label for=\"token\" class=\"svelte-1x05zx6\">Access token</label> <input id=\"token\" name=\"token\" type=\"password\" required=\"\" autocomplete=\"current-password\" autofocus=\"\" class=\"svelte-1x05zx6\"/> <button type=\"submit\" class=\"ui-btn login-submit svelte-1x05zx6\" aria-disabled=\"false\">Sign in</button> <p class=\"login-note svelte-1x05zx6\">Wrong token: the server answers 401 \xE2\x80\x94 go back and retry.</p> <p role=\"status\" aria-live=\"assertive\"></p></form></main><!--]--><!--]--><!--]--><!----><!--]--><!--]--><!--]--><!----> <!--[-1--><!--]--><!--]-->\n\t\t\t\n\t\t\t<script>\n\t\t\t\t{\n\t\t\t\t\t__sveltekit_ualtpk = {\n\t\t\t\t\t\tbase: \"/monitor\",\n\t\t\t\t\t\tversion: \"citri-server\",\n\t\t\t\t\t\tassets: \"/monitor\"\n\t\t\t\t\t};\n\n\t\t\t\t\tconst element = document.currentScript.parentElement;\n\n\t\t\t\t\timport(\"/monitor/_app/immutable/entry/start.cHRINavo.js\").then(async (kit) => {\n\t\t\t\t\t\tkit.init(__sveltekit_ualtpk);\n\t\t\t\t\t\tconst app = await import(\"/monitor/_app/immutable/entry/app.BV-gx6HJ.js\");\n\t\t\t\t\t\tkit.start(app, element, {\n\t\t\t\t\t\t\tnode_ids: [0, 3],\n\t\t\t\t\t\t\tdata: [null,null],\n\t\t\t\t\t\t\tform: null,\n\t\t\t\t\t\t\terror: null\n\t\t\t\t\t\t});\n\t\t\t\t\t});\n\t\t\t\t}\n\t\t\t</script>\n\t\t</div>\n  </body>\n</html>" to include "<form method=\"post\">".
+
+336 runs, 2076 assertions, 1 failures, 0 errors, 0 skips
+rake aborted!
+Command failed with status (1)
+/usr/local/bundle/gems/rake-13.4.2/exe/rake:27:in `<top (required)>'
+Tasks: TOP => test
+(See full trace by running task with --trace)

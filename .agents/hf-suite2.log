@@ -1,0 +1,87 @@
+Successfully installed minitest-5.25.5
+Successfully installed rake-13.4.2
+Successfully installed rack-3.2.9
+Successfully installed rackup-2.3.1
+Successfully installed webrick-1.9.2
+5 gems installed
+/w/lib/citri/dashboard/control.rb:896: warning: assigned but unused variable - timed_out
+/w/lib/citri/router/supervisor.rb:305: warning: assigned but unused variable - backoff
+/w/test/proxy_test.rb:454: warning: assigned but unused variable - status
+/w/test/router_session_test.rb:223: warning: assigned but unused variable - body
+/w/test/router_session_test.rb:248: warning: assigned but unused variable - headers
+/w/test/router_test.rb:163: warning: assigned but unused variable - body
+/w/test/router_test.rb:434: warning: assigned but unused variable - upstream
+Run options: --seed 12997
+
+# Running:
+
+..............citri-server: model "qwen4" not routed; served by mounted engine
+citri-server: engine upstream error: Errno::ECONNREFUSED: Failed to open TCP connection to 127.0.0.1:9911 (Connection refused - connect(2) for "127.0.0.1" port 9911)
+..../w/test/control_test.rb:810: warning: method redefined; discarding old new
+/w/test/control_test.rb:803: warning: previous definition of new was here
+.....................................citri-server: model "ghost" not routed; served by mounted engine
+citri-server: engine stream error: Errno::EPIPE: Broken pipe
+..citri-server: model "muse" not routed; served by mounted engine
+......E...citri-server: settings persistence failed: no write permission
+.......citri-control: could not chown /tmp/citri-config-test20261224-55-gl9y57/server.conf to deploy - continuing
+.citri-control: could not chown /tmp/citri-config-test20261224-55-1nqmb9/server.conf to deploy - continuing
+...citri-control: could not chown /tmp/citri-config-test20261224-55-2b3808/server.conf to deploy - continuing
+......../w/test/config_test.rb:68: warning: setting Encoding.default_external
+/w/test/config_test.rb:73: warning: setting Encoding.default_external
+...........................................................citri-control: could not chown /tmp/citri-install-test20261224-55-nz112z/server.conf to u - continuing
+.citri-control: could not chown /tmp/citri-install-test20261224-55-2kpr0r/server.conf to deploy - continuing
+.citri-control: could not chown /tmp/citri-install-test20261224-55-x5ps1i/server.conf to deploy - continuing
+.citri-control: could not chown /tmp/citri-install-test20261224-55-f76mzi/server.conf to no_such_user_xyz - continuing
+.citri-control: could not chown /tmp/citri-install-test20261224-55-nqvrx1/server.conf to deploy - continuing
+citri-control: could not chown /tmp/citri-install-test20261224-55-nqvrx1/server.conf to deploy - continuing
+.citri-control: could not chown /tmp/citri-install-test20261224-55-8d302c/server.conf to deploy - continuing
+....citri-control: could not chown /tmp/citri-install-test20261224-55-1rvvhh/server.conf to deploy - continuing
+.citri-control: could not chown /tmp/citri-install-test20261224-55-7r6l3z/server.conf to deploy - continuing
+../w/test/control_test.rb:866: warning: setting Encoding.default_external
+/w/test/control_test.rb:872: warning: setting Encoding.default_external
+.citri-control: could not chown /tmp/citri-install-test20261224-55-ffe48z/server.conf to deploy - continuing
+...citri-control: could not chown /tmp/citri-install-test20261224-55-bk1yau/server.conf to deploy - continuing
+.....citri-control: could not chown /tmp/citri-install-test20261224-55-zrbwhq/server.conf to deploy - continuing
+.citri-control: could not chown /tmp/citri-install-test20261224-55-5vywot/server.conf to deploy - continuing
+.citri-control: could not chown /tmp/citri-install-test20261224-55-mcev44/server.conf to deploy - continuing
+citri-control: could not chown /tmp/citri-install-test20261224-55-mcev44/server.conf to deploy - continuing
+......./w/test/router_catalog_test.rb:85: warning: setting Encoding.default_external
+./w/test/router_catalog_test.rb:88: warning: setting Encoding.default_external
+....................................citri-server: control status daemon reply code="bad_token"
+citri-server: control token rejected by daemon (code=bad_token)
+.citri-server: control token rejected by daemon (code=bad_token)
+.................citri-server: /metrics/stream upstream error: Errno::ECONNREFUSED: Connection refused
+......citri-server: /metrics upstream error: Errno::ECONNREFUSED: Connection refused
+citri-server: /metrics upstream error: Net::ReadTimeout: Net::ReadTimeout
+...................../w/test/control_test.rb:1225: warning: method redefined; discarding old run
+/usr/local/bundle/gems/rackup-2.3.1/lib/rackup/handler/webrick.rb:32: warning: previous definition of run was here
+/w/test/control_test.rb:1234: warning: method redefined; discarding old run
+/w/test/control_test.rb:1225: warning: previous definition of run was here
+............/w/test/control_test.rb:1480: warning: method redefined; discarding old run
+/w/test/control_test.rb:1472: warning: previous definition of run was here
+.citri-control: could not chown /tmp/citri-hf10-install20261224-55-e5uag7/server.conf to deploy - continuing
+../w/test/control_test.rb:1480: warning: method redefined; discarding old run
+/w/test/control_test.rb:1472: warning: previous definition of run was here
+..../w/test/control_test.rb:1480: warning: method redefined; discarding old run
+/w/test/control_test.rb:1472: warning: previous definition of run was here
+.../w/test/control_test.rb:1480: warning: method redefined; discarding old run
+/w/test/control_test.rb:1472: warning: previous definition of run was here
+..../w/test/control_test.rb:1480: warning: method redefined; discarding old run
+/w/test/control_test.rb:1472: warning: previous definition of run was here
+.............................
+
+Finished in 127.239426s, 2.4521 runs/s, 15.3726 assertions/s.
+
+  1) Error:
+RouterTest#test_login_with_session_serves_form_and_mints_cookie:
+TypeError: no implicit conversion of Array into String
+    test/router_test.rb:217:in `block in test_login_with_session_serves_form_and_mints_cookie'
+    /usr/local/lib/ruby/3.3.0/tmpdir.rb:99:in `mktmpdir'
+    test/router_test.rb:211:in `test_login_with_session_serves_form_and_mints_cookie'
+
+312 runs, 1956 assertions, 0 failures, 1 errors, 0 skips
+rake aborted!
+Command failed with status (1)
+/usr/local/bundle/gems/rake-13.4.2/exe/rake:27:in `<top (required)>'
+Tasks: TOP => test
+(See full trace by running task with --trace)

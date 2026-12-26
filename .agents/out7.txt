@@ -1,0 +1,16 @@
+ENGINE-OFFLINE-BANNER: NO
+BACKEND-STATE: no-active
+LOGS:
+[error] Refused to apply style from 'http://cachyos-ia.netbird.grevire:8080/monitor/_app/immutable/assets/0.CFVol7e_.css' because its MIME type ('application/json') is not a supported stylesheet MIME type, and strict MIME checking is enabled.
+[error] Refused to apply style from 'http://cachyos-ia.netbird.grevire:8080/monitor/_app/immutable/assets/3.DY3vZxCd.css' because its MIME type ('application/json') is not a supported stylesheet MIME type, and strict MIME checking is enabled.
+[error] Failed to load resource: the server responded with a status of 401 (Unauthorized)
+[pageerror] Failed to fetch dynamically imported module: http://cachyos-ia.netbird.grevire:8080/monitor/_app/immutable/entry/start.cHRINavo.js
+[error] Failed to load resource: the server responded with a status of 401 (Unauthorized)
+[error] Failed to load resource: the server responded with a status of 401 (Unauthorized)
+[error] Failed to load resource: the server responded with a status of 401 (Unauthorized)
+[error] Failed to load resource: the server responded with a status of 401 (Unauthorized)
+[error] Failed to load resource: the server responded with a status of 401 (Unauthorized)
+[error] Failed to load resource: the server responded with a status of 401 (Unauthorized)
+[error] Failed to load resource: the server responded with a status of 401 (Unauthorized)
+[error] Failed to load resource: the server responded with a status of 401 (Unauthorized)
+[resp 200] settings
